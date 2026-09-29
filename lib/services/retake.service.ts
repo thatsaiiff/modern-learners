@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { Prisma, RetakeStatus, MultiAttemptRule, AssignmentStatus, ResultStatus } from "@prisma/client";
 import { logAudit } from "./audit.service";
+import { isAttemptSubjectiveReviewComplete } from "./result-eligibility.service";
 
 export interface RequestRetakeInput {
   examId: string;
@@ -29,7 +30,21 @@ export async function updateOfficialAttemptSelection(
     }),
     db.result.findMany({
       where: { studentId, examId },
-      include: { attempt: true },
+      include: {
+        attempt: {
+          include: {
+            attemptQuestions: {
+              select: { examQuestionId: true, questionSnapshot: true },
+            },
+            subjectiveSubmissions: {
+              select: {
+                examQuestionId: true,
+                teacherReviews: { select: { id: true } },
+              },
+            },
+          },
+        },
+      },
       orderBy: { createdAt: "asc" },
     }),
   ]);
@@ -54,29 +69,55 @@ export async function updateOfficialAttemptSelection(
     return;
   }
 
-  let officialResultId = activeResults[0].id;
+  // Official-result invariant: an attempt whose subjective answers are not yet
+  // teacher-reviewed must never be selected as the official result. Without this
+  // filter a single-attempt exam would select its only result and mark a result
+  // containing zero-marked, unreviewed AI-proposed subjective answers official.
+  // Once every candidate is review-complete this reduces to activeResults, so
+  // objective-only exams and fully reviewed multi-attempt exams are unaffected.
+  const eligibleResults = activeResults.filter((r) =>
+    isAttemptSubjectiveReviewComplete({
+      attemptQuestions: r.attempt?.attemptQuestions ?? [],
+      subjectiveSubmissions: r.attempt?.subjectiveSubmissions ?? [],
+    })
+  );
 
-  if (activeResults.length > 1) {
+  if (eligibleResults.length === 0) {
+    // Every active result is still awaiting subjective review; none is official.
+    for (const r of results) {
+      if (r.isOfficial) {
+        await db.result.update({
+          where: { id: r.id },
+          data: { isOfficial: false },
+        });
+      }
+    }
+    return;
+  }
+
+  let officialResultId = eligibleResults[0].id;
+
+  if (eligibleResults.length > 1) {
     const rule = exam.multiAttemptRule || MultiAttemptRule.BEST;
 
     if (rule === MultiAttemptRule.FIRST) {
       // Earliest created active attempt
-      officialResultId = activeResults[0].id;
+      officialResultId = eligibleResults[0].id;
     } else if (rule === MultiAttemptRule.LATEST) {
       // Most recent active attempt
-      officialResultId = activeResults[activeResults.length - 1].id;
+      officialResultId = eligibleResults[eligibleResults.length - 1].id;
     } else if (rule === MultiAttemptRule.BEST) {
       // Highest percentage among active (tie-break on latest)
       let bestScore = -1;
-      for (const r of activeResults) {
+      for (const r of eligibleResults) {
         if (r.percentage >= bestScore) {
           bestScore = r.percentage;
           officialResultId = r.id;
         }
       }
     } else if (rule === MultiAttemptRule.TEACHER_SELECTED) {
-      const explicitlyOfficial = activeResults.find((r) => r.isOfficial);
-      officialResultId = explicitlyOfficial ? explicitlyOfficial.id : activeResults[activeResults.length - 1].id;
+      const explicitlyOfficial = eligibleResults.find((r) => r.isOfficial);
+      officialResultId = explicitlyOfficial ? explicitlyOfficial.id : eligibleResults[eligibleResults.length - 1].id;
     }
   }
 

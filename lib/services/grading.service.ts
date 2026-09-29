@@ -2,6 +2,10 @@ import prisma from "@/lib/prisma";
 import { Prisma, ResultStatus, TeacherReviewAction } from "@prisma/client";
 import { logAudit } from "./audit.service";
 import { updateOfficialAttemptSelection } from "./retake.service";
+import {
+  getSubjectiveExamQuestionIds,
+  isAttemptSubjectiveReviewComplete,
+} from "./result-eligibility.service";
 
 export interface QuestionEvaluationResult {
   isCorrect: boolean;
@@ -294,21 +298,18 @@ export async function evaluateAndCreateResult(
     include: { teacherReviews: { orderBy: { createdAt: "desc" }, take: 1 } },
   });
 
-  const subjectiveQuestionIds = new Set(
-    attempt.attemptQuestions
-      .filter((aq) => {
-        const snapshot = aq.questionSnapshot as { type?: string };
-        return snapshot.type === "long_answer";
-      })
-      .map((aq) => aq.examQuestionId)
-  );
-
-  const allSubjectiveReviewed = [...subjectiveQuestionIds].every((examQuestionId) => {
-    const submission = subjectiveSubmissions.find((item) => item.examQuestionId === examQuestionId);
-    return Boolean(submission?.teacherReviews.length);
+  const subjectiveQuestionIds = getSubjectiveExamQuestionIds({
+    attemptQuestions: attempt.attemptQuestions,
+    subjectiveSubmissions: subjectiveSubmissions,
   });
 
-  const isOfficial = subjectiveQuestionIds.size === 0 || allSubjectiveReviewed;
+  // Shared predicate so this gate and updateOfficialAttemptSelection's candidate
+  // filter can never drift apart. Behaviour is identical to the previous inline
+  // check: every long_answer needs a submission carrying at least one review.
+  const isOfficial = isAttemptSubjectiveReviewComplete({
+    attemptQuestions: attempt.attemptQuestions,
+    subjectiveSubmissions: subjectiveSubmissions,
+  });
 
   for (const aq of attempt.attemptQuestions) {
     const examQ = examQuestionMap.get(aq.examQuestionId);
