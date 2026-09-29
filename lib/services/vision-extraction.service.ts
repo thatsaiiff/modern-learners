@@ -1,0 +1,66 @@
+import prisma from "@/lib/prisma";
+import { EvaluationJobStatus, Prisma } from "@prisma/client";
+import { aiGateway } from "@/lib/ai";
+import { MODEL_ROUTES } from "@/lib/ai/config";
+import { DocumentStorageService } from "@/lib/services/document-storage.service";
+import { buildVisionSystemPrompt, buildVisionUserPrompt, VISION_PROMPT_VERSION } from "@/lib/ai/evaluation/vision-prompts";
+import { structuredExtractionSchema } from "@/lib/ai/evaluation/ser-schema";
+import fs from "fs";
+
+export async function processVisionExtractionJob(submissionId: string) {
+    const submission = await prisma.subjectiveSubmission.findUnique({
+        where: { id: submissionId },
+        include: { documents: { orderBy: { createdAt: "desc" } } }
+    });
+    
+    if (!submission || submission.documents.length === 0) throw new Error("Submission document not found");
+    const doc = submission.documents[0]; // Process latest upload
+    
+    const job = await prisma.evaluationJob.create({
+        data: {
+            submissionId,
+            status: EvaluationJobStatus.PROCESSING,
+            targetModel: MODEL_ROUTES.VISION,
+            promptVersion: VISION_PROMPT_VERSION
+        }
+    });
+
+    try {
+        const filePath = DocumentStorageService.getDocumentPath(doc.storageKey);
+        const fileBuffer = await fs.promises.readFile(filePath);
+        
+        // Prepare pages (Sequential processing as defined)
+        const pages = [];
+        for (let i = 0; i < doc.pageCount; i++) {
+             // In a real implementation we would split pages here. 
+             // Currently using entire document for simplicity.
+             const response = await aiGateway.generateStructured({
+                 messages: [{ role: "user", content: [{ type: "image_url", imageUrl: { url: `data:${doc.mimeType};base64,${fileBuffer.toString('base64')}` } }] }],
+                 systemPrompt: buildVisionSystemPrompt(),
+                 schema: structuredExtractionSchema,
+                 model: MODEL_ROUTES.VISION,
+                 promptVersion: VISION_PROMPT_VERSION
+             });
+             pages.push(response.data.pages[0]);
+        }
+
+        await prisma.submissionDocument.update({
+            where: { id: doc.id },
+            data: {
+                structuredExtraction: {
+                    schemaVersion: "handwriting-ser-v1",
+                    documentId: doc.id,
+                    pages,
+                    plainText: pages.map(p => p.blocks.map(b => b.text).join(" ")).join("\n"),
+                    markdown: "", // AI-01G: No MD yet
+                    overallConfidence: pages.reduce((a, b) => a + (b.blocks.reduce((acc, blk) => acc + blk.confidence, 0) / Math.max(1, b.blocks.length)), 0) / Math.max(1, pages.length)
+                }
+            }
+        });
+
+        await prisma.evaluationJob.update({ where: { id: job.id }, data: { status: EvaluationJobStatus.COMPLETED, completedAt: new Date() } });
+    } catch (err) {
+        await prisma.evaluationJob.update({ where: { id: job.id }, data: { status: EvaluationJobStatus.FAILED, errorMessage: (err as Error).message } });
+        throw err;
+    }
+}

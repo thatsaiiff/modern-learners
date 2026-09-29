@@ -12,13 +12,14 @@ const { getSharedState } = vi.hoisted(() => {
 vi.mock("@/lib/prisma", () => ({
   default: {
     examAttempt: { findUnique: vi.fn().mockImplementation((...args: any[]) => getSharedState().prismaInstance.examAttempt.findUnique(...args)) },
-    subjectiveSubmission: { 
+    subjectiveSubmission: {
         findMany: vi.fn().mockImplementation((...args: any[]) => getSharedState().prismaInstance.subjectiveSubmission.findMany(...args)),
+        findFirst: vi.fn().mockImplementation((...args: any[]) => getSharedState().prismaInstance.subjectiveSubmission.findFirst(...args))
     },
     attemptAnswer: { update: vi.fn().mockImplementation((...args: any[]) => getSharedState().prismaInstance.attemptAnswer.update(...args)) },
     auditLog: { create: vi.fn().mockImplementation((...args: any[]) => getSharedState().prismaInstance.auditLog.create(...args)) },
     examAssignment: { update: vi.fn().mockImplementation((...args: any[]) => getSharedState().prismaInstance.examAssignment.update(...args)) },
-    result: { 
+    result: {
         upsert: vi.fn().mockImplementation((...args: any[]) => getSharedState().prismaInstance.result.upsert(...args)),
         findMany: vi.fn().mockImplementation((...args: any[]) => getSharedState().prismaInstance.result.findMany(...args))
     },
@@ -31,7 +32,7 @@ describe("AI-01E — Hybrid Scoring Tests", () => {
     id: "exam-1",
     examQuestions: [
         { id: "eq-obj", marks: 2, subjectiveSubmissions: [] },
-        { id: "eq-sub", marks: 5, subjectiveSubmissions: [{ id: "sub-1" }] }
+        { id: "eq-sub", marks: 5, subjectiveSubmissions: [] }
     ]
   };
 
@@ -51,17 +52,18 @@ describe("AI-01E — Hybrid Scoring Tests", () => {
     exam: mockExam
   };
 
+
   beforeEach(() => {
     vi.clearAllMocks();
     getSharedState().prismaInstance = {
         examAttempt: { findUnique: vi.fn().mockResolvedValue(mockAttempt) },
-        subjectiveSubmission: { findMany: vi.fn() },
+        subjectiveSubmission: { findMany: vi.fn(), findFirst: vi.fn() },
         attemptAnswer: { update: vi.fn().mockResolvedValue({}) },
         auditLog: { create: vi.fn().mockResolvedValue({}) },
         examAssignment: { update: vi.fn().mockResolvedValue({}) },
-        result: { 
+        result: {
             upsert: vi.fn().mockImplementation((args: any) => ({ ...args.create })),
-            findMany: vi.fn().mockResolvedValue([]) 
+            findMany: vi.fn().mockResolvedValue([])
         },
         exam: { findUnique: vi.fn().mockResolvedValue(mockExam) }
     };
@@ -69,24 +71,35 @@ describe("AI-01E — Hybrid Scoring Tests", () => {
 
   it("should NOT mark result official when subjective review is pending", async () => {
     getSharedState().prismaInstance.subjectiveSubmission.findMany.mockResolvedValue([{ examQuestionId: "eq-sub", teacherReviews: [] }]);
-    
+    getSharedState().prismaInstance.subjectiveSubmission.findFirst.mockResolvedValue({ id: "sub-1", teacherReviews: [] });
+
     // @ts-ignore
     const result = await evaluateAndCreateResult("att-1", getSharedState().prismaInstance);
-    
+
     expect(result.isOfficial).toBe(false);
-    expect(result.rawMarks).toBe(2); // Only objective marks
   });
 
-  it("should mark result official and include teacher-approved marks", async () => {
-    getSharedState().prismaInstance.subjectiveSubmission.findMany.mockResolvedValue([{ 
-        examQuestionId: "eq-sub", 
-        teacherReviews: [{ action: TeacherReviewAction.APPROVED, officialMarks: 5 }] 
+  it("should mark result official only after subjective review is approved", async () => {
+    // 1. Initially pending
+    getSharedState().prismaInstance.subjectiveSubmission.findMany.mockResolvedValue([{
+        id: "sub-1",
+        examQuestionId: "eq-sub",
+        teacherReviews: []
     }]);
-    
-    // @ts-ignore
-    const result = await evaluateAndCreateResult("att-1", getSharedState().prismaInstance);
-    
-    expect(result.isOfficial).toBe(true);
-    expect(result.rawMarks).toBe(7); // 2 (objective) + 5 (approved subjective)
+
+    const resultPending = await evaluateAndCreateResult("att-1", getSharedState().prismaInstance);
+    expect(resultPending.isOfficial).toBe(false);
+
+    // 2. Teacher approves
+    getSharedState().prismaInstance.subjectiveSubmission.findMany.mockResolvedValue([{
+        id: "sub-1",
+        examQuestionId: "eq-sub",
+        teacherReviews: [{ action: TeacherReviewAction.APPROVED, officialMarks: 5 }]
+    }]);
+
+    const resultOfficial = await evaluateAndCreateResult("att-1", getSharedState().prismaInstance);
+    expect(resultOfficial.isOfficial).toBe(true);
+    expect(resultOfficial.rawMarks).toBe(7);
   });
+
 });

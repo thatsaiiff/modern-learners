@@ -260,10 +260,7 @@ export async function evaluateAndCreateResult(
       exam: {
         include: {
           gradingRules: { orderBy: { displayOrder: "asc" } },
-          examQuestions: { 
-            orderBy: { orderNumber: "asc" },
-            include: { subjectiveSubmissions: true }
-          },
+          examQuestions: { orderBy: { orderNumber: "asc" } },
         },
       },
       attemptQuestions: {
@@ -297,10 +294,21 @@ export async function evaluateAndCreateResult(
     include: { teacherReviews: { orderBy: { createdAt: "desc" }, take: 1 } },
   });
 
-  const allSubjectiveReviewed = subjectiveSubmissions.length > 0 && subjectiveSubmissions.every(s => s.teacherReviews.length > 0);
-  
-  const isOfficial = !attempt.exam.examQuestions.some(eq => eq.subjectiveSubmissions.length > 0) || allSubjectiveReviewed;
+  const subjectiveQuestionIds = new Set(
+    attempt.attemptQuestions
+      .filter((aq) => {
+        const snapshot = aq.questionSnapshot as { type?: string };
+        return snapshot.type === "long_answer";
+      })
+      .map((aq) => aq.examQuestionId)
+  );
 
+  const allSubjectiveReviewed = [...subjectiveQuestionIds].every((examQuestionId) => {
+    const submission = subjectiveSubmissions.find((item) => item.examQuestionId === examQuestionId);
+    return Boolean(submission?.teacherReviews.length);
+  });
+
+  const isOfficial = subjectiveQuestionIds.size === 0 || allSubjectiveReviewed;
 
   for (const aq of attempt.attemptQuestions) {
     const examQ = examQuestionMap.get(aq.examQuestionId);
@@ -327,27 +335,25 @@ export async function evaluateAndCreateResult(
       exam.negativeMarkValue
     );
 
+
     const isSubjective = !!subjectiveSubmissions.find(s => s.examQuestionId === aq.examQuestionId);
-    let finalMarks = evaluation.marksAwarded;
+    let finalMark = evaluation.marksAwarded;
 
     if (ans) {
       if (isSubjective) {
         const submission = subjectiveSubmissions.find(s => s.examQuestionId === aq.examQuestionId);
         const review = submission?.teacherReviews[0];
-        if (review && review.action !== TeacherReviewAction.REJECTED) {
-          finalMarks = review.officialMarks;
-        } else if (review && review.action === TeacherReviewAction.REJECTED) {
-          finalMarks = 0;
-        } else if (submission && !review) {
-          finalMarks = 0;
-        }
+        if (review && review.action === TeacherReviewAction.APPROVED) finalMark = review.officialMarks;
+        else if (review && review.action === TeacherReviewAction.MODIFIED) finalMark = review.officialMarks;
+        else if (review && review.action === TeacherReviewAction.REJECTED) finalMark = 0;
+        else finalMark = 0;
       }
-      
+
       await db.attemptAnswer.update({
         where: { id: ans.id },
         data: {
           isCorrect: evaluation.isCorrect,
-          marksAwarded: finalMarks,
+          marksAwarded: isSubjective ? finalMark : evaluation.marksAwarded,
         },
       });
     }
@@ -363,7 +369,7 @@ export async function evaluateAndCreateResult(
           unansweredCount++;
         }
     } else {
-        rawMarks += finalMarks;
+        rawMarks += finalMark;
     }
 
 
@@ -390,6 +396,7 @@ export async function evaluateAndCreateResult(
       correctCount,
       wrongCount,
       unansweredCount,
+      isOfficial,
     },
     create: {
       attemptId: attempt.id,
@@ -404,7 +411,7 @@ export async function evaluateAndCreateResult(
       correctCount,
       wrongCount,
       unansweredCount,
-      isOfficial
+      isOfficial,
     },
   });
 

@@ -111,9 +111,14 @@ describe("Bug Fix Regression — AttemptAnswer Persistence & Evaluation", () => 
       examAssignment: {
         update: vi.fn().mockResolvedValue({}),
       },
+        subjectiveSubmission: {
+          findMany: vi.fn().mockResolvedValue([]),
+          findFirst: vi.fn().mockResolvedValue(null)
+        },
       auditLog: {
         create: vi.fn().mockResolvedValue({}),
       },
+
       retakeRequest: {
         findFirst: vi.fn().mockResolvedValue(null),
       },
@@ -127,13 +132,15 @@ describe("Bug Fix Regression — AttemptAnswer Persistence & Evaluation", () => 
         examAttempt: mockTx.examAttempt,
         attemptAnswer: mockTx.attemptAnswer,
         result: mockTx.result,
+        subjectiveSubmission: mockTx.subjectiveSubmission,
+        auditLog: mockTx.auditLog,
         $transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx)),
       },
     }));
 
     // 3. Ensure Attempt delivery payload extracts correctly
     const { getAttemptDeliveryPayload, saveAttemptAnswer, submitAttempt } = await import("@/lib/services/exam-attempt.service");
-    
+
     // A. Payload generation uses customId correctly as questionKey
     const payload = await getAttemptDeliveryPayload(mockAttemptId, studentId, mockTx as any);
     expect(payload.questions[0].questionKey).toBe("HTML-MCQ-Q1");
@@ -159,7 +166,7 @@ describe("Bug Fix Regression — AttemptAnswer Persistence & Evaluation", () => 
     // 4. Admin extraction mapping
     const { getResultDetails } = await import("@/lib/services/grading.service");
     const resultDetails = await getResultDetails("res-1", { isAdmin: true });
-    
+
     expect(resultDetails.questions[0].customId).toBe("HTML-MCQ-Q1");
     expect(resultDetails.questions[0].isCorrect).toBe(true);
     expect(resultDetails.questions[0].marksAwarded).toBe(2.0);
