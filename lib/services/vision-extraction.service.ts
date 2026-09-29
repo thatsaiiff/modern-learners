@@ -44,7 +44,25 @@ export async function processVisionExtractionJob(submissionId: string) {
              pages.push(response.data.pages[0]);
         }
 
-        await prisma.submissionDocument.update({
+         // AI-01H immutability invariant: a persisted SER that already has a
+         // SubmissionMapping bound to it must never be silently rewritten. The
+         // mapping's blockIndex values are positional within the exact SER, so
+         // overwriting it would re-point every historical mapping at new content
+         // under the same extractionId. Fail closed instead. A re-extraction must
+         // create a new SubmissionDocument row explicitly.
+         const existingMapping = await prisma.submissionMapping.findFirst({
+             where: { extractionId: doc.id },
+             select: { id: true }
+         });
+
+         if (existingMapping) {
+             throw new Error(
+                 `Extraction for document "${doc.id}" is immutable: it already has SubmissionMapping "${existingMapping.id}". ` +
+                 `Create a new SubmissionDocument to re-extract.`
+             );
+         }
+
+         await prisma.submissionDocument.update({
             where: { id: doc.id },
             data: {
                 structuredExtraction: {

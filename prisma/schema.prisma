@@ -748,6 +748,7 @@ model SubjectiveSubmission {
   evaluationJobs   EvaluationJob[]
   aiEvaluations    AIEvaluation[]
   teacherReviews   TeacherEvaluationReview[]
+  mappings         SubmissionMapping[]
 
   @@index([attemptId])
   @@index([questionId])
@@ -767,9 +768,10 @@ model SubmissionDocument {
   createdAt            DateTime @default(now())
 
   submission           SubjectiveSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
-
+  mappings             SubmissionMapping[]
   @@index([submissionId])
 }
+
 
 // ============================================================================
 // AI EVALUATION & TEACHER REVIEW
@@ -966,4 +968,27 @@ model PracticeResult {
 
   @@index([studentId])
   @@index([practicePaperId])
+}
+
+enum MappingStatus {
+  MATCHED
+  AMBIGUOUS
+  UNMATCHED
+}
+
+model SubmissionMapping {
+  id               String        @id @default(uuid())
+  submissionId     String
+  extractionId     String
+  matchedBlocks    Json          // Versioned envelope: { version: "matched-blocks-v1", blocks: MatchedBlockRecord[] }. See lib/ai/evaluation/matching-types.ts
+  mappingStatus    MappingStatus @default(UNMATCHED)
+  mappingReason    String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  submission       SubjectiveSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  extraction       SubmissionDocument   @relation(fields: [extractionId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, extractionId])
+  @@index([extractionId])
 }

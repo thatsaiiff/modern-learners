@@ -2,10 +2,12 @@ import prisma from "@/lib/prisma";
 import {
   EvaluationJobStatus,
   Prisma,
+  SubmissionFormat,
 } from "@prisma/client";
 import { aiGateway, IAiGatewayService } from "@/lib/ai";
 import { MODEL_ROUTES } from "@/lib/ai/config";
 import { AiGatewayValidationError } from "@/lib/ai/errors";
+import { assertEligibleForEvaluation } from "@/lib/services/question-matching.service";
 import {
   SubjectiveEvaluationInput,
   SubjectiveEvaluationResult,
@@ -214,6 +216,13 @@ export class SubjectiveEvaluationService {
     const chapterName = submission.attempt?.exam?.chapter?.name || null;
 
     try {
+      // AI-01H boundary: a handwritten submission may only be evaluated when
+      // its LATEST extraction has a verified MATCHED mapping. An older MATCHED
+      // mapping from a superseded extraction never authorises evaluation.
+      if (submission.submissionFormat === SubmissionFormat.HANDWRITTEN_DOCUMENT) {
+        await assertEligibleForEvaluation(submission.id);
+      }
+
       const evaluationResult = await this.evaluateSubjectiveAnswer(
         {
           submissionId: submission.id,
