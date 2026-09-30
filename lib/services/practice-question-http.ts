@@ -20,6 +20,8 @@ export function questionAuthoringHttpStatus(error: PracticeImportError): number 
       return 404;
     // A state conflict, not a malformed request.
     case "PAPER_ARCHIVED":
+    // B6.3.2: a concurrent mutation won the race (P2002 / P2025).
+    case "PAPER_CONFLICT":
       return 409;
     // A malformed request: this question type is not gradable by Practice.
     // B6.3.1.

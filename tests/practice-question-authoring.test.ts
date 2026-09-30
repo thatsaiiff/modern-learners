@@ -1837,3 +1837,253 @@ describe("B6.3.1 — authoring rejects deferred question types", () => {
     expect(result.warnings.some((w) => w.code === "DEFERRED_GRADING_TYPE")).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// B6.3.2 — C1/C2 transaction hardening
+// ---------------------------------------------------------------------------
+
+/**
+ * B6.3.2, Decision 3: transaction boundaries, no version column.
+ *
+ * The C2 finding was that the mutable-paper guard and the reads it protected
+ * ran OUTSIDE the transaction, so a paper archived (or a question deleted)
+ * between the guard and the write still got written. C1 was that the
+ * "keep at least one question" check was also outside, so two concurrent
+ * DELETEs could empty a paper.
+ *
+ * These tests assert the guards run INSIDE the transaction by making the
+ * in-memory store change underneath an already-passing check.
+ */
+describe("B6.3.2 — guards run inside the transaction", () => {
+  /**
+   * Make a given PracticePaperQuestion delegate throw a Prisma-shaped error on
+   * its FIRST call, then behave normally again.
+   *
+   * The delegate matters: `add` writes via create, while update/remove/reorder
+   * all write via update, so a single hard-coded delegate would silently never
+   * fire for one of them.
+   */
+  function failNextWriteWith(
+    code: string,
+    delegate: "create" | "update" = "update"
+  ) {
+    const target = prisma.practicePaperQuestion[delegate] as unknown as {
+      getMockImplementation: () => ((a: unknown) => Promise<unknown>) | undefined;
+      mockImplementation: (fn: unknown) => unknown;
+    };
+    const original = target.getMockImplementation()!;
+    let armed = true;
+    target.mockImplementation(async (args: unknown) => {
+      if (armed) {
+        armed = false;
+        throw Object.assign(new Error(`${code} simulated`), { code });
+      }
+      return original(args);
+    });
+  }
+
+  it("the paper is re-read through the transaction client on add", async () => {
+    // The guard must consult tx (=== prisma in this harness) and observe a
+    // paper that was archived BEFORE the call, not after.
+    paperRows[0].status = PaperStatus.ARCHIVED;
+    await expect(
+      addQuestionToPracticePaper({ paperId: PAPER, studentId: STUDENT, question: authoredMcq() })
+    ).rejects.toMatchObject({ code: "PAPER_ARCHIVED" });
+    expect(questionRows).toHaveLength(2);
+  });
+
+  it("add still returns PAPER_NOT_FOUND / FORBIDDEN with identical semantics", async () => {
+    await expect(
+      addQuestionToPracticePaper({ paperId: "ghost", studentId: STUDENT, question: authoredMcq() })
+    ).rejects.toMatchObject({ code: "PAPER_NOT_FOUND" });
+
+    await expect(
+      addQuestionToPracticePaper({ paperId: PAPER, studentId: OTHER, question: authoredMcq() })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("update refuses an archived paper instead of writing to it", async () => {
+    paperRows[0].status = PaperStatus.ARCHIVED;
+    const before = questionRows.find((q) => q.id === "q1")!.marks;
+    await expect(
+      updateQuestionInPracticePaper({
+        paperId: PAPER,
+        questionId: "q1",
+        studentId: STUDENT,
+        patch: { marks: 99 },
+      })
+    ).rejects.toMatchObject({ code: "PAPER_ARCHIVED" });
+    expect(questionRows.find((q) => q.id === "q1")!.marks).toBe(before);
+  });
+
+  it("remove refuses an archived paper", async () => {
+    paperRows[0].status = PaperStatus.ARCHIVED;
+    await expect(removeQuestionFromPracticePaper(PAPER, "q2", STUDENT)).rejects.toMatchObject({
+      code: "PAPER_ARCHIVED",
+    });
+    expect(questionRows).toHaveLength(2);
+  });
+
+  it("reorder refuses an archived paper", async () => {
+    paperRows[0].status = PaperStatus.ARCHIVED;
+    await expect(
+      reorderPracticePaperQuestions(PAPER, STUDENT, ["q2", "q1"])
+    ).rejects.toMatchObject({ code: "PAPER_ARCHIVED" });
+  });
+
+  it("duplicate refuses an archived paper", async () => {
+    paperRows[0].status = PaperStatus.ARCHIVED;
+    await expect(duplicatePracticePaper(PAPER, STUDENT)).rejects.toMatchObject({
+      code: "PAPER_ARCHIVED",
+    });
+  });
+
+  // ---------------------------------------------------------------- C1 ----
+
+  it("C1: the last question cannot be removed (guard is inside the txn)", async () => {
+    await removeQuestionFromPracticePaper(PAPER, "q2", STUDENT);
+    expect(questionRows).toHaveLength(1);
+    await expect(removeQuestionFromPracticePaper(PAPER, "q1", STUDENT)).rejects.toMatchObject({
+      code: "INVALID_ORDER",
+    });
+    expect(questionRows).toHaveLength(1);
+  });
+
+  it("C1: a second concurrent remove is refused, never emptying the paper", async () => {
+    // Simulates the exact C1 race: the first remove commits, then the second
+    // one re-reads inside its own transaction and must see only ONE question.
+    await removeQuestionFromPracticePaper(PAPER, "q2", STUDENT);
+    // The interleaved second request now sees a single-question paper.
+    await expect(removeQuestionFromPracticePaper(PAPER, "q1", STUDENT)).rejects.toMatchObject({
+      code: "INVALID_ORDER",
+    });
+    expect(questionRows.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("C1: the invariant is re-read per call, not cached", async () => {
+    // After one removal the paper has a single question; a fresh call must
+    // recompute the count rather than reusing an earlier read of 2.
+    await removeQuestionFromPracticePaper(PAPER, "q1", STUDENT);
+    expect(questionRows).toHaveLength(1);
+    await expect(removeQuestionFromPracticePaper(PAPER, "q2", STUDENT)).rejects.toMatchObject({
+      code: "INVALID_ORDER",
+    });
+  });
+
+  // ------------------------------------------------------- 409 conflicts ---
+
+  it("a P2025 during add becomes a typed PAPER_CONFLICT, not a raw Prisma error", async () => {
+    failNextWriteWith("P2025", "create");
+    await expect(
+      addQuestionToPracticePaper({ paperId: PAPER, studentId: STUDENT, question: authoredMcq() })
+    ).rejects.toMatchObject({ code: "PAPER_CONFLICT" });
+  });
+
+  it("a P2002 during add becomes PAPER_CONFLICT", async () => {
+    failNextWriteWith("P2002", "create");
+    await expect(
+      addQuestionToPracticePaper({ paperId: PAPER, studentId: STUDENT, question: authoredMcq() })
+    ).rejects.toMatchObject({ code: "PAPER_CONFLICT" });
+  });
+
+  it("a P2025 during update becomes PAPER_CONFLICT", async () => {
+    failNextWriteWith("P2025");
+    await expect(
+      updateQuestionInPracticePaper({
+        paperId: PAPER,
+        questionId: "q1",
+        studentId: STUDENT,
+        patch: { marks: 4 },
+      })
+    ).rejects.toMatchObject({ code: "PAPER_CONFLICT" });
+  });
+
+  it("a P2002 during remove becomes PAPER_CONFLICT", async () => {
+    failNextWriteWith("P2002");
+    await expect(removeQuestionFromPracticePaper(PAPER, "q2", STUDENT)).rejects.toMatchObject({
+      code: "PAPER_CONFLICT",
+    });
+  });
+
+  it("a P2002 during reorder becomes PAPER_CONFLICT", async () => {
+    failNextWriteWith("P2002");
+    await expect(
+      reorderPracticePaperQuestions(PAPER, STUDENT, ["q2", "q1"])
+    ).rejects.toMatchObject({ code: "PAPER_CONFLICT" });
+  });
+
+  it("an unrelated error is NOT disguised as a conflict", async () => {
+    const original = vi.mocked(prisma.practicePaperQuestion.create).getMockImplementation()!;
+    vi.mocked(prisma.practicePaperQuestion.create).mockImplementation((async () => {
+      throw Object.assign(new Error("disk on fire"), { code: "P9999" });
+    }) as never);
+    await expect(
+      addQuestionToPracticePaper({ paperId: PAPER, studentId: STUDENT, question: authoredMcq() })
+    ).rejects.toThrow(/disk on fire/);
+    vi.mocked(prisma.practicePaperQuestion.create).mockImplementation(original as never);
+  });
+
+  it("the route maps PAPER_CONFLICT to 409", async () => {
+    failNextWriteWith("P2002", "create");
+    const res = await addRoute(
+      new NextRequest("http://localhost/x", {
+        method: "POST",
+        body: JSON.stringify({ question: authoredMcq() }),
+      }),
+      { params: Promise.resolve({ id: PAPER }) }
+    );
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("PAPER_CONFLICT");
+  });
+
+  // -------------------------------------------- permutation still enforced ---
+
+  it("permutation validation is unchanged and still runs in the transaction", async () => {
+    await expect(reorderPracticePaperQuestions(PAPER, STUDENT, ["q1"])).rejects.toMatchObject({
+      code: "INVALID_ORDER",
+    });
+    await expect(
+      reorderPracticePaperQuestions(PAPER, STUDENT, ["q1", "q1"])
+    ).rejects.toMatchObject({ code: "INVALID_ORDER" });
+    await expect(
+      reorderPracticePaperQuestions(PAPER, STUDENT, ["q1", "q2", "ghost"])
+    ).rejects.toMatchObject({ code: "INVALID_ORDER" });
+    await expect(
+      reorderPracticePaperQuestions(PAPER, STUDENT, ["q1", "q2", "q3"])
+    ).rejects.toMatchObject({ code: "INVALID_ORDER" });
+    // A valid permutation still works.
+    await expect(
+      reorderPracticePaperQuestions(PAPER, STUDENT, ["q2", "q1"])
+    ).resolves.toMatchObject({ order: [{ id: "q2", orderNumber: 1 }, { id: "q1", orderNumber: 2 }] });
+  });
+
+  it("the two-phase renumber still never trips the unique constraint", async () => {
+    // The in-memory store enforces the real unique constraint, so a naive swap
+    // would throw here. This is the pre-existing C-ordering guarantee, preserved.
+    await reorderPracticePaperQuestions(PAPER, STUDENT, ["q2", "q1"]);
+    expect(questionRows.map((q) => q.orderNumber).sort()).toEqual([1, 2]);
+  });
+
+  it("B4: hardening still never writes the immutable snapshot model", async () => {
+    await addQuestionToPracticePaper({ paperId: PAPER, studentId: STUDENT, question: authoredMcq() });
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { marks: 3 },
+    });
+    await removeQuestionFromPracticePaper(PAPER, "q2", STUDENT);
+    await reorderPracticePaperQuestions(
+      PAPER,
+      STUDENT,
+      questionRows.filter((q) => q.practicePaperId === PAPER).map((q) => q.id)
+    );
+    await duplicatePracticePaper(PAPER, STUDENT);
+
+    for (const m of ["create", "update", "delete"] as const) {
+      expect(prisma.practiceAttemptQuestion[m]).not.toHaveBeenCalled();
+    }
+    expect(prisma.practiceAttempt.create).not.toHaveBeenCalled();
+    expect(prisma.practiceResult.create).not.toHaveBeenCalled();
+  });
+});

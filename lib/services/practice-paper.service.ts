@@ -68,6 +68,8 @@ export class PracticeImportError extends Error {
       | "INVALID_ORDER"
       // B6.3.1 — objective-only enforcement
       | "DEFERRED_QUESTION_TYPE"
+      // B6.3.2 — a concurrent mutation won the race
+      | "PAPER_CONFLICT"
   ) {
     super(message);
     this.name = "PracticeImportError";
@@ -954,8 +956,38 @@ async function loadQuestionInPaper(
 }
 
 /** Ownership + ACTIVE guard shared by every mutation. */
-async function assertMutablePracticePaper(paperId: string, studentId: string) {
-  const paper = await getOwnedPracticePaper(paperId, studentId);
+/**
+ * B6.3.2 — the mutable-paper guard, reading through the TRANSACTION client.
+ *
+ * This replaces the previous out-of-transaction guard entirely. Running it
+ * outside the transaction is what produced the C2 TOCTOU window: a paper could
+ * be archived (or the caller stopped being its owner) between the guard and the
+ * write, and the write still landed. Re-checking inside the transaction closes
+ * that window, because the guard and the write now share one snapshot. Every
+ * authoring mutation goes through this, so the guard cannot be forgotten.
+ *
+ * Error semantics are deliberately identical to the previous
+ * guard -> getOwnedPracticePaper chain: PAPER_NOT_FOUND when the row is absent,
+ * FORBIDDEN when the caller is not the owner, PAPER_ARCHIVED when the paper is
+ * terminal. Nothing about the authorization boundary changes — only WHEN it is
+ * evaluated.
+ */
+async function assertMutablePracticePaperInTx(
+  tx: Prisma.TransactionClient,
+  paperId: string,
+  studentId: string
+) {
+  const paper = await tx.practicePaper.findUnique({
+    where: { id: paperId },
+    select: { id: true, status: true, ownerStudentId: true },
+  });
+
+  if (!paper) {
+    throw new PracticeImportError("Practice paper not found.", "PAPER_NOT_FOUND");
+  }
+  if (paper.ownerStudentId !== studentId) {
+    throw new PracticeImportError("You do not have access to this practice paper.", "FORBIDDEN");
+  }
   if (paper.status === PaperStatus.ARCHIVED) {
     throw new PracticeImportError(
       "This practice paper is archived and can no longer be modified.",
@@ -963,6 +995,60 @@ async function assertMutablePracticePaper(paperId: string, studentId: string) {
     );
   }
   return paper;
+}
+
+/**
+ * B6.3.2 — translates the Prisma errors that represent a genuine state conflict
+ * into a typed 409 instead of letting them surface as a 500.
+ *
+ *   P2025 — the row vanished between the in-transaction read and the write
+ *            (a concurrent delete, or a stale id in a reorder permutation).
+ *   P2002 — a unique violation, i.e. the collision-safe two-phase renumber lost
+ *            a race against a concurrent mutation.
+ *
+ * Both mean "someone else changed this paper first", which is exactly what a 409
+ * is for. Anything else is re-thrown untouched, so a genuine bug is never
+ * disguised as a conflict.
+ */
+function asConflictError(error: unknown): unknown {
+  if (!(error instanceof Error) || !("code" in error)) return error;
+  const code = (error as { code?: unknown }).code;
+  if (code === "P2025" || code === "P2002") {
+    return new PracticeImportError(
+      "This practice paper was changed by another request. Reload the paper and try again.",
+      "PAPER_CONFLICT"
+    );
+  }
+  return error;
+}
+
+/**
+ * B6.3.2 — the reorder permutation contract, extracted as a pure predicate so it
+ * can be read (and tested) independently of the transaction it now runs in.
+ *
+ * The rules are UNCHANGED from B5 C3 — compared as SETS so duplicates and
+ * omissions are both caught, and so a foreign id can never silently displace a
+ * real one. Only the surrounding transaction moved.
+ */
+function assertValidPermutation(currentIds: string[], submitted: string[]): void {
+  const asSet = new Set(submitted);
+
+  if (asSet.size !== submitted.length) {
+    throw new PracticeImportError("questionIds must not contain duplicates.", "INVALID_ORDER");
+  }
+  if (submitted.length !== currentIds.length) {
+    throw new PracticeImportError(
+      `questionIds must list all ${currentIds.length} questions of this paper.`,
+      "INVALID_ORDER"
+    );
+  }
+  const foreign = submitted.filter((id) => !currentIds.includes(id));
+  if (foreign.length > 0) {
+    throw new PracticeImportError(
+      `questionIds contains id(s) not belonging to this practice paper: ${foreign.join(", ")}.`,
+      "INVALID_ORDER"
+    );
+  }
 }
 
 /**
@@ -1047,8 +1133,6 @@ export interface AddPracticeQuestionInput {
 export async function addQuestionToPracticePaper(
   input: AddPracticeQuestionInput
 ): Promise<{ id: string; orderNumber: number; marks: number; questionSnapshot: Prisma.JsonValue }> {
-  await assertMutablePracticePaper(input.paperId, input.studentId);
-
   const authored = input.question as Record<string, unknown>;
   // B6.3.1: objective-only BEFORE validation, so a deferred type is refused with
   // its own precise reason rather than a downstream shape error.
@@ -1057,37 +1141,47 @@ export async function addQuestionToPracticePaper(
 
   const validation = validatePracticeQuestion(authored, 1);
 
-  const existing = await prisma.practicePaperQuestion.findMany({
-    where: { practicePaperId: input.paperId },
-    select: { orderNumber: true },
-    orderBy: { orderNumber: "desc" },
-    take: 1,
-  });
-  const nextOrder = (existing[0]?.orderNumber ?? 0) + 1;
-
   const marks = typeof authored.marks === "number" ? authored.marks : 1;
-  const snapshot = buildPracticeQuestionSnapshot(
-    authored as unknown as ImportedQuestion,
-    nextOrder,
-    (authored.topic as string | undefined) ?? null,
-    (authored.chapter as string | undefined) ?? null
-  );
 
-  // Creating the question and fixing the counters must both land, or the paper
-  // would advertise a question count it does not have.
-  const created = await prisma.$transaction(async (tx) => {
-    const row = await tx.practicePaperQuestion.create({
-      data: {
-        practicePaperId: input.paperId,
-        questionSnapshot: snapshot as unknown as Prisma.InputJsonValue,
-        marks,
-        orderNumber: nextOrder,
-      },
-      select: { id: true, orderNumber: true, marks: true, questionSnapshot: true },
+  // B6.3.2: the guard AND the max+1 order read now share the transaction with
+  // the write. Previously the read happened outside, so two concurrent adds
+  // could compute the same nextOrder and one lost with a raw P2002 -> 500.
+  const created = await prisma
+    .$transaction(async (tx) => {
+      await assertMutablePracticePaperInTx(tx, input.paperId, input.studentId);
+
+      const existing = await tx.practicePaperQuestion.findMany({
+        where: { practicePaperId: input.paperId },
+        select: { orderNumber: true },
+        orderBy: { orderNumber: "desc" },
+        take: 1,
+      });
+      const nextOrder = (existing[0]?.orderNumber ?? 0) + 1;
+
+      const snapshot = buildPracticeQuestionSnapshot(
+        authored as unknown as ImportedQuestion,
+        nextOrder,
+        (authored.topic as string | undefined) ?? null,
+        (authored.chapter as string | undefined) ?? null
+      );
+
+      // Creating the question and fixing the counters must both land, or the
+      // paper would advertise a question count it does not have.
+      const row = await tx.practicePaperQuestion.create({
+        data: {
+          practicePaperId: input.paperId,
+          questionSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+          marks,
+          orderNumber: nextOrder,
+        },
+        select: { id: true, orderNumber: true, marks: true, questionSnapshot: true },
+      });
+      await recomputePaperCounters(tx, input.paperId);
+      return row;
+    })
+    .catch((error: unknown) => {
+      throw asConflictError(error);
     });
-    await recomputePaperCounters(tx, input.paperId);
-    return row;
-  });
 
   await logAudit(
     {
@@ -1136,52 +1230,64 @@ export interface UpdatePracticeQuestionInput {
 export async function updateQuestionInPracticePaper(
   input: UpdatePracticeQuestionInput
 ): Promise<{ id: string; orderNumber: number; marks: number; questionSnapshot: Prisma.JsonValue }> {
-  await assertMutablePracticePaper(input.paperId, input.studentId);
-
-  const existing = await loadQuestionInPaper(input.paperId, input.questionId);
-
-  const current = snapshotToAuthoredQuestion(
-    existing.questionSnapshot,
-    existing.marks,
-    existing.orderNumber
-  );
-
+  // B6.3.2: guard + read + merge + write share ONE transaction, so an edit can
+  // no longer land on a paper that was archived (or a question that was deleted)
+  // after the guard passed, and two concurrent edits cannot interleave a
+  // read-modify-write.
+  //
+  // `patch` is hoisted out purely so the audit trail can report which fields the
+  // caller asked to change; the merge itself happens inside the transaction.
   const patch = (input.patch ?? {}) as Record<string, unknown>;
-  const merged: Record<string, unknown> = { ...current };
-  for (const field of AUTHORED_PATCH_FIELDS) {
-    if (Object.prototype.hasOwnProperty.call(patch, field)) {
-      merged[field] = patch[field];
-    }
-  }
 
-  // B6.3.1: a PATCH may not switch a question to a deferred type either — the
-  // check runs on the COMPLETE merged question, not just the patch.
-  assertObjectiveQuestionType(merged, "Invalid question");
+  const updated = await prisma
+    .$transaction(async (tx) => {
+      await assertMutablePracticePaperInTx(tx, input.paperId, input.studentId);
 
-  // Validate the COMPLETE resulting question, not just the patch.
-  assertAuthoredQuestionIsValid(merged, "Invalid question");
+      const existing = await loadQuestionInPaper(input.paperId, input.questionId, tx);
 
-  const marks = typeof merged.marks === "number" ? merged.marks : existing.marks;
-  const snapshot = buildPracticeQuestionSnapshot(
-    merged as unknown as ImportedQuestion,
-    existing.orderNumber,
-    (merged.topic as string | undefined) ?? null,
-    (merged.chapter as string | undefined) ?? null
-  );
+      const current = snapshotToAuthoredQuestion(
+        existing.questionSnapshot,
+        existing.marks,
+        existing.orderNumber
+      );
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const row = await tx.practicePaperQuestion.update({
-      where: { id: existing.id },
-      data: {
-        questionSnapshot: snapshot as unknown as Prisma.InputJsonValue,
-        marks,
-        // orderNumber intentionally untouched.
-      },
-      select: { id: true, orderNumber: true, marks: true, questionSnapshot: true },
+      const merged: Record<string, unknown> = { ...current };
+      for (const field of AUTHORED_PATCH_FIELDS) {
+        if (Object.prototype.hasOwnProperty.call(patch, field)) {
+          merged[field] = patch[field];
+        }
+      }
+
+      // B6.3.1: a PATCH may not switch a question to a deferred type either — the
+      // check runs on the COMPLETE merged question, not just the patch.
+      assertObjectiveQuestionType(merged, "Invalid question");
+
+      // Validate the COMPLETE resulting question, not just the patch.
+      assertAuthoredQuestionIsValid(merged, "Invalid question");
+
+      const marks = typeof merged.marks === "number" ? merged.marks : existing.marks;
+      const snapshot = buildPracticeQuestionSnapshot(
+        merged as unknown as ImportedQuestion,
+        existing.orderNumber,
+        (merged.topic as string | undefined) ?? null,
+        (merged.chapter as string | undefined) ?? null
+      );
+
+      const row = await tx.practicePaperQuestion.update({
+        where: { id: existing.id },
+        data: {
+          questionSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+          marks,
+          // orderNumber intentionally untouched.
+        },
+        select: { id: true, orderNumber: true, marks: true, questionSnapshot: true },
+      });
+      await recomputePaperCounters(tx, input.paperId);
+      return row;
+    })
+    .catch((error: unknown) => {
+      throw asConflictError(error);
     });
-    await recomputePaperCounters(tx, input.paperId);
-    return row;
-  });
 
   await logAudit(
     {
@@ -1221,47 +1327,61 @@ export async function removeQuestionFromPracticePaper(
   studentId: string,
   ipAddress?: string | null
 ): Promise<{ remainingQuestions: number }> {
-  await assertMutablePracticePaper(paperId, studentId);
+  // B6.3.2 (C1): the "keep at least one question" invariant is now enforced
+  // INSIDE the transaction, together with the delete and the renumbering.
+  //
+  // Previously the count was read outside, so two concurrent DELETEs against a
+  // two-question paper both observed `length === 2`, both passed the guard, and
+  // both deleted — leaving the paper with ZERO questions. Re-reading inside the
+  // transaction means the second remover sees the first one's committed delete
+  // and is refused.
+  const removed = await prisma
+    .$transaction(async (tx) => {
+      await assertMutablePracticePaperInTx(tx, paperId, studentId);
 
-  const existing = await loadQuestionInPaper(paperId, questionId);
+      const existing = await loadQuestionInPaper(paperId, questionId, tx);
 
-  const all = await prisma.practicePaperQuestion.findMany({
-    where: { practicePaperId: paperId },
-    select: { id: true, orderNumber: true },
-    orderBy: { orderNumber: "asc" },
-  });
-
-  if (all.length <= 1) {
-    throw new PracticeImportError(
-      "A practice paper must keep at least one question. Remove the paper instead.",
-      "INVALID_ORDER"
-    );
-  }
-
-  const remaining = all.filter((q) => q.id !== existing.id);
-
-  await prisma.$transaction(async (tx) => {
-    await tx.practicePaperQuestion.delete({ where: { id: existing.id } });
-
-    // Close the gap left by the removal so the order stays contiguous 1..N-1,
-    // which the unique constraint and the positional contract both rely on.
-    const maxOrder = all.reduce((max, q) => Math.max(max, q.orderNumber), 0);
-    const tempBase = maxOrder + 1_000_000;
-    for (let i = 0; i < remaining.length; i++) {
-      await tx.practicePaperQuestion.update({
-        where: { id: remaining[i].id },
-        data: { orderNumber: tempBase + i },
+      const all = await tx.practicePaperQuestion.findMany({
+        where: { practicePaperId: paperId },
+        select: { id: true, orderNumber: true },
+        orderBy: { orderNumber: "asc" },
       });
-    }
-    for (let i = 0; i < remaining.length; i++) {
-      await tx.practicePaperQuestion.update({
-        where: { id: remaining[i].id },
-        data: { orderNumber: i + 1 },
-      });
-    }
 
-    await recomputePaperCounters(tx, paperId);
-  });
+      if (all.length <= 1) {
+        throw new PracticeImportError(
+          "A practice paper must keep at least one question. Remove the paper instead.",
+          "INVALID_ORDER"
+        );
+      }
+
+      const remaining = all.filter((q) => q.id !== existing.id);
+
+      await tx.practicePaperQuestion.delete({ where: { id: existing.id } });
+
+      // Close the gap left by the removal so the order stays contiguous 1..N-1,
+      // which the unique constraint and the positional contract both rely on.
+      // Same collision-safe two-phase renumber as reorder.
+      const maxOrder = all.reduce((max, q) => Math.max(max, q.orderNumber), 0);
+      const tempBase = maxOrder + 1_000_000;
+      for (let i = 0; i < remaining.length; i++) {
+        await tx.practicePaperQuestion.update({
+          where: { id: remaining[i].id },
+          data: { orderNumber: tempBase + i },
+        });
+      }
+      for (let i = 0; i < remaining.length; i++) {
+        await tx.practicePaperQuestion.update({
+          where: { id: remaining[i].id },
+          data: { orderNumber: i + 1 },
+        });
+      }
+
+      await recomputePaperCounters(tx, paperId);
+      return { questionId: existing.id, remainingQuestions: remaining.length };
+    })
+    .catch((error: unknown) => {
+      throw asConflictError(error);
+    });
 
   await logAudit(
     {
@@ -1269,13 +1389,13 @@ export async function removeQuestionFromPracticePaper(
       actorRole: "STUDENT",
       action: "PRACTICE_QUESTION_REMOVED",
       entityType: "PracticePaperQuestion",
-      entityId: existing.id,
-      newValue: { practicePaperId: paperId, remainingQuestions: remaining.length },
+      entityId: removed.questionId,
+      newValue: { practicePaperId: paperId, remainingQuestions: removed.remainingQuestions },
       ipAddress: ipAddress ?? null,
     }
   );
 
-  return { remainingQuestions: remaining.length };
+  return { remainingQuestions: removed.remainingQuestions };
 }
 
 
@@ -1301,63 +1421,51 @@ export async function reorderPracticePaperQuestions(
   orderedQuestionIds: string[],
   ipAddress?: string | null
 ): Promise<{ order: Array<{ id: string; orderNumber: number }> }> {
-  await assertMutablePracticePaper(paperId, studentId);
-
   if (!Array.isArray(orderedQuestionIds)) {
     throw new PracticeImportError("questionIds must be an array.", "INVALID_ORDER");
   }
 
-  const current = await prisma.practicePaperQuestion.findMany({
-    where: { practicePaperId: paperId },
-    select: { id: true, orderNumber: true },
-    orderBy: { orderNumber: "asc" },
-  });
+  // B6.3.2: the guard, the current-id read, the permutation validation and the
+  // two-phase renumber all share ONE transaction. Previously the permutation was
+  // validated against an id set read outside the transaction, so a concurrent
+  // add/remove could invalidate a permutation that then still got applied.
+  const order = await prisma
+    .$transaction(async (tx) => {
+      await assertMutablePracticePaperInTx(tx, paperId, studentId);
 
-  // Exact permutation checks. Compared as SETS so duplicates and omissions are
-  // both caught, and so a foreign id can never silently displace a real one.
-  const currentIds = current.map((q) => q.id);
-  const submitted = new Set(orderedQuestionIds);
-
-  if (submitted.size !== orderedQuestionIds.length) {
-    throw new PracticeImportError(
-      "questionIds must not contain duplicates.",
-      "INVALID_ORDER"
-    );
-  }
-  if (orderedQuestionIds.length !== currentIds.length) {
-    throw new PracticeImportError(
-      `questionIds must list all ${currentIds.length} questions of this paper.`,
-      "INVALID_ORDER"
-    );
-  }
-  const foreign = orderedQuestionIds.filter((id) => !currentIds.includes(id));
-  if (foreign.length > 0) {
-    throw new PracticeImportError(
-      `questionIds contains id(s) not belonging to this practice paper: ${foreign.join(", ")}.`,
-      "INVALID_ORDER"
-    );
-  }
-
-  const order = await prisma.$transaction(async (tx) => {
-    const maxOrder = current.reduce((max, q) => Math.max(max, q.orderNumber), 0);
-    // Above every live value and internally collision-free.
-    const tempBase = maxOrder + 1_000_000;
-
-    for (let i = 0; i < orderedQuestionIds.length; i++) {
-      await tx.practicePaperQuestion.update({
-        where: { id: orderedQuestionIds[i] },
-        data: { orderNumber: tempBase + i },
+      const current = await tx.practicePaperQuestion.findMany({
+        where: { practicePaperId: paperId },
+        select: { id: true, orderNumber: true },
+        orderBy: { orderNumber: "asc" },
       });
-    }
-    for (let i = 0; i < orderedQuestionIds.length; i++) {
-      await tx.practicePaperQuestion.update({
-        where: { id: orderedQuestionIds[i] },
-        data: { orderNumber: i + 1 },
-      });
-    }
 
-    return orderedQuestionIds.map((id, i) => ({ id, orderNumber: i + 1 }));
-  });
+      assertValidPermutation(
+        current.map((q) => q.id),
+        orderedQuestionIds
+      );
+
+      const maxOrder = current.reduce((max, q) => Math.max(max, q.orderNumber), 0);
+      // Above every live value and internally collision-free.
+      const tempBase = maxOrder + 1_000_000;
+
+      for (let i = 0; i < orderedQuestionIds.length; i++) {
+        await tx.practicePaperQuestion.update({
+          where: { id: orderedQuestionIds[i] },
+          data: { orderNumber: tempBase + i },
+        });
+      }
+      for (let i = 0; i < orderedQuestionIds.length; i++) {
+        await tx.practicePaperQuestion.update({
+          where: { id: orderedQuestionIds[i] },
+          data: { orderNumber: i + 1 },
+        });
+      }
+
+      return orderedQuestionIds.map((id, i) => ({ id, orderNumber: i + 1 }));
+    })
+    .catch((error: unknown) => {
+      throw asConflictError(error);
+    });
 
   await logAudit(
     {
@@ -1396,21 +1504,25 @@ export async function duplicatePracticePaper(
   studentId: string,
   ipAddress?: string | null
 ): Promise<PracticePaperSummary> {
-  await assertMutablePracticePaper(paperId, studentId);
+  // B6.3.2: the guard, the source read and the copy all share ONE transaction,
+  // so a duplicate can no longer be taken from a paper that was archived (or
+  // edited) between the guard and the read.
+  const copy = await prisma
+    .$transaction(async (tx) => {
+      await assertMutablePracticePaperInTx(tx, paperId, studentId);
 
-  const source = await prisma.practicePaper.findUnique({
-    where: { id: paperId },
-    include: {
-      questions: { orderBy: { orderNumber: "asc" } },
-    },
-  });
+      const source = await tx.practicePaper.findUnique({
+        where: { id: paperId },
+        include: {
+          questions: { orderBy: { orderNumber: "asc" } },
+        },
+      });
 
-  if (!source) {
-    throw new PracticeImportError("Practice paper not found.", "PAPER_NOT_FOUND");
-  }
+      if (!source) {
+        throw new PracticeImportError("Practice paper not found.", "PAPER_NOT_FOUND");
+      }
 
-  const copy = await prisma.$transaction(async (tx) => {
-    const practiceCode = await generatePracticeCode(tx);
+      const practiceCode = await generatePracticeCode(tx);
 
     const newPaper = await tx.practicePaper.create({
       data: {
@@ -1452,7 +1564,10 @@ export async function duplicatePracticePaper(
     }
 
     return newPaper;
-  });
+  })
+    .catch((error: unknown) => {
+      throw asConflictError(error);
+    });
 
   await logAudit(
     {
