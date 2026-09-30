@@ -25,6 +25,8 @@ import {
 } from "@/app/api/practice/papers/[id]/questions/[questionId]/route";
 import { POST as reorderRoute } from "@/app/api/practice/papers/[id]/questions/reorder/route";
 import { POST as duplicateRoute } from "@/app/api/practice/papers/[id]/duplicate/route";
+import { sanitizePracticeQuestionForDelivery } from "@/lib/services/practice-sanitizer.service";
+import { sanitizeQuestionHtml } from "@/lib/services/sanitizer.service";
 
 /**
  * B5 Commit 3 — question authoring, editing, removal, reordering, duplication.
@@ -1067,5 +1069,240 @@ describe("B5 C3 — isolation and scope", () => {
     await expect(
       updateQuestionInPracticePaper({ paperId: PAPER, questionId: "ghost", studentId: STUDENT, patch: {} })
     ).rejects.toBeInstanceOf(PracticeImportError);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// B6.1 — HTML sanitization on the authoring write path
+// ---------------------------------------------------------------------------
+
+/**
+ * B6.1 regression coverage for the stored-XSS finding.
+ *
+ * The B5 authoring routes do NOT go through the HTML importer, so before this
+ * fix `question.text`, `explanation` and `options[].text` were persisted raw
+ * while four `dangerouslySetInnerHTML` sinks (app/practice/[id]/page.tsx,
+ * app/practice/result/[id]/page.tsx, components/practice/practice-paper-editor.tsx)
+ * rendered them. These tests assert on the PERSISTED snapshot — the thing that
+ * actually reaches the render sink — not on the service's return value alone.
+ */
+describe("B6.1 — authoring sanitizes persisted HTML", () => {
+  /**
+   * Payloads that must not survive as an EXECUTABLE vector into a stored
+   * snapshot. Each carries a `keeps` fragment that must still survive, proving
+   * the dangerous markup is stripped rather than the whole authored string
+   * being discarded.
+   *
+   * Note: `javascript:` inside a CSS `style` value is deliberately NOT in this
+   * list. `style` is already in the canonical allowlist (p/span) and sanitize-html
+   * does not inspect CSS values; that is pre-existing behaviour shared with the
+   * official import path and question.service, and `url(javascript:)` is not
+   * executed by any modern browser. Narrowing the allowlist to hide it is
+   * explicitly out of scope — see the dedicated allowlist test below.
+   */
+  const HOSTILE = [
+    { label: "script element", text: "<script>alert('xss')</script><p>real</p>", keeps: "real" },
+    { label: "img onerror handler", text: '<img src=x onerror="alert(1)">', keeps: "src" },
+    { label: "svg onload handler", text: "<svg onload=alert(1)></svg><p>real</p>", keeps: "real" },
+    { label: "javascript: href", text: '<a href="javascript:alert(1)">click</a>', keeps: "click" },
+    { label: "javascript: img src", text: '<img src="javascript:alert(1)" alt="a">', keeps: "alt" },
+    { label: "iframe", text: '<iframe src="https://evil.test"></iframe><p>real</p>', keeps: "real" },
+  ];
+
+  /** Formats the canonical sanitizer is documented to preserve. */
+  const LEGITIMATE = [
+    { label: "bold/italic", text: "<p><strong>bold</strong> and <em>italic</em></p>" },
+    { label: "lists", text: "<ul><li>one</li><li>two</li></ul>" },
+    { label: "table", text: '<table border="1"><tr><th>h</th><td>c</td></tr></table>' },
+    { label: "image with safe attrs", text: '<img src="https://cdn.test/a.png" alt="a" width="20">' },
+  ];
+
+  it("strips script and event-handler payloads from question text on ADD", async () => {
+    for (const payload of HOSTILE) {
+      const created = await addQuestionToPracticePaper({
+        paperId: PAPER,
+        studentId: STUDENT,
+        question: authoredMcq({ question: { text: payload.text } }),
+      });
+      const stored = created.questionSnapshot as Record<string, unknown>;
+      const text = (stored.question as { text: string }).text;
+
+      // No executable vector may survive. `javascript:` is asserted only in
+      // attribute positions that actually execute (href/src); a CSS `style`
+      // value is allowlisted and not executable — see the note on HOSTILE.
+      expect(text, payload.label).not.toMatch(/<script/i);
+      expect(text, payload.label).not.toMatch(/\son\w+\s*=/i);
+      expect(text, payload.label).not.toMatch(/<iframe/i);
+      expect(text, payload.label).not.toMatch(/(href|src)\s*=\s*["']?\s*javascript:/i);
+      // The harmless part of the payload must survive: sanitization strips the
+      // dangerous markup, it does not discard the whole authored string.
+      expect(text, payload.label).toContain(payload.keeps);
+    }
+  });
+
+  it("strips hostile HTML from option text and explanation on ADD", async () => {
+    const created = await addQuestionToPracticePaper({
+      paperId: PAPER,
+      studentId: STUDENT,
+      question: authoredMcq({
+        explanation: "<script>alert('exp')</script><p>Worked steps</p>",
+        options: [
+          { id: "A", text: '<img src=x onerror="alert(1)"><b>yes</b>', correct: true },
+          { id: "B", text: "no", correct: false },
+        ],
+      }),
+    });
+
+    const stored = created.questionSnapshot as Record<string, unknown>;
+    const options = stored.options as Array<{ text: string }>;
+
+    expect(options[0].text).not.toMatch(/\son\w+\s*=/i);
+    expect(options[0].text).toContain("<b>yes</b>"); // formatting preserved
+    expect(String(stored.explanation)).not.toMatch(/<script/i);
+    expect(String(stored.explanation)).toContain("Worked steps");
+  });
+
+  it("strips hostile HTML from question text on UPDATE", async () => {
+    const updated = await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { question: { text: "<script>alert('u')</script><p>Edited</p>" } },
+    });
+
+    const stored = updated.questionSnapshot as Record<string, unknown>;
+    const text = (stored.question as { text: string }).text;
+    expect(text).not.toMatch(/<script/i);
+    expect(text).toContain("Edited");
+  });
+
+  it("strips hostile HTML from option text and explanation on UPDATE", async () => {
+    const updated = await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: {
+        options: [
+          { id: "A", text: "<script>alert(1)</script>first", correct: true },
+          { id: "B", text: "second", correct: false },
+        ],
+        explanation: '<img src=x onerror="alert(1)"><p>why</p>',
+      },
+    });
+
+    const stored = updated.questionSnapshot as Record<string, unknown>;
+    const options = stored.options as Array<{ text: string }>;
+    expect(options[0].text).not.toMatch(/<script/i);
+    expect(options[0].text).toContain("first");
+    expect(String(stored.explanation)).not.toMatch(/\son\w+\s*=/i);
+  });
+
+  it("reproduces the canonical sanitizer's output exactly (allowlist untouched)", async () => {
+    // The strongest statement of "we reuse the canonical sanitizer and did not
+    // change it": whatever `sanitizeQuestionHtml` returns is what gets persisted.
+    // If the allowlist were narrowed or widened, this fails.
+    for (const legit of LEGITIMATE) {
+      const created = await addQuestionToPracticePaper({
+        paperId: PAPER,
+        studentId: STUDENT,
+        question: authoredMcq({ question: { text: legit.text } }),
+      });
+      const stored = created.questionSnapshot as Record<string, unknown>;
+      expect((stored.question as { text: string }).text, legit.label).toBe(
+        sanitizeQuestionHtml(legit.text)
+      );
+    }
+  });
+
+  it("keeps the documented formatting allowlist intact", async () => {
+    for (const legit of LEGITIMATE) {
+      const created = await addQuestionToPracticePaper({
+        paperId: PAPER,
+        studentId: STUDENT,
+        question: authoredMcq({ question: { text: legit.text } }),
+      });
+      const text = (created.questionSnapshot as Record<string, unknown>).question as { text: string };
+      // Formatting survives (sanitize-html normalises void elements to self-closing).
+      expect(text.text, legit.label).toBe(legit.text.replace(/<(img|br)([^>]*)>/g, "<$1$2 />"));
+    }
+  });
+
+  it("preserves the pre-existing allowlisted `style` attribute (unchanged behaviour)", async () => {
+    // `style` is already allowed on p/span in the canonical allowlist. This test
+    // pins that the B6.1 change did not silently start stripping it, which would
+    // be an unrequested narrowing of the allowlist.
+    const input = '<p style="color:red">x</p>';
+    const created = await addQuestionToPracticePaper({
+      paperId: PAPER,
+      studentId: STUDENT,
+      question: authoredMcq({ question: { text: input } }),
+    });
+    const text = (created.questionSnapshot as Record<string, unknown>).question as { text: string };
+    expect(text.text).toBe('<p style="color:red">x</p>');
+  });
+
+  it("does not alter answer semantics: correctAnswer still derives from the key", async () => {
+    const created = await addQuestionToPracticePaper({
+      paperId: PAPER,
+      studentId: STUDENT,
+      question: authoredMcq({
+        options: [
+          { id: "A", text: "<b>first</b>", correct: true },
+          { id: "B", text: "second", correct: false },
+        ],
+      }),
+    });
+    const stored = created.questionSnapshot as Record<string, unknown>;
+    // Sanitizing text must not disturb option ids or the `correct` flags.
+    expect(stored.correctAnswer).toBe("A");
+    expect((stored.options as Array<{ correct: boolean }>)[0].correct).toBe(true);
+    expect((stored.options as Array<{ correct: boolean }>)[1].correct).toBe(false);
+  });
+
+  it("keeps multiple_correct key derivation intact when option text is sanitized", async () => {
+    const created = await addQuestionToPracticePaper({
+      paperId: PAPER,
+      studentId: STUDENT,
+      question: {
+        id: "Q-mc",
+        type: "multiple_correct",
+        difficulty: "easy",
+        marks: 4,
+        question: { text: "<p>Pick</p>" },
+        options: [
+          { id: "A", text: "<script>a</script>", correct: true },
+          { id: "B", text: "b", correct: true },
+          { id: "C", text: "c", correct: false },
+        ],
+      },
+    });
+    const stored = created.questionSnapshot as Record<string, unknown>;
+    expect(stored.correctAnswer).toEqual(["A", "B"]);
+  });
+
+  it("preserves existing validation behavior (hostile-but-well-formed input is accepted, not rejected)", async () => {
+    // Sanitization happens at the persistence boundary, AFTER the shared
+    // validator runs on raw input. A payload that is a valid question must still
+    // be accepted — sanitization must not turn into an added validation rule.
+    const created = await addQuestionToPracticePaper({
+      paperId: PAPER,
+      studentId: STUDENT,
+      question: authoredMcq({ question: { text: "<script>x</script><p>Valid question</p>" } }),
+    });
+    expect((created.questionSnapshot as Record<string, unknown>).correctAnswer).toBe("A");
+  });
+
+  it("the sanitized snapshot is what the delivery sanitizer later projects", async () => {
+    const created = await addQuestionToPracticePaper({
+      paperId: PAPER,
+      studentId: STUDENT,
+      question: authoredMcq({ question: { text: "<script>alert(1)</script><p>Safe</p>" } }),
+    });
+
+    const delivered = sanitizePracticeQuestionForDelivery(created.questionSnapshot, 1, 2);
+    expect(delivered.question.text).not.toMatch(/<script/i);
+    expect(delivered.question.text).toContain("Safe");
+    // Answer key is still stripped at delivery (unchanged behaviour).
+    expect((delivered.options ?? []).every((o) => !("correct" in o))).toBe(true);
   });
 });

@@ -402,7 +402,18 @@ export default function PracticeRunnerPage() {
               </CardHeader>
 
               <CardContent className="p-3.5 space-y-3">
-                {/* Question text is already sanitized server-side. */}
+                {/*
+                  Question text is HTML-sanitized server-side, and this is a
+                  `dangerouslySetInnerHTML` sink, so the guarantee is load-bearing.
+                  B6.1: it holds for the B5 authoring routes too, which do NOT go
+                  through the HTML importer — every persisted question is run
+                  through `sanitizeQuestionHtml` in
+                  practice-paper.service.buildPracticeQuestionSnapshot. The
+                  delivery sanitizer (practice-sanitizer.service) remains as
+                  defence in depth: it strips the answer key. Do not add a write
+                  path that persists a question snapshot without going through
+                  that builder.
+                */}
                 <div
                   className="text-sm text-slate-800 leading-relaxed [&_p]:my-1.5 [&_b]:font-bold [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_table]:w-full [&_td]:border [&_td]:p-1.5 [&_th]:border [&_th]:p-1.5"
                   dangerouslySetInnerHTML={{ __html: q.question.text }}

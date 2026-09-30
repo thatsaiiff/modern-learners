@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { Prisma, PracticeSourceType, PracticeVisibility, PaperStatus } from "@prisma/client";
 import { parseAndValidateExamHtml, type ImportedQuestion } from "./exam-importer.service";
+import { sanitizeQuestionHtml } from "./sanitizer.service";
 import { validatePracticeQuestion } from "./practice-question-validation.service";
 import { generatePracticeCode } from "./roll.service";
 import { logAudit } from "./audit.service";
@@ -161,6 +162,29 @@ async function resolveSubjectId(subjectName: string | undefined): Promise<string
  * as WRONG for every student (their expected value resolves to `undefined`/`0`).
  * MCQ and multiple_correct happen to survive via the `options[].correct`
  * fallback, which is exactly why this bug is easy to miss.
+ *
+ * B6.1 — HTML SANITIZATION (security invariant)
+ * This is the single function every persisted `PracticePaperQuestion` row passes
+ * through, so it is the only correct place to enforce "no Practice question ever
+ * stores executable HTML". `question.text`, `explanation` and `options[].text`
+ * are run through the canonical `sanitizeQuestionHtml` BEFORE they are written.
+ *
+ * Why here rather than at each call site:
+ *   - The B5 authoring routes (add + update) do NOT go through the HTML importer,
+ *     which is what made the raw `dangerouslySetInnerHTML` render sites
+ *     (app/practice/[id]/page.tsx, app/practice/result/[id]/page.tsx,
+ *     components/practice/practice-paper-editor.tsx) reachable.
+ *   - The import path already sanitizes inside `parseAndValidateExamHtml`.
+ *     `sanitizeQuestionHtml` is idempotent, so double-sanitizing an already-clean
+ *     import is a verified no-op rather than a second, divergent rule.
+ *   - Hooking the builder makes the guarantee structural: a future write path
+ *     cannot forget to sanitize, because there is nowhere else to persist from.
+ *
+ * Answer semantics are deliberately untouched: `opt.id`, `opt.correct` and
+ * `question.answer` are NOT sanitized or rewritten, so `correctAnswer` derivation
+ * and grading are bit-for-bit unchanged. Validation is also untouched — it still
+ * runs on the raw authored input before this function is called, so the set of
+ * accepted/rejected questions is exactly as before.
  */
 export function buildPracticeQuestionSnapshot(
   question: ImportedQuestion,
@@ -170,7 +194,9 @@ export function buildPracticeQuestionSnapshot(
 ): Record<string, unknown> {
   const options = (question.options ?? []).map((opt) => ({
     id: opt.id,
-    text: opt.text,
+    // B6.1: option text is author-supplied rich text, sanitized before persist.
+    // `id` and `correct` are left exactly as-is — they carry answer semantics.
+    text: sanitizeQuestionHtml(opt.text),
     // Retained deliberately: this is the authoritative key used for grading.
     correct: Boolean(opt.correct),
   }));
@@ -192,12 +218,17 @@ export function buildPracticeQuestionSnapshot(
     difficulty: question.difficulty ?? "medium",
     marks: question.marks ?? 1,
     question: {
-      text: question.question?.text ?? "",
+      // B6.1: sanitized before persist (see the B6.1 note above).
+      text: sanitizeQuestionHtml(question.question?.text),
       ...(question.question?.image ? { image: question.question.image } : {}),
     },
     options,
     correctAnswer,
-    explanation: question.explanation ?? null,
+    // B6.1: sanitized before persist. `answer`/`correctAnswer` above is NOT, so
+    // grading semantics are unchanged.
+    explanation: question.explanation
+      ? sanitizeQuestionHtml(question.explanation)
+      : question.explanation ?? null,
     // Preserved to honour the Practice schema's documented intent (rubric for
     // later AI evaluation). Stripped at delivery by practice-sanitizer.
     evaluation: question.evaluation ?? null,
