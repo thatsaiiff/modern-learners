@@ -6,6 +6,7 @@ import {
   archivePracticePaper,
   PracticeImportError,
 } from "@/lib/services/practice-paper.service";
+import { questionAuthoringHttpStatus } from "@/lib/services/practice-question-http";
 
 /**
  * Mirrors the ceiling in practice-paper.service (MAX_DURATION_MINUTES). Declared
@@ -39,24 +40,6 @@ const updateSchema = z
       .optional(),
   })
   .strict();
-
-function statusForPracticeError(error: PracticeImportError): number {
-  switch (error.code) {
-    case "FORBIDDEN":
-      return 403;
-    case "PAPER_NOT_FOUND":
-      return 404;
-    // Editing an archived paper is a state conflict, not a malformed request.
-    case "PAPER_ARCHIVED":
-      return 409;
-    case "INVALID_METADATA":
-    case "UNSUPPORTED":
-    case "EMPTY_PAPER":
-    case "INVALID_PAPER":
-    default:
-      return 400;
-  }
-}
 
 /**
  * PATCH — edit paper metadata (title, description, instructions, chapter, topic,
@@ -113,7 +96,7 @@ export async function PATCH(
     if (error instanceof PracticeImportError) {
       return NextResponse.json(
         { success: false, error: error.message, code: error.code },
-        { status: statusForPracticeError(error) }
+        { status: questionAuthoringHttpStatus(error) }
       );
     }
 
@@ -155,7 +138,7 @@ export async function DELETE(
     if (error instanceof PracticeImportError) {
       return NextResponse.json(
         { success: false, error: error.message, code: error.code },
-        { status: statusForPracticeError(error) }
+        { status: questionAuthoringHttpStatus(error) }
       );
     }
 

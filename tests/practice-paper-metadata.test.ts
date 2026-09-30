@@ -762,31 +762,18 @@ describe("B5 C2 — official isolation", () => {
     expect(prisma.practiceAttemptAnswer.findMany).not.toHaveBeenCalled();
   });
 
-  it("the service still exposes no question-CRUD, reorder or sharing entry point", () => {
-    // Question CRUD, reorder, duplication and sharing are separate commits and
-    // must not leak into this one.
+  it("the service exposes no sharing, admin-authoring or AI entry point", () => {
+    // C3 deliberately adds question CRUD/reorder/duplication, so this guard now
+    // covers only the surfaces that must REMAIN absent. See the boundary guard
+    // in tests/practice-paper-editing.test.ts for the regex-based version.
     const names = Object.keys(practicePaperService);
 
-    // No sharing / reorder / duplication / generation surface at all.
     for (const name of names) {
-      expect(name.toLowerCase()).not.toMatch(/shar|reorder|duplicate|generat/);
+      const lower = name.toLowerCase();
+      expect(lower).not.toMatch(/shar|visib|publish|audien/);
+      expect(lower).not.toMatch(/teacher|admin|moderat/);
+      expect(lower).not.toMatch(/ai$|^ai|tutor|generat|quota/);
     }
-
-    // No question MUTATOR. `buildPracticeQuestionSnapshot` is pre-existing and
-    // pure (used by the import path), so it is not a CRUD entry point.
-    for (const forbidden of [
-      "addQuestion",
-      "updateQuestion",
-      "removeQuestion",
-      "deleteQuestion",
-      "editQuestion",
-    ]) {
-      expect(names).not.toContain(forbidden);
-    }
-
-    // Exactly the two entry points this commit added.
-    expect(names).toContain("updatePracticePaperMetadata");
-    expect(names).toContain("archivePracticePaper");
   });
 
   it("throws typed errors, never raw Prisma errors, for the known failure modes", async () => {

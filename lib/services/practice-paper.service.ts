@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { Prisma, PracticeSourceType, PracticeVisibility, PaperStatus } from "@prisma/client";
 import { parseAndValidateExamHtml, type ImportedQuestion } from "./exam-importer.service";
+import { validatePracticeQuestion } from "./practice-question-validation.service";
 import { generatePracticeCode } from "./roll.service";
 import { logAudit } from "./audit.service";
 
@@ -41,6 +42,10 @@ export class PracticeImportError extends Error {
       // B5 metadata editing
       | "INVALID_METADATA"
       | "PAPER_ARCHIVED"
+      // B5 question authoring
+      | "QUESTION_NOT_FOUND"
+      | "INVALID_QUESTION"
+      | "INVALID_ORDER"
   ) {
     super(message);
     this.name = "PracticeImportError";
@@ -638,6 +643,631 @@ export async function archivePracticePaper(
   return toSummary(archived);
 }
 
+// ===========================================================================
+// B5 — Question authoring (add / update / remove / reorder) and duplication.
+//
+// LAYERING
+//   PracticePaperQuestion = the mutable LIVE paper.
+//   PracticeAttemptQuestion = the immutable historical snapshot (written once at
+//   attempt start by practice-attempt.service).
+//
+// Nothing in this section reads, writes, or deletes a PracticeAttemptQuestion.
+// A live edit therefore cannot change how any existing attempt is graded or
+// displayed: those paths read only their own frozen snapshots.
+//
+// VALIDATION
+// All question rules live in practice-question-validation.service (B5 C1). This
+// section duplicates none of them; it only calls the validator and normalizes a
+// valid question into the stored snapshot via buildPracticeQuestionSnapshot.
+//
+//   IMPORTANT SHAPE NOTE (verified, not assumed):
+//   The validator checks the AUTHORED shape (with `answer`), which is the shape
+//   the client submits and the shape `ImportedQuestion` uses. The stored snapshot
+//   uses `correctAnswer` instead — `buildPracticeQuestionSnapshot` derives it.
+//   Re-validating a stored snapshot would therefore produce FALSE failures
+//   (a stored true_false has no `answer`, a stored numerical has no `answer`).
+//   So: validate the authored question, then normalize. Never the reverse.
+// ===========================================================================
+
+/**
+ * Projects a stored snapshot back to the authored shape so a PATCH can be merged
+ * and the COMPLETE resulting question validated.
+ *
+ * Lossless because `buildPracticeQuestionSnapshot` is deterministic:
+ * `correctAnswer` is derived from `answer` + options, and for the two types the
+ * validator inspects `answer` directly (true_false, numerical) it IS the
+ * `correctAnswer`. For mcq / multiple_correct the validator only inspects
+ * `options[].correct`, which is preserved verbatim.
+ */
+function snapshotToAuthoredQuestion(
+  snapshot: Prisma.JsonValue,
+  fallbackMarks: number,
+  fallbackOrder: number
+): Record<string, unknown> {
+  const snap = (snapshot ?? {}) as Record<string, unknown>;
+  return {
+    id: typeof snap.customId === "string" ? snap.customId : `Q-${fallbackOrder}`,
+    type: snap.type,
+    topic: snap.topic,
+    chapter: snap.chapter,
+    difficulty: snap.difficulty,
+    marks: typeof snap.marks === "number" ? snap.marks : fallbackMarks,
+    question: snap.question,
+    options: Array.isArray(snap.options) ? snap.options : undefined,
+    answer: snap.correctAnswer,
+    explanation: snap.explanation,
+    evaluation: snap.evaluation,
+  };
+}
+
+/** Authored fields an update may change. `id` and marks-adjacent identity are handled separately. */
+const AUTHORED_PATCH_FIELDS = [
+  "type",
+  "topic",
+  "chapter",
+  "difficulty",
+  "marks",
+  "question",
+  "options",
+  "answer",
+  "explanation",
+  "evaluation",
+] as const;
+
+/** Validates an authored question, throwing the first error as a typed service error. */
+function assertAuthoredQuestionIsValid(authored: unknown, label: string): void {
+  const result = validatePracticeQuestion(authored, 1);
+  if (!result.isValid) {
+    const first = result.errors[0];
+    throw new PracticeImportError(
+      `${label}: ${first.message}`,
+      "INVALID_QUESTION"
+    );
+  }
+}
+
+/**
+ * Recomputes the denormalized display counters from the live question rows.
+ *
+ * `totalQuestions` / `totalMarks` are display caches only — grading recomputes
+ * from the snapshot at submit time — but leaving them stale would mislead the
+ * paper list, so they are kept in sync inside the same transaction as the
+ * mutation that changed them.
+ */
+async function recomputePaperCounters(
+  tx: Prisma.TransactionClient,
+  paperId: string
+): Promise<void> {
+  const rows = await tx.practicePaperQuestion.findMany({
+    where: { practicePaperId: paperId },
+    select: { marks: true },
+  });
+  const totalMarks = rows.reduce((sum, r) => sum + (r.marks ?? 0), 0);
+
+  await tx.practicePaper.update({
+    where: { id: paperId },
+    data: { totalQuestions: rows.length, totalMarks },
+  });
+}
+
+/** Loads a question row scoped to a paper, so an id from another paper cannot match. */
+async function loadQuestionInPaper(
+  paperId: string,
+  questionId: string,
+  tx?: Prisma.TransactionClient
+) {
+  const db = tx || prisma;
+  const question = await db.practicePaperQuestion.findUnique({
+    where: { id: questionId },
+    select: {
+      id: true,
+      practicePaperId: true,
+      questionSnapshot: true,
+      marks: true,
+      orderNumber: true,
+    },
+  });
+  // Scoping to the paper is the authorization boundary: a question belonging to
+  // a different paper must look identical to one that does not exist.
+  if (!question || question.practicePaperId !== paperId) {
+    throw new PracticeImportError("Practice question not found.", "QUESTION_NOT_FOUND");
+  }
+  return question;
+}
+
+/** Ownership + ACTIVE guard shared by every mutation. */
+async function assertMutablePracticePaper(paperId: string, studentId: string) {
+  const paper = await getOwnedPracticePaper(paperId, studentId);
+  if (paper.status === PaperStatus.ARCHIVED) {
+    throw new PracticeImportError(
+      "This practice paper is archived and can no longer be modified.",
+      "PAPER_ARCHIVED"
+    );
+  }
+  return paper;
+}
+
+/**
+ * B5 C3 — owner-scoped read for the authoring UI.
+ *
+ * A SERVICE read, not a new GET route: the metadata route and the question
+ * routes were deliberately not expanded, but the editor still has to display the
+ * current questions. A server component calls this directly, which also avoids a
+ * client fetch waterfall on first paint.
+ *
+ * Returns the AUTHORED view (with the answer key) because the caller is the
+ * owner and the editor cannot function otherwise — you cannot edit a question you
+ * cannot fully see. This is deliberately NOT the attempt-delivery projection:
+ * `getPracticeAttempt` remains sanitized and unchanged, and that separation is
+ * asserted by the delivery tests.
+ */
+export interface AuthoredPracticeQuestionView {
+  id: string;
+  orderNumber: number;
+  marks: number;
+  authored: Record<string, unknown>;
+}
+
+export async function listPracticeQuestionsForAuthoring(
+  paperId: string,
+  studentId: string
+): Promise<{ paper: { id: string; title: string; practiceCode: string; status: PaperStatus }; questions: AuthoredPracticeQuestionView[] }> {
+  // Ownership enforced here, exactly as for every mutation.
+  const paper = await getOwnedPracticePaper(paperId, studentId);
+
+  const rows = await prisma.practicePaperQuestion.findMany({
+    where: { practicePaperId: paperId },
+    select: { id: true, orderNumber: true, marks: true, questionSnapshot: true },
+    orderBy: { orderNumber: "asc" },
+  });
+
+  return {
+    paper: { id: paper.id, title: paper.title, practiceCode: paper.practiceCode, status: paper.status },
+    questions: rows.map((r) => ({
+      id: r.id,
+      orderNumber: r.orderNumber,
+      marks: r.marks,
+      authored: snapshotToAuthoredQuestion(r.questionSnapshot, r.marks, r.orderNumber),
+    })),
+  };
+}
+
+export interface AddPracticeQuestionInput {
+  paperId: string;
+  /** Authenticated owner. Server-derived from the session, never from the body. */
+  studentId: string;
+  /** Complete authored question (the shape the validator checks). */
+  question: unknown;
+  ipAddress?: string | null;
+}
+
+/**
+ * B5 — appends a validated question to the end of a student's own paper.
+ *
+ * Objective types only in practice terms: the validator permits all 7 importable
+ * types, and the three deferred-grading types produce a WARNING rather than an
+ * error (matching the importer). Those questions persist but cannot be answered
+ * until Practice supports them, which is surfaced by the DEFERRED_GRADING_TYPE
+ * warning rather than silently accepted.
+ */
+export async function addQuestionToPracticePaper(
+  input: AddPracticeQuestionInput
+): Promise<{ id: string; orderNumber: number; marks: number; questionSnapshot: Prisma.JsonValue }> {
+  await assertMutablePracticePaper(input.paperId, input.studentId);
+
+  const authored = input.question as Record<string, unknown>;
+  assertAuthoredQuestionIsValid(authored, "Invalid question");
+
+  const validation = validatePracticeQuestion(authored, 1);
+
+  const existing = await prisma.practicePaperQuestion.findMany({
+    where: { practicePaperId: input.paperId },
+    select: { orderNumber: true },
+    orderBy: { orderNumber: "desc" },
+    take: 1,
+  });
+  const nextOrder = (existing[0]?.orderNumber ?? 0) + 1;
+
+  const marks = typeof authored.marks === "number" ? authored.marks : 1;
+  const snapshot = buildPracticeQuestionSnapshot(
+    authored as unknown as ImportedQuestion,
+    nextOrder,
+    (authored.topic as string | undefined) ?? null,
+    (authored.chapter as string | undefined) ?? null
+  );
+
+  // Creating the question and fixing the counters must both land, or the paper
+  // would advertise a question count it does not have.
+  const created = await prisma.$transaction(async (tx) => {
+    const row = await tx.practicePaperQuestion.create({
+      data: {
+        practicePaperId: input.paperId,
+        questionSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+        marks,
+        orderNumber: nextOrder,
+      },
+      select: { id: true, orderNumber: true, marks: true, questionSnapshot: true },
+    });
+    await recomputePaperCounters(tx, input.paperId);
+    return row;
+  });
+
+  await logAudit(
+    {
+      actorId: input.studentId,
+      actorRole: "STUDENT",
+      action: "PRACTICE_QUESTION_ADDED",
+      entityType: "PracticePaperQuestion",
+      entityId: created.id,
+      newValue: {
+        practicePaperId: input.paperId,
+        orderNumber: created.orderNumber,
+        marks: created.marks,
+        deferredGrading: validation.warnings.some((w) => w.code === "DEFERRED_GRADING_TYPE"),
+      },
+      ipAddress: input.ipAddress ?? null,
+    }
+  );
+
+  return created;
+}
+
+export interface UpdatePracticeQuestionInput {
+  paperId: string;
+  questionId: string;
+  /** Authenticated owner. Server-derived from the session, never from the body. */
+  studentId: string;
+  /** Partial authored patch; the COMPLETE merged question is what gets validated. */
+  patch: unknown;
+  ipAddress?: string | null;
+}
+
+/**
+ * B5 — updates a question in a student's own paper.
+ *
+ * The patch is merged onto the existing authored question and the MERGED result
+ * is validated, so a partial update can never leave an invalid question behind
+ * (for example editing only `options` to remove the correct answer).
+ *
+ * `orderNumber` is deliberately NOT updatable here — reordering is a separate,
+ * permutation-validated operation. `customId` is likewise preserved so a stored
+ * snapshot's identity does not silently change.
+ *
+ * Historical attempts are unaffected: they read their own
+ * PracticeAttemptQuestion snapshots, never this row.
+ */
+export async function updateQuestionInPracticePaper(
+  input: UpdatePracticeQuestionInput
+): Promise<{ id: string; orderNumber: number; marks: number; questionSnapshot: Prisma.JsonValue }> {
+  await assertMutablePracticePaper(input.paperId, input.studentId);
+
+  const existing = await loadQuestionInPaper(input.paperId, input.questionId);
+
+  const current = snapshotToAuthoredQuestion(
+    existing.questionSnapshot,
+    existing.marks,
+    existing.orderNumber
+  );
+
+  const patch = (input.patch ?? {}) as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...current };
+  for (const field of AUTHORED_PATCH_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(patch, field)) {
+      merged[field] = patch[field];
+    }
+  }
+
+  // Validate the COMPLETE resulting question, not just the patch.
+  assertAuthoredQuestionIsValid(merged, "Invalid question");
+
+  const marks = typeof merged.marks === "number" ? merged.marks : existing.marks;
+  const snapshot = buildPracticeQuestionSnapshot(
+    merged as unknown as ImportedQuestion,
+    existing.orderNumber,
+    (merged.topic as string | undefined) ?? null,
+    (merged.chapter as string | undefined) ?? null
+  );
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.practicePaperQuestion.update({
+      where: { id: existing.id },
+      data: {
+        questionSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+        marks,
+        // orderNumber intentionally untouched.
+      },
+      select: { id: true, orderNumber: true, marks: true, questionSnapshot: true },
+    });
+    await recomputePaperCounters(tx, input.paperId);
+    return row;
+  });
+
+  await logAudit(
+    {
+      actorId: input.studentId,
+      actorRole: "STUDENT",
+      action: "PRACTICE_QUESTION_UPDATED",
+      entityType: "PracticePaperQuestion",
+      entityId: updated.id,
+      newValue: {
+        practicePaperId: input.paperId,
+        changedFields: Object.keys(patch).filter((f) =>
+          (AUTHORED_PATCH_FIELDS as readonly string[]).includes(f)
+        ),
+      },
+      ipAddress: input.ipAddress ?? null,
+    }
+  );
+
+  return updated;
+}
+
+/**
+ * B5 — removes a question from a student's own paper.
+ *
+ * Removing a live row is safe for history: `PracticeAttemptQuestion
+ * .practicePaperQuestionId` is `onDelete: SetNull`, so every existing snapshot
+ * survives with a null source reference and remains fully self-describing (it
+ * carries its own frozen snapshot). No snapshot is read, written, or deleted here.
+ *
+ * Removing the LAST question is refused: a paper with no questions cannot be
+ * attempted meaningfully, and startPracticeAttempt would otherwise create an
+ * attempt with an empty snapshot set.
+ */
+export async function removeQuestionFromPracticePaper(
+  paperId: string,
+  questionId: string,
+  studentId: string,
+  ipAddress?: string | null
+): Promise<{ remainingQuestions: number }> {
+  await assertMutablePracticePaper(paperId, studentId);
+
+  const existing = await loadQuestionInPaper(paperId, questionId);
+
+  const all = await prisma.practicePaperQuestion.findMany({
+    where: { practicePaperId: paperId },
+    select: { id: true, orderNumber: true },
+    orderBy: { orderNumber: "asc" },
+  });
+
+  if (all.length <= 1) {
+    throw new PracticeImportError(
+      "A practice paper must keep at least one question. Remove the paper instead.",
+      "INVALID_ORDER"
+    );
+  }
+
+  const remaining = all.filter((q) => q.id !== existing.id);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.practicePaperQuestion.delete({ where: { id: existing.id } });
+
+    // Close the gap left by the removal so the order stays contiguous 1..N-1,
+    // which the unique constraint and the positional contract both rely on.
+    const maxOrder = all.reduce((max, q) => Math.max(max, q.orderNumber), 0);
+    const tempBase = maxOrder + 1_000_000;
+    for (let i = 0; i < remaining.length; i++) {
+      await tx.practicePaperQuestion.update({
+        where: { id: remaining[i].id },
+        data: { orderNumber: tempBase + i },
+      });
+    }
+    for (let i = 0; i < remaining.length; i++) {
+      await tx.practicePaperQuestion.update({
+        where: { id: remaining[i].id },
+        data: { orderNumber: i + 1 },
+      });
+    }
+
+    await recomputePaperCounters(tx, paperId);
+  });
+
+  await logAudit(
+    {
+      actorId: studentId,
+      actorRole: "STUDENT",
+      action: "PRACTICE_QUESTION_REMOVED",
+      entityType: "PracticePaperQuestion",
+      entityId: existing.id,
+      newValue: { practicePaperId: paperId, remainingQuestions: remaining.length },
+      ipAddress: ipAddress ?? null,
+    }
+  );
+
+  return { remainingQuestions: remaining.length };
+}
+
+
+/**
+ * B5 — reorders questions within a student's own paper.
+ *
+ * TWO PHASE, COLLISION-SAFE, ONE TRANSACTION.
+ * `@@unique([practicePaperId, orderNumber])` means a naive swap (1->2 while 2
+ * still holds 2) violates the constraint mid-transaction. So every row is first
+ * moved into a temporary range above the current maximum — a range no live row
+ * can occupy, and internally distinct — and only then written to its final
+ * contiguous 1..N value. Question IDs are preserved throughout.
+ *
+ * The submitted list must be an EXACT permutation of the current question set:
+ * duplicates, omissions, and foreign ids are all rejected before any write.
+ *
+ * No PracticeAttemptQuestion row is touched, so a reorder cannot alter grading of
+ * an attempt that is already running against the previous order.
+ */
+export async function reorderPracticePaperQuestions(
+  paperId: string,
+  studentId: string,
+  orderedQuestionIds: string[],
+  ipAddress?: string | null
+): Promise<{ order: Array<{ id: string; orderNumber: number }> }> {
+  await assertMutablePracticePaper(paperId, studentId);
+
+  if (!Array.isArray(orderedQuestionIds)) {
+    throw new PracticeImportError("questionIds must be an array.", "INVALID_ORDER");
+  }
+
+  const current = await prisma.practicePaperQuestion.findMany({
+    where: { practicePaperId: paperId },
+    select: { id: true, orderNumber: true },
+    orderBy: { orderNumber: "asc" },
+  });
+
+  // Exact permutation checks. Compared as SETS so duplicates and omissions are
+  // both caught, and so a foreign id can never silently displace a real one.
+  const currentIds = current.map((q) => q.id);
+  const submitted = new Set(orderedQuestionIds);
+
+  if (submitted.size !== orderedQuestionIds.length) {
+    throw new PracticeImportError(
+      "questionIds must not contain duplicates.",
+      "INVALID_ORDER"
+    );
+  }
+  if (orderedQuestionIds.length !== currentIds.length) {
+    throw new PracticeImportError(
+      `questionIds must list all ${currentIds.length} questions of this paper.`,
+      "INVALID_ORDER"
+    );
+  }
+  const foreign = orderedQuestionIds.filter((id) => !currentIds.includes(id));
+  if (foreign.length > 0) {
+    throw new PracticeImportError(
+      `questionIds contains id(s) not belonging to this practice paper: ${foreign.join(", ")}.`,
+      "INVALID_ORDER"
+    );
+  }
+
+  const order = await prisma.$transaction(async (tx) => {
+    const maxOrder = current.reduce((max, q) => Math.max(max, q.orderNumber), 0);
+    // Above every live value and internally collision-free.
+    const tempBase = maxOrder + 1_000_000;
+
+    for (let i = 0; i < orderedQuestionIds.length; i++) {
+      await tx.practicePaperQuestion.update({
+        where: { id: orderedQuestionIds[i] },
+        data: { orderNumber: tempBase + i },
+      });
+    }
+    for (let i = 0; i < orderedQuestionIds.length; i++) {
+      await tx.practicePaperQuestion.update({
+        where: { id: orderedQuestionIds[i] },
+        data: { orderNumber: i + 1 },
+      });
+    }
+
+    return orderedQuestionIds.map((id, i) => ({ id, orderNumber: i + 1 }));
+  });
+
+  await logAudit(
+    {
+      actorId: studentId,
+      actorRole: "STUDENT",
+      action: "PRACTICE_QUESTIONS_REORDERED",
+      entityType: "PracticePaper",
+      entityId: paperId,
+      newValue: { questionCount: order.length, order },
+      ipAddress: ipAddress ?? null,
+    }
+  );
+
+  return { order };
+}
+
+/**
+ * B5 — duplicates a student's own paper into a new, fully independent paper.
+ *
+ * INDEPENDENCE IS THE POINT. The copy gets a new PracticePaper id, a fresh
+ * collision-safe practiceCode, and brand-new PracticePaperQuestion rows. The
+ * source rows are shared by nothing, so editing or removing a question in either
+ * paper can never affect the other.
+ *
+ * Nothing else is copied: no PracticeAttempt, no PracticeAttemptQuestion
+ * snapshot, no PracticeAttemptAnswer, no PracticeResult. The duplicate starts
+ * with zero history, which is the only correct behaviour — inheriting snapshots
+ * would imply the new paper had already been attempted.
+ *
+ * Duplicating an ARCHIVED paper is refused. The duplicate is created ACTIVE, so
+ * allowing it would make archiving reversible through a side door, contradicting
+ * the terminal-archive invariant.
+ */
+export async function duplicatePracticePaper(
+  paperId: string,
+  studentId: string,
+  ipAddress?: string | null
+): Promise<PracticePaperSummary> {
+  await assertMutablePracticePaper(paperId, studentId);
+
+  const source = await prisma.practicePaper.findUnique({
+    where: { id: paperId },
+    include: {
+      questions: { orderBy: { orderNumber: "asc" } },
+    },
+  });
+
+  if (!source) {
+    throw new PracticeImportError("Practice paper not found.", "PAPER_NOT_FOUND");
+  }
+
+  const copy = await prisma.$transaction(async (tx) => {
+    const practiceCode = await generatePracticeCode(tx);
+
+    const newPaper = await tx.practicePaper.create({
+      data: {
+        practiceCode,
+        title: `${source.title} (Copy)`,
+        description: source.description,
+        instructions: source.instructions,
+        classId: source.classId,
+        subjectId: source.subjectId,
+        chapter: source.chapter,
+        topic: source.topic,
+        totalQuestions: source.questions.length,
+        totalMarks: source.questions.reduce((sum, q) => sum + (q.marks ?? 0), 0),
+        durationMinutes: source.durationMinutes,
+        sourceType: PracticeSourceType.DUPLICATED,
+        sourceMeta: {
+          sourcePaperId: source.id,
+          sourcePaperCode: source.practiceCode,
+          duplicatedAt: new Date().toISOString(),
+        } satisfies Prisma.InputJsonValue,
+        // A copy is private to the same owner, and starts ACTIVE.
+        visibility: PracticeVisibility.PRIVATE,
+        ownerStudentId: source.ownerStudentId,
+        status: PaperStatus.ACTIVE,
+      },
+      select: paperSummarySelect,
+    });
+
+    for (const question of source.questions) {
+      await tx.practicePaperQuestion.create({
+        data: {
+          practicePaperId: newPaper.id,
+          // Deep JSONB copy: new row, new id, no shared mutable state.
+          questionSnapshot: question.questionSnapshot as unknown as Prisma.InputJsonValue,
+          marks: question.marks,
+          orderNumber: question.orderNumber,
+        },
+      });
+    }
+
+    return newPaper;
+  });
+
+  await logAudit(
+    {
+      actorId: studentId,
+      actorRole: "STUDENT",
+      action: "PRACTICE_PAPER_DUPLICATED",
+      entityType: "PracticePaper",
+      entityId: copy.id,
+      newValue: { sourcePaperId: paperId, practiceCode: copy.practiceCode },
+      ipAddress: ipAddress ?? null,
+    }
+  );
+
+  return toSummary(copy);
+}
+
 /** Full practice history for one student, newest first. Practice tables only. */
 export async function getPracticeHistoryForStudent(studentId: string) {
   const results = await prisma.practiceResult.findMany({
@@ -701,6 +1331,12 @@ export const practicePaperService = {
   buildPracticeQuestionSnapshot,
   updatePracticePaperMetadata,
   archivePracticePaper,
+  listPracticeQuestionsForAuthoring,
+  addQuestionToPracticePaper,
+  updateQuestionInPracticePaper,
+  removeQuestionFromPracticePaper,
+  reorderPracticePaperQuestions,
+  duplicatePracticePaper,
 };
 
 export default practicePaperService;

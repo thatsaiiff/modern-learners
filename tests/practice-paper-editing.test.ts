@@ -370,20 +370,53 @@ describe("B5 — editing scope boundary", () => {
     expect(names).toContain("archivePracticePaper");
   });
 
-  it("still exposes NO question mutator, reorder, or duplication", () => {
+  it("B5 C3 adds question authoring, reorder and duplication", () => {
+    // C2 asserted these did not exist. C3 deliberately adds them, so the guard
+    // is inverted to a positive assertion that documents the new surface.
     const names = Object.keys(practicePaperService);
-
-    for (const forbidden of [
-      "addQuestion",
-      "updateQuestion",
-      "removeQuestion",
-      "deleteQuestion",
-      "editQuestion",
-      "reorderQuestions",
+    for (const expected of [
+      "addQuestionToPracticePaper",
+      "updateQuestionInPracticePaper",
+      "removeQuestionFromPracticePaper",
+      "reorderPracticePaperQuestions",
       "duplicatePracticePaper",
     ]) {
-      expect(names).not.toContain(forbidden);
+      expect(names).toContain(expected);
     }
+  });
+
+  it("still exposes NO sharing, admin-authoring, or AI surface", () => {
+    // Regex-based rather than an exact-name list. The C2 version of this guard
+    // listed exact names, which would miss `setAudience` or `mutateQuestion` —
+    // the same weakness the B5 audit flagged. Matching a pattern actually
+    // constrains the shape of the surface.
+    for (const name of Object.keys(practicePaperService)) {
+      const lower = name.toLowerCase();
+      expect(lower).not.toMatch(/shar|visib|publish|audien/); // sharing / visibility
+      expect(lower).not.toMatch(/teacher|admin|moderat/); // admin authoring
+      expect(lower).not.toMatch(/ai$|^ai|tutor|generat|quota/); // AI
+      expect(lower).not.toMatch(/subjective|longanswer|grading/); // subjective grading
+      expect(lower).not.toMatch(/analytic|leaderboard|attendance/); // analytics
+      expect(lower).not.toMatch(/version/); // versioning
+    }
+  });
+
+  it("authoring never mutates the immutable attempt snapshot", () => {
+    // The architectural invariant, enforced structurally rather than by name:
+    // no authoring code path may read, write or delete PracticeAttemptQuestion.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { readFileSync } = require("fs") as typeof import("fs");
+    const src = readFileSync("lib/services/practice-paper.service.ts", "utf8");
+    const authoring = src.slice(src.indexOf("B5 — Question authoring"));
+    // Comments are stripped: the section documents at length WHY the snapshot is
+    // never touched, so a raw substring check would match its own explanation.
+    const code = authoring
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+    expect(code).toContain("practicePaperQuestion");
+    expect(code).not.toContain("practiceAttemptQuestion");
+    expect(code).not.toContain("PracticeAttemptQuestion");
   });
 
   it("no sharing/visibility mutation is reachable", () => {

@@ -10,6 +10,7 @@ import {
   ListChecks,
   Trophy,
   Play,
+  Pencil,
   History,
   Loader2,
   CheckCircle2,
@@ -306,16 +307,27 @@ export default function MyPracticePage() {
                       )}
                     </div>
 
-                    <Button
-                      size="sm"
-                      onClick={() => void startAttempt(paper.id)}
-                      isLoading={startingPaperId === paper.id}
-                      disabled={startingPaperId === paper.id || paper.status !== "ACTIVE"}
-                      className="shrink-0"
-                    >
-                      <Play className="h-3.5 w-3.5 mr-1.5" />
-                      {inProgress ? "Resume" : "Start"}
-                    </Button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {paper.status === "ACTIVE" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => router.push(`/practice/paper/${paper.id}`)}
+                        >
+                          <Pencil className="h-3.5 w-3.5 mr-1.5" />
+                          Edit
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        onClick={() => void startAttempt(paper.id)}
+                        isLoading={startingPaperId === paper.id}
+                        disabled={startingPaperId === paper.id || paper.status !== "ACTIVE"}
+                      >
+                        <Play className="h-3.5 w-3.5 mr-1.5" />
+                        {inProgress ? "Resume" : "Start"}
+                      </Button>
+                    </div>
                   </li>
                 );
               })}
