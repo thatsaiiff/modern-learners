@@ -1012,6 +1012,14 @@ model PracticeAttemptAnswer {
 
   @@index([attemptId])
   @@index([practiceAttemptQuestionId])
+  // B6.3.3 (C7): one answer per attempt-question. Without this the autosave
+  // read-then-write could create two rows for the same question, and grading's
+  // answer Map was built from an unordered read, so the per-question result
+  // detail could disagree with the stored aggregate. `questionIndex` is
+  // deliberately NOT unique — it is the delivery/display index, not the
+  // historical identity, and a unique constraint on it would reject a
+  // legitimate pre-B4 answer whose link could not be resolved.
+  @@unique([attemptId, practiceAttemptQuestionId])
 }
 
 model PracticeResult {

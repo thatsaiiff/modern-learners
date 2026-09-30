@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { PracticeAttemptStatus, PaperStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import {
@@ -882,5 +884,142 @@ describe("B3 — result retrieval", () => {
     vi.mocked(prisma.practiceResult.findUnique).mockResolvedValue(null as never);
 
     await expect(getPracticeResult("nope", STUDENT)).rejects.toBeInstanceOf(PracticeAttemptError);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// B6.3.3 (C7) — one answer per (attempt, attempt question)
+// ---------------------------------------------------------------------------
+
+/**
+ * C7: the autosave path was a read-then-write with no database constraint behind
+ * it, so two concurrent POSTs for the same question could create two answers.
+ * Grading then built its answer Map from an UNORDERED read, so which duplicate
+ * won was non-deterministic and the per-question result detail could disagree
+ * with the stored aggregate.
+ *
+ * The migration adds UNIQUE (attemptId, practiceAttemptQuestionId). What lives in
+ * the application — and is pinned here — is that the service ALWAYS writes that
+ * key, so the constraint can actually bite, and that questionIndex remains a
+ * display index rather than becoming the identity.
+ */
+const C7_MIGRATION = "prisma/migrations/20260930100000_add_practice_answer_uniqueness/migration.sql";
+
+describe("B6.3.3 (C7) — answer identity and uniqueness", () => {
+  it("the schema declares the C7 unique key on (attemptId, practiceAttemptQuestionId)", () => {
+    const schema = readFileSync(join(process.cwd(), "prisma/schema.prisma"), "utf8");
+    const model = schema.slice(
+      schema.indexOf("model PracticeAttemptAnswer {"),
+      schema.indexOf("model PracticeResult {")
+    );
+    expect(model).toContain("@@unique([attemptId, practiceAttemptQuestionId])");
+    // questionIndex is deliberately NOT unique: it is the delivery/display
+    // index, not the historical identity.
+    expect(model).not.toContain("@@unique([attemptId, questionIndex])");
+  });
+
+  it("the migration creates exactly that UNIQUE index", () => {
+    const migration = readFileSync(join(process.cwd(), C7_MIGRATION), "utf8");
+    expect(migration).toContain(
+      'CREATE UNIQUE INDEX "PracticeAttemptAnswer_attemptId_practiceAttemptQuestionId_key"'
+    );
+    // No second uniqueness constraint on the display index.
+    expect(migration).not.toMatch(/UNIQUE INDEX[^;]*questionIndex/);
+  });
+
+  it("the migration backfills BEFORE constraining, and is non-destructive", () => {
+    const migration = readFileSync(join(process.cwd(), C7_MIGRATION), "utf8");
+    const updateAt = migration.indexOf('UPDATE "PracticeAttemptAnswer"');
+    const indexAt = migration.indexOf("CREATE UNIQUE INDEX");
+    expect(updateAt).toBeGreaterThanOrEqual(0);
+    expect(indexAt).toBeGreaterThan(updateAt);
+    expect(migration).not.toMatch(/\bDELETE\s+FROM\b/i);
+    expect(migration).not.toMatch(/\bDROP\b/i);
+    expect(migration).not.toMatch(/\bTRUNCATE\b/i);
+  });
+
+  it("the backfill is scoped to the same attempt (no cross-attempt match)", () => {
+    const migration = readFileSync(join(process.cwd(), C7_MIGRATION), "utf8");
+    expect(migration).toContain('paq."attemptId" = aa."attemptId"');
+    expect(migration).toContain('paq."displayOrder" = aa."questionIndex"');
+    expect(migration).toContain('aa."practiceAttemptQuestionId" IS NULL');
+  });
+
+  it("every autosave CREATE writes practiceAttemptQuestionId, so the constraint applies", async () => {
+    await savePracticeAnswer({
+      attemptId: ATTEMPT,
+      studentId: STUDENT,
+      questionIndex: 1,
+      selectedOptions: ["A"],
+    });
+
+    const calls = vi.mocked(prisma.practiceAttemptAnswer.create).mock.calls;
+    expect(calls).toHaveLength(1);
+    const data = calls[0][0].data as Record<string, unknown>;
+    expect(data.practiceAttemptQuestionId).toBe("paq-1");
+    expect(data.attemptId).toBe(ATTEMPT);
+  });
+
+  it("every autosave UPDATE also writes practiceAttemptQuestionId", async () => {
+    // The upsert takes its update branch when an answer already exists for the
+    // question, which is what a second autosave does in production.
+    vi.mocked(prisma.practiceAttemptAnswer.findFirst).mockResolvedValue({ id: "ans-existing" } as never);
+
+    await savePracticeAnswer({
+      attemptId: ATTEMPT,
+      studentId: STUDENT,
+      questionIndex: 1,
+      selectedOptions: ["B"],
+    });
+
+    const calls = vi.mocked(prisma.practiceAttemptAnswer.update).mock.calls;
+    expect(calls).toHaveLength(1);
+    const data = calls[0][0].data as Record<string, unknown>;
+    expect(data.practiceAttemptQuestionId).toBe("paq-1");
+    expect(data.attemptId).toBeUndefined(); // identity comes from the row, not the body
+  });
+
+  it("questionIndex is still written, preserving the display-index contract", async () => {
+    await savePracticeAnswer({
+      attemptId: ATTEMPT,
+      studentId: STUDENT,
+      questionIndex: 2,
+      selectedOptions: ["B"],
+    });
+    const data = vi.mocked(prisma.practiceAttemptAnswer.create).mock.calls[0][0].data as Record<string, unknown>;
+    expect(data.questionIndex).toBe(2);
+  });
+
+  it("the two write branches both carry the constraint key, so neither can bypass it", async () => {
+    // Create branch.
+    vi.mocked(prisma.practiceAttemptAnswer.findFirst).mockResolvedValue(null as never);
+    await savePracticeAnswer({
+      attemptId: ATTEMPT,
+      studentId: STUDENT,
+      questionIndex: 1,
+      selectedOptions: ["A"],
+    });
+    const created = vi.mocked(prisma.practiceAttemptAnswer.create).mock.calls[0][0].data as Record<
+      string,
+      unknown
+    >;
+
+    // Update branch.
+    vi.mocked(prisma.practiceAttemptAnswer.findFirst).mockResolvedValue({ id: "ans-existing" } as never);
+    await savePracticeAnswer({
+      attemptId: ATTEMPT,
+      studentId: STUDENT,
+      questionIndex: 1,
+      selectedOptions: ["B"],
+    });
+    const updated = vi.mocked(prisma.practiceAttemptAnswer.update).mock.calls[0][0].data as Record<
+      string,
+      unknown
+    >;
+
+    // Both resolve to the SAME attempt-question, which is exactly the pair the
+    // new unique constraint protects.
+    expect(created.practiceAttemptQuestionId).toBe("paq-1");
+    expect(updated.practiceAttemptQuestionId).toBe("paq-1");
   });
 });
