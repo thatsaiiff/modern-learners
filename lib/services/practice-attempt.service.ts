@@ -103,6 +103,51 @@ export function remainingPracticeMs(deadline: Date, now: Date = new Date()): num
   return Math.max(0, deadline.getTime() - now.getTime());
 }
 
+/**
+ * B4 — resolves the authoritative deadline for an attempt.
+ *
+ * For any attempt created by B4 or later, `serverDeadline` was persisted at
+ * start inside the same transaction as the attempt row, so it is the authority
+ * and later edits to `PracticePaper.durationMinutes` cannot shift it.
+ *
+ * ── MIGRATION COMPATIBILITY FALLBACK (B3 attempts only) ──────────────────────
+ * `serverDeadline` is nullable solely so pre-B4 rows can be backfilled. If it is
+ * still null we fall back to B3's derived value, `startedAt + durationMinutes`.
+ * This branch is intentionally isolated in one place so it can be deleted once
+ * no B3-era attempt can exist; it must never become the normal path.
+ */
+export function resolvePracticeDeadline(
+  attempt: { startedAt: Date; serverDeadline: Date | null },
+  paper: { durationMinutes: number }
+): Date {
+  if (attempt.serverDeadline) return attempt.serverDeadline;
+  return derivePracticeDeadline(attempt.startedAt, paper.durationMinutes);
+}
+
+/** True when the attempt predates B4 and is using the derived fallback. */
+export function isUsingDerivedDeadline(attempt: { serverDeadline: Date | null }): boolean {
+  return attempt.serverDeadline == null;
+}
+
+/** Prisma error code for a unique-constraint violation. */
+const PRISMA_UNIQUE_VIOLATION = "P2002";
+
+/** Narrows an unknown throw to a Prisma P2002 (unique constraint) error. */
+export function isUniqueConstraintError(
+  error: unknown,
+  target?: string[]
+): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const err = error as { code?: unknown; meta?: { target?: unknown } };
+  if (err.code !== PRISMA_UNIQUE_VIOLATION) return false;
+  if (!target || !Array.isArray(err.meta?.target)) return true;
+  // Prisma reports the violated columns in meta.target. Only treat the error as
+  // "ours" when it is, or when Prisma did not say (older versions omit it).
+  const reported = (err.meta?.target as unknown[]).map(String);
+  if (reported.length === 0) return true;
+  return target.every((t) => reported.includes(t));
+}
+
 export interface SavePracticeAnswerInput {
   attemptId: string;
   studentId: string;
@@ -134,6 +179,7 @@ async function loadAttemptForStudent(attemptId: string, studentId: string) {
       studentId: true,
       attemptNumber: true,
       startedAt: true,
+      serverDeadline: true,
       submittedAt: true,
       durationSeconds: true,
       status: true,
@@ -205,17 +251,79 @@ export async function startPracticeAttempt(
   const attemptNumber = (last?.attemptNumber ?? 0) + 1;
 
   const startedAt = new Date();
+  // Frozen now, at start, so a later edit to the paper's durationMinutes cannot
+  // shift this attempt's time limit.
+  const serverDeadline = derivePracticeDeadline(startedAt, paper.durationMinutes);
 
-  const attempt = await prisma.practiceAttempt.create({
-    data: {
-      practicePaperId: paperId,
-      studentId,
-      attemptNumber,
-      startedAt,
-      status: PracticeAttemptStatus.IN_PROGRESS,
-    },
-    select: { id: true },
-  });
+  // B4: the attempt row and its question snapshot are created in ONE
+  // transaction, so an attempt can never exist without a complete snapshot.
+  let attemptId: string;
+  try {
+    attemptId = await prisma.$transaction(async (tx) => {
+      const created = await tx.practiceAttempt.create({
+        data: {
+          practicePaperId: paperId,
+          studentId,
+          attemptNumber,
+          startedAt,
+          serverDeadline,
+          status: PracticeAttemptStatus.IN_PROGRESS,
+        },
+        select: { id: true },
+      });
+
+      // Snapshot the paper's questions exactly as they are right now. Ordering is
+      // deterministic (orderNumber ascending) and displayOrder mirrors orderNumber
+      // so the B3 client contract (questionIndex === displayOrder) is unchanged.
+      const paperQuestions = await tx.practicePaperQuestion.findMany({
+        where: { practicePaperId: paperId },
+        select: { id: true, orderNumber: true, marks: true, questionSnapshot: true },
+        orderBy: { orderNumber: "asc" },
+      });
+
+      for (const q of paperQuestions) {
+        await tx.practiceAttemptQuestion.create({
+          data: {
+            attemptId: created.id,
+            practicePaperQuestionId: q.id,
+            displayOrder: q.orderNumber,
+            // FULL snapshot, including the answer key: grading must never depend
+            // on live paper rows. Stripped by the sanitizer on delivery.
+            questionSnapshot: q.questionSnapshot as unknown as Prisma.InputJsonValue,
+            marks: q.marks,
+            // B3 never persisted a separate option ordering; the snapshot's own
+            // `options` array already carries the order. Left unset (JSON NULL).
+            optionOrder: Prisma.JsonNull,
+          },
+        });
+      }
+
+      return created.id;
+    });
+  } catch (error) {
+    // B4: the unique constraint on (practicePaperId, studentId, attemptNumber)
+    // is the authority. A concurrent start that read the same max+1 loses here,
+    // and we resume the winner instead of inserting a duplicate. Unrelated
+    // unique violations are re-thrown untouched.
+    if (isUniqueConstraintError(error, ["practicePaperId", "studentId", "attemptNumber"])) {
+      const winner = await prisma.practiceAttempt.findFirst({
+        where: { practicePaperId: paperId, studentId },
+        orderBy: { attemptNumber: "desc" },
+        select: { id: true, status: true },
+      });
+
+      if (winner) {
+        // Resume semantics identical to B3: an IN_PROGRESS attempt is resumed;
+        // otherwise the completed attempt is returned rather than duplicated.
+        return getPracticeAttempt(winner.id, studentId);
+      }
+
+      // The conflicting row vanished between the insert and this read; surface
+      // the real failure rather than silently retrying forever.
+      throw error;
+    }
+    throw error;
+  }
 
   await logAudit(
     {
@@ -223,30 +331,35 @@ export async function startPracticeAttempt(
       actorRole: "STUDENT",
       action: "PRACTICE_ATTEMPT_STARTED",
       entityType: "PracticeAttempt",
-      entityId: attempt.id,
+      entityId: attemptId,
       newValue: { practicePaperId: paperId, attemptNumber },
       ipAddress: ipAddress ?? null,
     }
   );
 
-  return getPracticeAttempt(attempt.id, studentId);
+  return getPracticeAttempt(attemptId, studentId);
 }
 
 /**
  * Returns the student-safe delivery payload.
  *
- * Every question passes through the sanitizer, so no answer key, correct flag,
- * explanation, or rubric can leave the server through this route.
+ * B4: questions come from the attempt's immutable PracticeAttemptQuestion
+ * snapshot, NEVER from live PracticePaperQuestion rows, so a later paper edit
+ * cannot change what an in-progress student sees. The snapshot holds the answer
+ * key, so every question still passes through the sanitizer.
+ *
+ * The client-facing `questionIndex` remains `displayOrder`, which keeps the B3
+ * API and UI contract unchanged.
  */
 export async function getPracticeAttempt(attemptId: string, studentId: string) {
   const attempt = await loadAttemptForStudent(attemptId, studentId);
   const paper = attempt.practicePaper;
 
-  const [questionRows, answerRows, resultRow] = await Promise.all([
-    prisma.practicePaperQuestion.findMany({
-      where: { practicePaperId: paper.id },
-      select: { orderNumber: true, marks: true, questionSnapshot: true },
-      orderBy: { orderNumber: "asc" },
+  const [snapshotRows, answerRows, resultRow] = await Promise.all([
+    prisma.practiceAttemptQuestion.findMany({
+      where: { attemptId },
+      select: { displayOrder: true, marks: true, questionSnapshot: true },
+      orderBy: { displayOrder: "asc" },
     }),
     prisma.practiceAttemptAnswer.findMany({
       where: { attemptId },
@@ -258,11 +371,17 @@ export async function getPracticeAttempt(attemptId: string, studentId: string) {
     }),
   ]);
 
-  const questions: DeliveredPracticeQuestion[] = sanitizePracticeQuestionsForDelivery(questionRows);
+  // displayOrder is projected onto `orderNumber` by the sanitizer so the delivered
+  // questionIndex === displayOrder, exactly as B3 clients expect.
+  const questions: DeliveredPracticeQuestion[] = sanitizePracticeQuestionsForDelivery(
+    snapshotRows.map((r) => ({ orderNumber: r.displayOrder, marks: r.marks, questionSnapshot: r.questionSnapshot }))
+  );
 
   const answersByIndex = new Map(answerRows.map((a) => [a.questionIndex, a]));
 
-  const deadline = derivePracticeDeadline(attempt.startedAt, paper.durationMinutes);
+  // B4: persisted serverDeadline is authoritative. The derived fallback applies
+  // only to pre-B4 attempts that were created before the column existed.
+  const deadline = resolvePracticeDeadline(attempt, paper);
   const now = new Date();
   const remainingMs = remainingPracticeMs(deadline, now);
 
@@ -273,8 +392,9 @@ export async function getPracticeAttempt(attemptId: string, studentId: string) {
       attemptNumber: attempt.attemptNumber,
       startedAt: attempt.startedAt,
       submittedAt: attempt.submittedAt,
-      // Server-derived. The client must not treat this as authoritative input;
-      // the server re-derives it on every write.
+      // Persisted for B4 attempts (authoritative); derived for pre-B4 rows.
+      // Either way the client must not treat this as authoritative input — the
+      // server re-resolves it on every write.
       serverDeadline: deadline,
       remainingMs,
       hasExpired: remainingMs === 0,
@@ -420,7 +540,7 @@ function validateAnswerShape(
   }
 
   throw new PracticeAttemptError(
-    `Question type "${type}" is not supported for automatic Practice grading in B3.`,
+    `Question type "${type}" is not supported for automatic Practice grading.`,
     "UNSUPPORTED_QUESTION_TYPE"
   );
 }
@@ -428,14 +548,22 @@ function validateAnswerShape(
 /**
  * Autosaves one answer.
  *
- * SCHEMA LIMITATION (B4 must address before Practice paper EDITING exists):
- * `PracticeAttemptAnswer` has no `@@unique([attemptId, questionIndex])` and
- * answers are keyed by a POSITIONAL index rather than a stable question id. We
- * therefore cannot use a Prisma `upsert` (no unique input to target) and instead
- * do read-then-write, matching the official `saveAttemptAnswer` approach
- * (exam-attempt.service.ts:378-408). For sequential autosave this is correct; a
- * truly concurrent double-POST could still insert twice, which the missing
- * unique constraint cannot prevent at the application layer.
+ * B4: the target question is resolved from the attempt's immutable
+ * PracticeAttemptQuestion snapshot via (attemptId, displayOrder), and the answer
+ * stores `practiceAttemptQuestionId` as its authoritative identity. Answers are
+ * therefore no longer resolved against live PracticePaperQuestion rows, so a
+ * later paper edit cannot misattribute a stored answer.
+ *
+ * RESIDUAL CONCURRENCY LIMITATION (documented, not fixed here):
+ * `questionIndex` still has no unique constraint, and B4 deliberately keeps it
+ * only as a display field. The lookup below is therefore read-then-write rather
+ * than a true `upsert`. Two genuinely concurrent POSTs for the same
+ * (attempt, displayOrder) can still create two rows. The database cannot prevent
+ * this because the stable key is `practiceAttemptQuestionId`, which is nullable
+ * for backfill and does not carry a unique constraint of its own. This is
+ * acceptable for sequential autosave (the only pattern the runner produces, and
+ * it is debounced) but must be revisited if concurrent multi-tab answering is
+ * ever supported. Do not describe the application layer as race-free.
  */
 export async function savePracticeAnswer(input: SavePracticeAnswerInput) {
   const attempt = await loadAttemptForStudent(input.attemptId, input.studentId);
@@ -448,8 +576,10 @@ export async function savePracticeAnswer(input: SavePracticeAnswerInput) {
     );
   }
 
-  // Re-derived from persisted data on every write. A client deadline is ignored.
-  const deadline = derivePracticeDeadline(attempt.startedAt, paper.durationMinutes);
+  // Resolved from persisted data on every write; a client deadline is ignored.
+  // B4: attempt.serverDeadline is authoritative, so editing the paper's
+  // durationMinutes cannot extend or shorten an attempt that is already running.
+  const deadline = resolvePracticeDeadline(attempt, paper);
   if (new Date() > deadline) {
     throw new PracticeAttemptError(
       "Time limit has expired. This attempt can no longer accept answers.",
@@ -457,16 +587,17 @@ export async function savePracticeAnswer(input: SavePracticeAnswerInput) {
     );
   }
 
-  // questionIndex is client-supplied, so it is bounds-checked against the real
-  // paper contents. It can never address another paper's questions.
-  const question = await prisma.practicePaperQuestion.findFirst({
-    where: { practicePaperId: paper.id, orderNumber: input.questionIndex },
+  // B4: the target is resolved from the attempt's own immutable snapshot, scoped
+  // by attemptId. questionIndex is client-supplied, so it is bounds-checked
+  // against the snapshot; it can never address another attempt or another paper.
+  const question = await prisma.practiceAttemptQuestion.findFirst({
+    where: { attemptId: input.attemptId, displayOrder: input.questionIndex },
     select: { id: true, marks: true, questionSnapshot: true },
   });
 
   if (!question) {
     throw new PracticeAttemptError(
-      `Question ${input.questionIndex} does not belong to this practice paper.`,
+      `Question ${input.questionIndex} does not belong to this practice attempt.`,
       "INVALID_QUESTION"
     );
   }
@@ -483,10 +614,12 @@ export async function savePracticeAnswer(input: SavePracticeAnswerInput) {
     select: { id: true },
   });
 
+
   if (existing) {
     await prisma.practiceAttemptAnswer.update({
       where: { id: existing.id },
       data: {
+        practiceAttemptQuestionId: question.id,
         selectedOptions: answer.selectedOptions as unknown as Prisma.InputJsonValue,
         answerText: answer.answerText,
         numericAnswer: answer.numericAnswer,
@@ -498,6 +631,9 @@ export async function savePracticeAnswer(input: SavePracticeAnswerInput) {
     await prisma.practiceAttemptAnswer.create({
       data: {
         attemptId: input.attemptId,
+        // B4: authoritative question identity. questionIndex is retained purely
+        // as the B3-compatible display index and mirrors displayOrder.
+        practiceAttemptQuestionId: question.id,
         questionIndex: input.questionIndex,
         selectedOptions: answer.selectedOptions as unknown as Prisma.InputJsonValue,
         answerText: answer.answerText,
@@ -537,19 +673,25 @@ export async function submitPracticeAttempt(
   // Submissions are still accepted after the deadline — they must be, otherwise
   // an expired attempt could never be finalized. Deadlines gate ANSWERS, not
   // finalization.
-  const deadline = derivePracticeDeadline(attempt.startedAt, paper.durationMinutes);
+  const deadline = resolvePracticeDeadline(attempt, paper);
   const submittedAt = new Date();
   const wasExpired = submittedAt > deadline;
 
-  const [questionRows, answerRows] = await Promise.all([
-    prisma.practicePaperQuestion.findMany({
-      where: { practicePaperId: paper.id },
-      select: { orderNumber: true, marks: true, questionSnapshot: true },
-      orderBy: { orderNumber: "asc" },
+  // B4 — CRITICAL: grading reads the attempt's own immutable snapshot, never the
+  // live PracticePaperQuestion rows. A later paper edit (reorder, removal, text
+  // or answer change, marks change) therefore CANNOT alter how an already-started
+  // attempt is graded. This is the whole point of the snapshot model.
+  const [snapshotRows, answerRows] = await Promise.all([
+    prisma.practiceAttemptQuestion.findMany({
+      where: { attemptId },
+      select: { id: true, displayOrder: true, marks: true, questionSnapshot: true },
+      orderBy: { displayOrder: "asc" },
     }),
     prisma.practiceAttemptAnswer.findMany({
       where: { attemptId },
       select: {
+        id: true,
+        practiceAttemptQuestionId: true,
         questionIndex: true,
         selectedOptions: true,
         answerText: true,
@@ -558,7 +700,19 @@ export async function submitPracticeAttempt(
     }),
   ]);
 
-  const answersByIndex = new Map(answerRows.map((a) => [a.questionIndex, a]));
+  // Join on the authoritative B4 key. questionIndex is a fallback ONLY for
+  // pre-B4 answers whose practiceAttemptQuestionId was left NULL (the migration
+  // intentionally does not invent mappings for answers it cannot resolve).
+  const answersByQuestionId = new Map(
+    answerRows
+      .filter((a) => a.practiceAttemptQuestionId)
+      .map((a) => [a.practiceAttemptQuestionId as string, a])
+  );
+  const legacyAnswersByIndex = new Map(
+    answerRows
+      .filter((a) => !a.practiceAttemptQuestionId)
+      .map((a) => [a.questionIndex, a])
+  );
 
   let rawMarks = 0;
   let maximumMarks = 0;
@@ -567,13 +721,16 @@ export async function submitPracticeAttempt(
   let unansweredCount = 0;
   const performance: QuestionPerformance[] = [];
 
-  for (const row of questionRows) {
+  for (const row of snapshotRows) {
     const snapshot = (row.questionSnapshot ?? {}) as Record<string, unknown>;
     const type = typeof snapshot.type === "string" ? snapshot.type : "";
+    // The snapshot's own marks is the frozen authority; the row column is the
+    // backstop for a snapshot that predates normalisation.
     const maxMarks = typeof snapshot.marks === "number" ? snapshot.marks : row.marks;
     maximumMarks += maxMarks;
 
-    const studentRow = answersByIndex.get(row.orderNumber);
+    const studentRow =
+      answersByQuestionId.get(row.id) ?? legacyAnswersByIndex.get(row.displayOrder);
     const studentAnswer = serializeStudentAnswer(studentRow ?? null);
 
     // Authoritative grading inputs come from the DB snapshot and the stored
@@ -603,7 +760,7 @@ export async function submitPracticeAttempt(
       : [];
 
     performance.push({
-      questionIndex: row.orderNumber,
+      questionIndex: row.displayOrder,
       type: type || null,
       marks: maxMarks,
       marksAwarded: evaluation.marksAwarded,
@@ -617,10 +774,14 @@ export async function submitPracticeAttempt(
       options,
     });
 
-    // Persist per-question outcome so the result view is stable.
+    // Persist per-question outcome so the result view is stable. Scoped by the
+    // authoritative B4 key when present, falling back to the display index for
+    // legacy rows.
     if (studentRow) {
       await prisma.practiceAttemptAnswer.updateMany({
-        where: { attemptId, questionIndex: row.orderNumber },
+        where: studentRow.practiceAttemptQuestionId
+          ? { id: studentRow.id ?? undefined, practiceAttemptQuestionId: studentRow.practiceAttemptQuestionId }
+          : { attemptId, questionIndex: row.displayOrder },
         data: { isCorrect: evaluation.isCorrect, marksAwarded: evaluation.marksAwarded },
       });
     }
@@ -746,15 +907,20 @@ export async function getPracticeResult(resultId: string, studentId: string) {
     throw new PracticeAttemptError("You do not have access to this practice result.", "FORBIDDEN");
   }
 
-  const [questionRows, answerRows] = await Promise.all([
-    prisma.practicePaperQuestion.findMany({
-      where: { practicePaperId: result.practicePaperId },
-      select: { orderNumber: true, marks: true, questionSnapshot: true },
-      orderBy: { orderNumber: "asc" },
+  // B4 — CRITICAL: question-level history is reconstructed from the attempt's
+  // immutable snapshot, never from live PracticePaperQuestion. A later paper edit
+  // must not change what a historical result displays.
+  const [snapshotRows, answerRows] = await Promise.all([
+    prisma.practiceAttemptQuestion.findMany({
+      where: { attemptId: result.attemptId },
+      select: { id: true, displayOrder: true, marks: true, questionSnapshot: true },
+      orderBy: { displayOrder: "asc" },
     }),
     prisma.practiceAttemptAnswer.findMany({
       where: { attemptId: result.attemptId },
       select: {
+        id: true,
+        practiceAttemptQuestionId: true,
         questionIndex: true,
         selectedOptions: true,
         answerText: true,
@@ -765,11 +931,27 @@ export async function getPracticeResult(resultId: string, studentId: string) {
     }),
   ]);
 
-  const answersByIndex = new Map(answerRows.map((a) => [a.questionIndex, a]));
-  const delivered = sanitizePracticeQuestionsForDelivery(questionRows);
+  const answersByQuestionId = new Map(
+    answerRows
+      .filter((a) => a.practiceAttemptQuestionId)
+      .map((a) => [a.practiceAttemptQuestionId as string, a])
+  );
+  const legacyAnswersByIndex = new Map(
+    answerRows
+      .filter((a) => !a.practiceAttemptQuestionId)
+      .map((a) => [a.questionIndex, a])
+  );
+  const delivered = sanitizePracticeQuestionsForDelivery(
+    snapshotRows.map((r) => ({
+      orderNumber: r.displayOrder,
+      marks: r.marks,
+      questionSnapshot: r.questionSnapshot,
+    }))
+  );
 
-  const questions = delivered.map((q) => {
-    const stored = answersByIndex.get(q.questionIndex);
+  const questions = delivered.map((q, i) => {
+    const stored =
+      answersByQuestionId.get(snapshotRows[i].id) ?? legacyAnswersByIndex.get(q.questionIndex);
     return stripAnswerKeyDeep({
       questionIndex: q.questionIndex,
       type: q.type,

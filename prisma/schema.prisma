@@ -922,7 +922,13 @@ model PracticePaperQuestion {
   createdAt        DateTime      @default(now())
 
   practicePaper    PracticePaper @relation(fields: [practicePaperId], references: [id], onDelete: Cascade)
+  // B4: attempt snapshots taken from this question. SetNull on delete so removing
+  // a live question never destroys a historical attempt snapshot.
+  attemptQuestions PracticeAttemptQuestion[]
 
+  // B4: display order must be unique per paper, otherwise the positional
+  // questionIndex compatibility field would be ambiguous.
+  @@unique([practicePaperId, orderNumber])
   @@index([practicePaperId])
 }
 
@@ -932,36 +938,80 @@ model PracticeAttempt {
   studentId       String
   attemptNumber   Int                   @default(1)
   startedAt       DateTime              @default(now())
+  serverDeadline  DateTime? // B4: time limit frozen at start. Null only for pre-B4 rows.
   submittedAt     DateTime?
   durationSeconds Int                   @default(0)
   status          PracticeAttemptStatus @default(IN_PROGRESS)
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 
-  practicePaper   PracticePaper           @relation(fields: [practicePaperId], references: [id], onDelete: Cascade)
-  student         Student                 @relation("StudentPracticeAttempts", fields: [studentId], references: [id], onDelete: Cascade)
-  answers         PracticeAttemptAnswer[]
-  result          PracticeResult?
+  practicePaper PracticePaper            @relation(fields: [practicePaperId], references: [id], onDelete: Cascade)
+  student       Student                  @relation("StudentPracticeAttempts", fields: [studentId], references: [id], onDelete: Cascade)
+  questions     PracticeAttemptQuestion[]
+  answers       PracticeAttemptAnswer[]
+  result        PracticeResult?
 
+  // B4: attempt numbers are allocated as max+1 in the application, so the
+  // database is the authority. A concurrent double-start loses with P2002 and the
+  // service resumes the existing attempt rather than inserting a duplicate.
+  @@unique([practicePaperId, studentId, attemptNumber])
   @@index([practicePaperId, studentId])
   @@index([status])
 }
 
-model PracticeAttemptAnswer {
-  id              String    @id @default(uuid())
-  attemptId       String
-  questionIndex   Int
-  selectedOptions Json?
-  answerText      String?
-  numericAnswer   Float?
-  isCorrect       Boolean?
-  marksAwarded    Float     @default(0.0)
-  aiEvaluation    Json?     // Instant AI formative feedback & rubric assessment
-  answeredAt      DateTime  @default(now())
+// B4: immutable per-attempt snapshot, mirroring the official AttemptQuestion
+// (schema.prisma:560). A PracticeAttempt must represent exactly what the student
+// saw at attempt start, so grading and result rendering read this model and never
+// re-read live PracticePaperQuestion rows. That is what keeps a historical
+// attempt correct after the paper is later edited.
+//
+// DELIBERATE DIVERGENCE FROM AttemptQuestion: the official model stores a
+// PRE-SANITIZED snapshot, and official grading therefore falls back to the live
+// ExamQuestion for the answer key (grading.service.ts:316). That is safe only
+// because official exams are immutable. Practice papers are expected to become
+// editable, so this snapshot keeps the FULL questionSnapshot including the
+// authoritative key, making grading self-contained and reproducible. The key is
+// stripped by practice-sanitizer.service on every delivery path and must never
+// be selected into a student response.
+model PracticeAttemptQuestion {
+  id                     String   @id @default(uuid())
+  attemptId              String
+  practicePaperQuestionId String?
+  displayOrder           Int
+  questionSnapshot       Json // Frozen snapshot INCLUDING the answer key, for server-side grading
+  marks                  Float
+  optionOrder            Json?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
-  attempt         PracticeAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  attempt              PracticeAttempt          @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  practicePaperQuestion PracticePaperQuestion? @relation(fields: [practicePaperQuestionId], references: [id], onDelete: SetNull)
+  answers              PracticeAttemptAnswer[]
 
   @@index([attemptId])
+  @@index([practicePaperQuestionId])
+  @@unique([attemptId, displayOrder])
+  @@unique([attemptId, practicePaperQuestionId])
+}
+
+model PracticeAttemptAnswer {
+  id                       String    @id @default(uuid())
+  attemptId                String
+  practiceAttemptQuestionId String? // B4: authoritative question identity
+  questionIndex            Int // B3 compatibility: DISPLAY index only, mirrors displayOrder
+  selectedOptions          Json?
+  answerText               String?
+  numericAnswer            Float?
+  isCorrect                Boolean?
+  marksAwarded             Float     @default(0.0)
+  aiEvaluation             Json? // Instant AI formative feedback & rubric assessment
+  answeredAt               DateTime  @default(now())
+
+  attempt         PracticeAttempt          @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  attemptQuestion PracticeAttemptQuestion? @relation(fields: [practiceAttemptQuestionId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId])
+  @@index([practiceAttemptQuestionId])
 }
 
 model PracticeResult {

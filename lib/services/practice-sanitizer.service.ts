@@ -1,19 +1,22 @@
 /**
- * B3 — Practice question delivery sanitizer.
+ * B3/B4 — Practice question delivery sanitizer.
  *
  * CRITICAL SECURITY MODULE.
  *
- * `PracticePaperQuestion.questionSnapshot` stores the answer key and rubric
- * (see prisma/schema.prisma). It is the authoritative grading source, so it MUST
- * be persisted intact — but it must NEVER reach a student.
+ * The authoritative question snapshot stores the answer key and rubric. As of B4
+ * that snapshot lives in `PracticeAttemptQuestion.questionSnapshot` (the
+ * immutable per-attempt copy), which is the single source for delivery, grading
+ * and result rendering. It is persisted intact because grading needs the key, but
+ * it must NEVER reach a student.
  *
  * The official exam domain solves this structurally: `startExamAttempt`
  * (lib/services/exam-attempt.service.ts) writes a SEPARATE, pre-sanitized
- * `AttemptQuestion.questionSnapshot` at attempt start. The Practice schema has no
- * equivalent per-attempt copy, so Practice must strip at delivery time. That
- * makes this module the ONLY thing standing between the answer key and a student,
- * which is why it is written as an explicit allowlist rather than a denylist:
- * a denylist silently leaks any answer-key field we failed to anticipate.
+ * `AttemptQuestion.questionSnapshot`. Practice deliberately diverges: its
+ * snapshot keeps the full key so historical grading is reproducible even after
+ * the paper is edited, which means the sanitizer here — not a second sanitized
+ * copy — is the barrier. That is why it is written as an explicit allowlist
+ * rather than a denylist: a denylist silently leaks any answer-key field we
+ * failed to anticipate.
  *
  * Design rules:
  *  - PURE. No Prisma, no I/O, no mutation of the input.
@@ -169,6 +172,10 @@ export function sanitizePracticeQuestionForDelivery(
 
 /**
  * Sanitizes a list of stored question rows into an ordered student-safe list.
+ *
+ * B4: the caller supplies rows derived from `PracticeAttemptQuestion`, passing
+ * `displayOrder` as `orderNumber` so the delivered `questionIndex` continues to
+ * equal `displayOrder` and the B3 client contract is unchanged.
  *
  * Ordering is by `orderNumber` ascending, and the delivered `questionIndex` is
  * derived from that ordering so it always matches the order the student sees.

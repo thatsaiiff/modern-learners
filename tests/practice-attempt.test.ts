@@ -17,6 +17,9 @@ vi.mock("@/lib/prisma", () => ({
     $transaction: vi.fn(),
     practicePaper: { findUnique: vi.fn(), count: vi.fn() },
     practicePaperQuestion: { findMany: vi.fn(), findFirst: vi.fn() },
+    // B4: immutable per-attempt snapshot. Delivery, autosave, grading and result
+    // rendering all read this instead of live paper questions.
+    practiceAttemptQuestion: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
     practiceAttempt: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -82,6 +85,15 @@ const QUESTION_ROWS = [
   },
 ];
 
+/**
+ * B4: the immutable per-attempt snapshot rows, as produced by
+ * startPracticeAttempt from QUESTION_ROWS. Ids are what answers bind to.
+ */
+const SNAPSHOT_ROWS = [
+  { id: "paq-1", displayOrder: 1, marks: 2, questionSnapshot: QUESTION_ROWS[0].questionSnapshot },
+  { id: "paq-2", displayOrder: 2, marks: 3, questionSnapshot: QUESTION_ROWS[1].questionSnapshot },
+];
+
 function attemptRow(overrides: Record<string, unknown> = {}) {
   return {
     id: ATTEMPT,
@@ -89,6 +101,8 @@ function attemptRow(overrides: Record<string, unknown> = {}) {
     studentId: STUDENT,
     attemptNumber: 1,
     startedAt: new Date(),
+    // B4: persisted, authoritative deadline. Default 30-minute paper.
+    serverDeadline: new Date(new Date().getTime() + 30 * 60_000),
     submittedAt: null,
     durationSeconds: 0,
     status: PracticeAttemptStatus.IN_PROGRESS,
@@ -135,12 +149,21 @@ beforeEach(() => {
   vi.mocked(prisma.practiceAttempt.create).mockResolvedValue({ id: ATTEMPT } as never);
   vi.mocked(prisma.practiceAttempt.findUnique).mockResolvedValue(attemptRow() as never);
   vi.mocked(prisma.practiceAttempt.update).mockResolvedValue({} as never);
+  // B4: live paper questions are read only when snapshotting at attempt start.
   vi.mocked(prisma.practicePaperQuestion.findMany).mockResolvedValue(QUESTION_ROWS as never);
-  // Honour orderNumber so a lookup for question 2 returns the numerical row.
   vi.mocked(prisma.practicePaperQuestion.findFirst).mockImplementation(
     ((args: { where: { orderNumber: number } }) =>
       Promise.resolve(
         QUESTION_ROWS.find((r) => r.orderNumber === args.where.orderNumber) ?? null
+      )) as never
+  );
+  vi.mocked(prisma.practiceAttemptQuestion.create).mockResolvedValue({ id: "paq-1" } as never);
+  vi.mocked(prisma.practiceAttemptQuestion.findMany).mockResolvedValue(SNAPSHOT_ROWS as never);
+  // Honour displayOrder so a lookup for question 2 returns the numerical row.
+  vi.mocked(prisma.practiceAttemptQuestion.findFirst).mockImplementation(
+    ((args: { where: { displayOrder: number } }) =>
+      Promise.resolve(
+        SNAPSHOT_ROWS.find((r) => r.displayOrder === args.where.displayOrder) ?? null
       )) as never
   );
   vi.mocked(prisma.practiceAttemptAnswer.findMany).mockResolvedValue([] as never);
@@ -173,11 +196,12 @@ describe("B3 — server-authoritative deadline", () => {
     expect(remainingPracticeMs(new Date("2026-03-01T10:30:00Z"), now)).toBe(0);
   });
 
-  it("reports the derived deadline in the delivery payload", async () => {
+  it("reports the persisted serverDeadline in the delivery payload (B4 path)", async () => {
     const started = new Date("2026-03-01T10:00:00Z");
+    const deadline = new Date("2026-03-01T10:30:00Z");
     vi.setSystemTime(new Date("2026-03-01T10:10:00Z"));
     vi.mocked(prisma.practiceAttempt.findUnique).mockResolvedValue(
-      attemptRow({ startedAt: started }) as never
+      attemptRow({ startedAt: started, serverDeadline: deadline }) as never
     );
 
     const payload = await getPracticeAttempt(ATTEMPT, STUDENT);
@@ -186,6 +210,50 @@ describe("B3 — server-authoritative deadline", () => {
     // 30 min duration, 10 min elapsed => 20 min remaining.
     expect(payload.attempt.remainingMs).toBe(20 * 60_000);
     expect(payload.attempt.hasExpired).toBe(false);
+  });
+
+  it("falls back to startedAt + durationMinutes for a pre-B4 attempt (serverDeadline null)", async () => {
+    // Migration compatibility path. B4 attempts always persist serverDeadline;
+    // only rows created before the column existed can be null.
+    const started = new Date("2026-03-01T10:00:00Z");
+    vi.setSystemTime(new Date("2026-03-01T10:10:00Z"));
+    vi.mocked(prisma.practiceAttempt.findUnique).mockResolvedValue(
+      attemptRow({ startedAt: started, serverDeadline: null }) as never
+    );
+
+    const payload = await getPracticeAttempt(ATTEMPT, STUDENT);
+
+    expect(payload.attempt.serverDeadline.toISOString()).toBe("2026-03-01T10:30:00.000Z");
+    expect(payload.attempt.remainingMs).toBe(20 * 60_000);
+  });
+
+  it("ignores a later paper duration change once serverDeadline is persisted", async () => {
+    // The whole point of B4: the paper says 5 minutes, but the attempt's frozen
+    // deadline is unchanged.
+    const started = new Date("2026-03-01T10:00:00Z");
+    const deadline = new Date("2026-03-01T10:30:00Z");
+    vi.setSystemTime(new Date("2026-03-01T10:10:00Z"));
+    const row = attemptRow({ startedAt: started, serverDeadline: deadline });
+    // Shorten the paper drastically after the attempt started.
+    (row.practicePaper as { durationMinutes: number }).durationMinutes = 5;
+    vi.mocked(prisma.practiceAttempt.findUnique).mockResolvedValue(row as never);
+
+    const payload = await getPracticeAttempt(ATTEMPT, STUDENT);
+
+    expect(payload.attempt.serverDeadline.toISOString()).toBe("2026-03-01T10:30:00.000Z");
+    expect(payload.attempt.remainingMs).toBe(20 * 60_000);
+  });
+
+  it("uses the derived fallback when the paper duration changes on a pre-B4 attempt", async () => {
+    const started = new Date("2026-03-01T10:00:00Z");
+    vi.setSystemTime(new Date("2026-03-01T10:10:00Z"));
+    const row = attemptRow({ startedAt: started, serverDeadline: null });
+    (row.practicePaper as { durationMinutes: number }).durationMinutes = 45;
+    vi.mocked(prisma.practiceAttempt.findUnique).mockResolvedValue(row as never);
+
+    const payload = await getPracticeAttempt(ATTEMPT, STUDENT);
+
+    expect(payload.attempt.serverDeadline.toISOString()).toBe("2026-03-01T10:45:00.000Z");
   });
 });
 
@@ -419,8 +487,8 @@ describe("B3 — autosave", () => {
     expect(data.aiEvaluation).toBeUndefined();
   });
 
-  it("rejects a questionIndex that does not belong to this paper", async () => {
-    vi.mocked(prisma.practicePaperQuestion.findFirst).mockResolvedValue(null as never);
+  it("rejects a questionIndex that does not belong to this attempt", async () => {
+    vi.mocked(prisma.practiceAttemptQuestion.findFirst).mockResolvedValue(null as never);
 
     await expect(
       savePracticeAnswer({
@@ -434,7 +502,7 @@ describe("B3 — autosave", () => {
     expect(prisma.practiceAttemptAnswer.create).not.toHaveBeenCalled();
   });
 
-  it("scopes the question lookup to this paper so another paper cannot be addressed", async () => {
+  it("scopes the question lookup to THIS attempt's snapshot, so no other attempt or paper can be addressed", async () => {
     await savePracticeAnswer({
       attemptId: ATTEMPT,
       studentId: STUDENT,
@@ -442,8 +510,15 @@ describe("B3 — autosave", () => {
       selectedOptions: ["A"],
     });
 
-    const where = vi.mocked(prisma.practicePaperQuestion.findFirst).mock.calls[0][0]?.where;
-    expect(where).toEqual({ practicePaperId: PAPER, orderNumber: 1 });
+    // B4: resolution is against the attempt's own immutable snapshot, keyed by
+    // (attemptId, displayOrder). This is strictly stronger than B3's
+    // (paperId, orderNumber): a client cannot reach another attempt's questions
+    // even within the same paper.
+    const where = vi.mocked(prisma.practiceAttemptQuestion.findFirst).mock.calls[0][0]?.where;
+    expect(where).toEqual({ attemptId: ATTEMPT, displayOrder: 1 });
+
+    // Autosave must never consult live paper questions.
+    expect(prisma.practicePaperQuestion.findFirst).not.toHaveBeenCalled();
   });
 
   it("rejects more than one option for a single-choice MCQ", async () => {
@@ -472,7 +547,7 @@ describe("B3 — autosave", () => {
     const started = new Date("2026-03-01T10:00:00Z");
     vi.setSystemTime(new Date("2026-03-01T11:00:00Z"));
     vi.mocked(prisma.practiceAttempt.findUnique).mockResolvedValue(
-      attemptRow({ startedAt: started }) as never
+      attemptRow({ startedAt: started, serverDeadline: new Date("2026-03-01T10:30:00Z") }) as never
     );
 
     await expect(
@@ -492,7 +567,7 @@ describe("B3 — autosave", () => {
     // 29:59 into a 30 minute paper.
     vi.setSystemTime(new Date("2026-03-01T10:29:59Z"));
     vi.mocked(prisma.practiceAttempt.findUnique).mockResolvedValue(
-      attemptRow({ startedAt: started }) as never
+      attemptRow({ startedAt: started, serverDeadline: new Date("2026-03-01T10:30:00Z") }) as never
     );
 
     await expect(
@@ -535,9 +610,10 @@ describe("B3 — autosave", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("rejects an unsupported question type for B3 grading", async () => {
-    vi.mocked(prisma.practicePaperQuestion.findFirst).mockResolvedValue({
-      id: "pq-long",
+  it("rejects an unsupported question type for automatic grading", async () => {
+    // B4: the type is read from the attempt SNAPSHOT, not the live paper row.
+    vi.mocked(prisma.practiceAttemptQuestion.findFirst).mockResolvedValue({
+      id: "paq-long",
       marks: 5,
       questionSnapshot: { type: "long_answer", marks: 5, question: { text: "Explain" } },
     } as never);

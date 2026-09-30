@@ -40,6 +40,8 @@ vi.mock("@/lib/prisma", () => ({
     // Practice delegates (allowed)
     practicePaper: { create: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), count: vi.fn() },
     practicePaperQuestion: { create: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
+    // B4: the immutable per-attempt snapshot.
+    practiceAttemptQuestion: { create: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
     practiceAttempt: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -198,6 +200,21 @@ beforeEach(() => {
   vi.mocked(prisma.practicePaper.findMany).mockResolvedValue([] as never);
   vi.mocked(prisma.practicePaperQuestion.create).mockResolvedValue({ id: "pq-1" } as never);
   vi.mocked(prisma.practicePaperQuestion.findMany).mockResolvedValue(QUESTION_ROWS as never);
+  vi.mocked(prisma.practiceAttemptQuestion.create).mockResolvedValue({ id: "paq-1" } as never);
+  vi.mocked(prisma.practiceAttemptQuestion.findMany).mockResolvedValue(
+    QUESTION_ROWS.map((r, i) => ({
+      id: `paq-${i + 1}`,
+      practicePaperQuestionId: "q1",
+      displayOrder: r.orderNumber,
+      marks: r.marks,
+      questionSnapshot: r.questionSnapshot,
+    })) as never
+  );
+  vi.mocked(prisma.practiceAttemptQuestion.findFirst).mockResolvedValue({
+    id: "paq-1",
+    marks: 2,
+    questionSnapshot: QUESTION_ROWS[0].questionSnapshot,
+  } as never);
   vi.mocked(prisma.practicePaperQuestion.findFirst).mockResolvedValue(QUESTION_ROWS[0] as never);
   vi.mocked(prisma.practiceAttempt.create).mockResolvedValue({ id: ATTEMPT } as never);
   vi.mocked(prisma.practiceAttempt.findFirst).mockResolvedValue(null as never);
@@ -487,5 +504,79 @@ describe("B3 — isolation: practice data cannot enter official metrics", () => 
 
     expect(data.isOfficial).toBe(false);
     expect(data).not.toHaveProperty("examId");
+  });
+});
+
+describe("B4 — isolation: the new snapshot model is Practice-only", () => {
+  const readSource = (path: string): string =>
+    require("fs").readFileSync(path, "utf8") as string;
+  const stripComments = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const attemptCode = (): string =>
+    stripComments(readSource("lib/services/practice-attempt.service.ts"));
+
+  it("the full lifecycle still touches zero official delegates", async () => {
+    await startPracticeAttempt(PAPER, STUDENT);
+    await savePracticeAnswer({
+      attemptId: ATTEMPT,
+      studentId: STUDENT,
+      questionIndex: 1,
+      selectedOptions: ["A"],
+    });
+    await submitPracticeAttempt(ATTEMPT, STUDENT);
+
+    assertNoOfficialDelegateTouched();
+    expect(updateOfficialAttemptSelection).not.toHaveBeenCalled();
+  });
+
+  it("the attempt service still never references official result machinery", () => {
+    const code = attemptCode();
+    expect(code).not.toContain("updateOfficialAttemptSelection");
+    expect(code).not.toContain("evaluateAndCreateResult");
+    expect(code).not.toMatch(/result-eligibility\.service/);
+    expect(code).not.toMatch(/prisma\.result\./);
+    expect(code).not.toMatch(/prisma\.examAttempt\./);
+    expect(code).not.toMatch(/prisma\.examAssignment\./);
+  });
+
+  it("the snapshot model only writes Practice tables", () => {
+    const code = attemptCode();
+    expect(code).toContain("prisma.practiceAttemptQuestion.");
+    // No official delegate is referenced at all in this module.
+    for (const official of ["prisma.question.", "prisma.questionPaper.", "prisma.exam."]) {
+      expect(code).not.toContain(official);
+    }
+  });
+
+  it("PracticeAttemptQuestion has no official foreign key in the real schema", () => {
+    const model = Prisma.dmmf.datamodel.models.find(
+      (m) => m.name === "PracticeAttemptQuestion"
+    );
+    expect(model).toBeDefined();
+
+    // Exactly three object relations, every one of them inside the Practice
+    // domain: the attempt, the source paper question, and the back-relation from
+    // answers. No official Exam/Question/Result relation exists.
+    const relations = (model!.fields as unknown as Array<{ kind: string; name: string }>)
+      .filter((f) => f.kind === "object")
+      .map((f) => f.name)
+      .sort();
+    expect(relations).toEqual(["answers", "attempt", "practicePaperQuestion"]);
+
+    // And no official model name appears anywhere in the model.
+    const relatedTo = (model!.fields as unknown as Array<{ name: string; type?: string }>).map(
+      (f) => f.type ?? ""
+    );
+    for (const official of ["Exam", "ExamAttempt", "Result", "Question", "QuestionPaper", "AttemptAnswer"]) {
+      expect(relatedTo).not.toContain(official);
+    }
+  });
+
+  it("the answer question FK cascades from the snapshot", () => {
+    const model = Prisma.dmmf.datamodel.models.find((m) => m.name === "PracticeAttemptAnswer");
+    const fk = (model!.fields as unknown as Array<{ name: string; relationOnDelete?: string }>).find(
+      (f) => f.name === "attemptQuestion"
+    );
+    expect(fk?.relationOnDelete).toBe("Cascade");
   });
 });

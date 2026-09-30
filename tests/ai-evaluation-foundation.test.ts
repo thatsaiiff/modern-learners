@@ -192,3 +192,117 @@ describe("AI-01A — Evaluation & Practice Domain Foundation Invariants", () => 
     expect(exam.totalMarks).toBe(questionPaper.totalMarks);
   });
 });
+
+describe("AI-01A/B4 — Practice structural foundation invariants (real schema)", () => {
+  /**
+   * B4 additions, asserted against the generated Prisma datamodel rather than
+   * hand-built literals. These are the guarantees that make a Practice paper safe
+   * to edit later without corrupting history.
+   */
+  const model = (name: string) => {
+    const m = Prisma.dmmf.datamodel.models.find((x) => x.name === name);
+    if (!m) throw new Error(`Model ${name} missing from the datamodel.`);
+    return m;
+  };
+  const fieldOf = (modelName: string, fieldName: string) => {
+    const f = model(modelName).fields.find((x) => x.name === fieldName);
+    if (!f) throw new Error(`Field ${modelName}.${fieldName} missing.`);
+    return f as unknown as {
+      isUnique: boolean;
+      isRequired: boolean;
+      relationOnDelete?: string;
+      hasDefaultValue: boolean;
+    };
+  };
+
+  it("B4-1: PracticeAttemptQuestion exists and snapshots per attempt", () => {
+    const m = model("PracticeAttemptQuestion");
+    const names = m.fields.map((f) => f.name);
+
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "attemptId",
+        "practicePaperQuestionId",
+        "displayOrder",
+        "questionSnapshot",
+        "marks",
+        "optionOrder",
+      ])
+    );
+    // displayOrder is what the B3 client still calls questionIndex.
+    expect(fieldOf("PracticeAttemptQuestion", "displayOrder").isRequired).toBe(true);
+  });
+
+  it("B4-2: snapshot is unique per (attemptId, displayOrder)", () => {
+    const uniques = model("PracticeAttemptQuestion").uniqueFields.map(
+      (u) => [...u].sort().join(",")
+    );
+    expect(uniques).toContain("attemptId,displayOrder");
+    expect(uniques).toContain("attemptId,practicePaperQuestionId");
+  });
+
+  it("B4-3: a deleted paper question does NOT cascade away the snapshot", () => {
+    // SetNull is the whole point: historical attempts must survive a question
+    // being removed from the live paper.
+    expect(fieldOf("PracticeAttemptQuestion", "practicePaperQuestion").relationOnDelete).toBe(
+      "SetNull"
+    );
+    // But the attempt itself does cascade.
+    expect(fieldOf("PracticeAttemptQuestion", "attempt").relationOnDelete).toBe("Cascade");
+  });
+
+  it("B4-4: answers carry an authoritative question FK that cascades", () => {
+    const names = model("PracticeAttemptAnswer").fields.map((f) => f.name);
+    expect(names).toContain("practiceAttemptQuestionId");
+    // Nullable so the B3 -> B4 migration could backfill safely.
+    expect(fieldOf("PracticeAttemptAnswer", "practiceAttemptQuestionId").isRequired).toBe(false);
+    expect(fieldOf("PracticeAttemptAnswer", "attemptQuestion").relationOnDelete).toBe("Cascade");
+  });
+
+  it("B4-5: questionIndex is retained as a required display index", () => {
+    // Kept for B3 client compatibility; deliberately NOT removed in B4.
+    expect(fieldOf("PracticeAttemptAnswer", "questionIndex").isRequired).toBe(true);
+  });
+
+  it("B4-6: attempt numbers are unique per (paper, student)", () => {
+    const uniques = model("PracticeAttempt").uniqueFields.map((u) => [...u].sort().join(","));
+    expect(uniques).toContain("attemptNumber,practicePaperId,studentId");
+  });
+
+  it("B4-7: serverDeadline exists and is nullable for the backfill", () => {
+    expect(model("PracticeAttempt").fields.map((f) => f.name)).toContain("serverDeadline");
+    // Nullable is required so pre-B4 attempts could be backfilled and a new
+    // attempt row can be written in the same transaction as its start.
+    expect(fieldOf("PracticeAttempt", "serverDeadline").isRequired).toBe(false);
+  });
+
+  it("B4-8: paper question ordering is unique per paper", () => {
+    const uniques = model("PracticePaperQuestion").uniqueFields.map((u) => [...u].sort().join(","));
+    expect(uniques).toContain("orderNumber,practicePaperId");
+  });
+
+  it("B4-9: PracticeResult.isOfficial is RETAINED (removal deferred to a separate migration)", () => {
+    // B4 explicitly keeps this field rather than dropping it, so the structural
+    // migration stays reversible and reviewable on its own.
+    const f = model("PracticeResult").fields.find((x) => x.name === "isOfficial");
+    expect(f).toBeDefined();
+    expect(f!.hasDefaultValue).toBe(true);
+    // Still structurally unreachable from official metrics: no examId relation.
+    expect(model("PracticeResult").fields.map((x) => x.name)).not.toContain("examId");
+  });
+
+  it("B4-10: PracticeResult.attemptId uniqueness survived the migration", () => {
+    // @unique on a scalar column is reported as a field-level `isUnique`, not as
+    // an entry in `uniqueFields` (which only holds composite @@unique blocks).
+    expect(fieldOf("PracticeResult", "attemptId").isUnique).toBe(true);
+  });
+
+  it("B4-11: no official model gained any Practice relation", () => {
+    for (const official of ["ExamAttempt", "Result", "ExamAssignment"]) {
+      const relations = model(official)
+        .fields.filter((f) => f.kind === "object")
+        .map((f) => f.name);
+      expect(relations.filter((n) => n.toLowerCase().includes("practice"))).toEqual([]);
+    }
+  });
+});

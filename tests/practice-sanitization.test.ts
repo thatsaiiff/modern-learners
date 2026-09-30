@@ -298,3 +298,47 @@ describe("B3 — deep strip for result payloads", () => {
     expect(out).toEqual({ safe: 1 });
   });
 });
+
+describe("B4 — the attempt snapshot is sanitized on the new path", () => {
+  /**
+   * B4 moves the authoritative snapshot to PracticeAttemptQuestion. The delivery
+   * guarantee must be unchanged: the snapshot (which now deliberately CONTAINS the
+   * answer key, so grading can be reproducible) must never reach a student.
+   */
+  it("strips the key from a PracticeAttemptQuestion-shaped row", () => {
+    const out = sanitizePracticeQuestionForDelivery(hostileSnapshot, 1);
+
+    expect(out).not.toHaveProperty("correctAnswer");
+    expect(out).not.toHaveProperty("answer");
+    expect(out).not.toHaveProperty("explanation");
+    expect(out).not.toHaveProperty("evaluation");
+    const serialised = JSON.stringify(out);
+    expect(serialised).not.toContain(SECRET);
+    expect(serialised).not.toContain(RUBRIC_SECRET);
+    expect(serialised).not.toContain(EXPLANATION_SECRET);
+    expect(serialised).not.toContain('"correct"');
+  });
+
+  it("sanitizes a list of snapshot rows ordered by displayOrder", () => {
+    // PracticeAttemptQuestion exposes displayOrder; callers project it onto
+    // orderNumber, and the delivered questionIndex must equal displayOrder.
+    const rows = [
+      { orderNumber: 2, marks: 3, questionSnapshot: { ...hostileSnapshot, customId: "Q-2" } },
+      { orderNumber: 1, marks: 2, questionSnapshot: { ...hostileSnapshot, customId: "Q-1" } },
+    ];
+
+    const out = sanitizePracticeQuestionsForDelivery(rows);
+
+    expect(out.map((q) => q.customId)).toEqual(["Q-1", "Q-2"]);
+    expect(out.map((q) => q.questionIndex)).toEqual([1, 2]);
+    expect(JSON.stringify(out)).not.toContain('"correct"');
+    expect(JSON.stringify(out)).not.toContain(SECRET);
+  });
+
+  it("does not mutate the stored snapshot, so grading stays reproducible", () => {
+    const stored = structuredClone(hostileSnapshot);
+    sanitizePracticeQuestionForDelivery(stored, 1);
+    expect(stored.correctAnswer).toBe("A");
+    expect(stored.evaluation).not.toBeNull();
+  });
+});
