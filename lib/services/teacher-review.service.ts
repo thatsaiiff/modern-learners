@@ -97,6 +97,67 @@ export async function resolveReviewableEvaluation(
   })) as ReviewableEvaluation;
 }
 
+export interface ReviewabilityOutcome {
+  /**
+   * True only when submitTeacherReview would accept this evaluation.
+   * `evaluation` is null for a typed submission with no AI evaluation, which is
+   * still reviewable (manual entry) — matching pre-existing behaviour.
+   */
+  reviewable: boolean;
+  evaluation: ReviewableEvaluation;
+  code: string | null;
+  reason: string | null;
+}
+
+/**
+ * B1 — the single source of truth for "may this evaluation be reviewed?".
+ *
+ * This wraps resolveReviewableEvaluation together with the fail-closed rule for
+ * handwritten submissions, so that the teacher-review service and the read-only
+ * admin review bundle can never disagree. B2 (the UI bundle) MUST use this
+ * helper rather than re-implementing the rules, otherwise the surface could
+ * offer an action the review service would reject.
+ *
+ * The `reason` strings are the exact messages submitTeacherReview throws, so
+ * routing them through here preserves B1 behaviour byte-for-byte.
+ */
+export async function evaluateReviewability(
+  db: Prisma.TransactionClient | typeof prisma,
+  input: ResolveReviewableEvaluationInput
+): Promise<ReviewabilityOutcome> {
+  let evaluation: ReviewableEvaluation;
+
+  try {
+    evaluation = await resolveReviewableEvaluation(db, input);
+  } catch (err) {
+    return {
+      reviewable: false,
+      evaluation: null,
+      code: "UNRESOLVABLE",
+      reason: (err as Error)?.message || "Evaluation could not be resolved.",
+    };
+  }
+
+  // A submission with a current extraction is a handwritten submission, whose
+  // official marks must come from an evaluation of THAT extraction. If no such
+  // evaluation exists the review cannot be performed: approving here would bind
+  // nothing and silently publish zero marks. Fail before any review is created.
+  // Typed submissions (no extraction) are unaffected and may still be reviewed
+  // manually, which is the pre-existing behaviour.
+  if (input.currentExtractionId != null && evaluation == null) {
+    return {
+      reviewable: false,
+      evaluation: null,
+      code: "NO_REVIEWABLE_EVALUATION",
+      reason:
+        `NO_REVIEWABLE_EVALUATION: no AI evaluation exists for the current extraction "${input.currentExtractionId}". ` +
+        `The submission must be evaluated before it can be reviewed.`,
+    };
+  }
+
+  return { reviewable: true, evaluation, code: null, reason: null };
+}
+
 export async function submitTeacherReview(
   input: SubmitTeacherReviewInput,
   actor: { userId: string; role: string },
@@ -141,24 +202,18 @@ export async function submitTeacherReview(
 
   const currentExtractionId = submission.documents[0]?.id ?? null;
 
-  const aiEvaluation = await resolveReviewableEvaluation(prisma, {
+  // B1 — single source of truth for reviewability. See evaluateReviewability.
+  const reviewability = await evaluateReviewability(prisma, {
     submissionId,
     evaluationId,
     currentExtractionId,
   });
 
-  // A submission with a current extraction is a handwritten submission, whose
-  // official marks must come from an evaluation of THAT extraction. If no such
-  // evaluation exists the review cannot be performed: approving here would bind
-  // nothing and silently publish zero marks. Fail before any review is created.
-  // Typed submissions (no extraction) are unaffected and may still be reviewed
-  // manually, which is the pre-existing behaviour.
-  if (currentExtractionId != null && aiEvaluation == null) {
-    throw new Error(
-      `NO_REVIEWABLE_EVALUATION: no AI evaluation exists for the current extraction "${currentExtractionId}". ` +
-        `The submission must be evaluated before it can be reviewed.`
-    );
+  if (!reviewability.reviewable) {
+    throw new Error(reviewability.reason || "Evaluation is not reviewable.");
   }
+
+  const aiEvaluation = reviewability.evaluation;
 
   const resolvedExtractionId = aiEvaluation?.extractionId ?? null;
   

@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getAdminSession } from "@/lib/auth/session";
 import { getResultDetails, ResultDetailsData } from "@/lib/services/grading.service";
+import { getResultReviewTargets } from "@/lib/services/subjective-review-bundle.service";
 import { AdminResultDetailView } from "@/components/admin/admin-result-detail-view";
 
 export default async function AdminResultDetailPage({
@@ -26,5 +27,9 @@ export default async function AdminResultDetailPage({
     notFound();
   }
 
-  return <AdminResultDetailView data={data} />;
+  // B2: admin-only lookup. Deliberately not part of ResultDetailsData, which is
+  // also served to students via GET /api/results/[id].
+  const reviewTargets = await getResultReviewTargets(id).catch(() => []);
+
+  return <AdminResultDetailView data={data} reviewTargets={reviewTargets} />;
 }

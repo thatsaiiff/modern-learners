@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth/session";
 import { Prisma } from "@prisma/client";
+import { getPendingSubjectiveReviewCounts } from "@/lib/services/subjective-review-bundle.service";
 
 export async function GET(req: NextRequest) {
   try {
@@ -27,6 +28,10 @@ export async function GET(req: NextRequest) {
     const isOfficial = searchParams.get("isOfficial")
       ? searchParams.get("isOfficial") === "true"
       : undefined;
+    // B2: precise "pending review" filter. isOfficial=false is a superset (it also
+    // covers voided and non-selected multi-attempt results), so this filters on
+    // the canonical subjective-review condition instead.
+    const pendingReview = searchParams.get("pendingReview") === "true";
     const statusParam = searchParams.get("status") || undefined;
     const search = searchParams.get("search") || undefined;
 
@@ -47,6 +52,17 @@ export async function GET(req: NextRequest) {
                 { name: { contains: search, mode: "insensitive" } },
                 { studentCode: { contains: search, mode: "insensitive" } },
               ],
+            },
+          }
+        : {}),
+      ...(pendingReview
+        ? {
+            // Equivalent to "some subjective question is still unreviewed" under
+            // the one-submission-per-subjective-question invariant: a submission
+            // exists only for subjective questions, and the count below is the
+            // exact long_answer-based figure.
+            attempt: {
+              subjectiveSubmissions: { none: { teacherReviews: { some: {} } } },
             },
           }
         : {}),
@@ -76,6 +92,12 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
+    // B2: exact pending-subjective-review count for the whole page. Two batched
+    // queries total, never one per row.
+    const pendingCounts = await getPendingSubjectiveReviewCounts(
+      results.map((r) => r.attemptId)
+    );
+
     const formattedResults = results.map((r) => ({
       id: r.id,
       studentId: r.studentId,
@@ -94,6 +116,7 @@ export async function GET(req: NextRequest) {
       passed: r.passed,
       attemptNumber: r.attempt.attemptNumber,
       isOfficial: r.isOfficial,
+      pendingSubjectiveReviewCount: pendingCounts.get(r.attemptId) ?? 0,
       status: r.status,
       correctionReason: r.correctionReason,
       correctedAt: r.correctedAt,

@@ -22,16 +22,27 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CorrectResultModal } from "./correct-result-modal";
+import { SubjectiveReviewModal } from "./subjective-review-modal";
+import type { ResultReviewTarget } from "@/lib/services/subjective-review-bundle.service";
 
 interface AdminResultDetailViewProps {
   data: ResultDetailsData;
+  /**
+   * B2: admin-only subjective review targets for this result. Never derived from
+   * Result.isOfficial, which is a result-level concept and not equivalent to
+   * "this question is pending teacher review".
+   */
+  reviewTargets?: ResultReviewTarget[];
 }
 
-export function AdminResultDetailView({ data }: AdminResultDetailViewProps) {
+export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultDetailViewProps) {
   const router = useRouter();
   const { result, exam, student, analysis, questions } = data;
 
   const [modalAction, setModalAction] = useState<"CORRECT" | "VOID" | "RESTORE" | null>(null);
+  const [reviewSubmissionId, setReviewSubmissionId] = useState<string | null>(null);
+
+  const targetByIndex = new Map(reviewTargets.map((t) => [t.index, t]));
 
   const formatDuration = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -393,10 +404,42 @@ export function AdminResultDetailView({ data }: AdminResultDetailViewProps) {
                   <strong>Explanation:</strong> {q.explanation}
                 </div>
               )}
+
+              {/* B2: subjective review affordance. Only for long_answer questions
+                  that actually have a SubjectiveSubmission. */}
+              {(() => {
+                const target = targetByIndex.get(q.index);
+                if (!target) return null;
+                return (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t-2 border-slate-100 pt-3">
+                    {target.reviewed ? (
+                      <Badge variant="success">Reviewed · {target.action}</Badge>
+                    ) : (
+                      <Badge variant="warning">Pending review</Badge>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={target.reviewed ? "outline" : "primary"}
+                      onClick={() => setReviewSubmissionId(target.submissionId)}
+                      className="h-11"
+                    >
+                      {target.reviewed ? "View review" : "Review answer"}
+                    </Button>
+                  </div>
+                );
+              })()}
             </div>
           ))}
         </CardContent>
       </Card>
+
+      {/* B2: subjective review modal */}
+      <SubjectiveReviewModal
+        isOpen={!!reviewSubmissionId}
+        onClose={() => setReviewSubmissionId(null)}
+        submissionId={reviewSubmissionId}
+      />
 
       {/* Modal for Correction, Void, and Restore */}
       {modalAction && (

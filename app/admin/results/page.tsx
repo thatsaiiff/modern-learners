@@ -33,6 +33,7 @@ interface ResultRow {
   passed: boolean;
   attemptNumber: number;
   isOfficial: boolean;
+  pendingSubjectiveReviewCount: number;
   status: "ACTIVE" | "VOIDED";
   correctionReason?: string | null;
   submittedAt: string;
@@ -45,6 +46,9 @@ export default function AdminResultsPage() {
   const [classFilter, setClassFilter] = useState("all");
   const [passedFilter, setPassedFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  // B2: precise pending-review filter, derived from the canonical subjective
+  // review state rather than isOfficial.
+  const [pendingReviewFilter, setPendingReviewFilter] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchResults = useCallback(async (page = 1) => {
@@ -59,6 +63,7 @@ export default function AdminResultsPage() {
       if (classFilter !== "all") params.append("classNumber", classFilter);
       if (passedFilter !== "all") params.append("passed", passedFilter);
       if (statusFilter !== "all") params.append("status", statusFilter);
+      if (pendingReviewFilter) params.append("pendingReview", "true");
 
       const res = await fetch(`/api/results?${params.toString()}`);
       const data = await res.json();
@@ -72,7 +77,7 @@ export default function AdminResultsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [search, classFilter, passedFilter, statusFilter]);
+  }, [search, classFilter, passedFilter, statusFilter, pendingReviewFilter]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -152,6 +157,16 @@ export default function AdminResultsPage() {
               <option value="ACTIVE">Active Only</option>
               <option value="VOIDED">Voided Only</option>
             </select>
+
+            <label className="inline-flex h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={pendingReviewFilter}
+                onChange={(e) => setPendingReviewFilter(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              Pending review only
+            </label>
           </div>
         </CardContent>
       </Card>
@@ -199,6 +214,11 @@ export default function AdminResultsPage() {
                           ) : (
                             <Badge variant={r.passed ? "success" : "danger"}>
                               {r.passed ? "Pass" : "Fail"}
+                            </Badge>
+                          )}
+                          {r.pendingSubjectiveReviewCount > 0 && (
+                            <Badge variant="warning" className="ml-1">
+                              {r.pendingSubjectiveReviewCount} pending
                             </Badge>
                           )}
                         </div>
@@ -279,6 +299,11 @@ export default function AdminResultsPage() {
                           ) : (
                             <Badge variant={r.passed ? "success" : "danger"}>
                               {r.passed ? "Pass" : "Fail"}
+                            </Badge>
+                          )}
+                          {r.pendingSubjectiveReviewCount > 0 && (
+                            <Badge variant="warning" className="ml-1">
+                              {r.pendingSubjectiveReviewCount} pending review
                             </Badge>
                           )}
                         </td>
