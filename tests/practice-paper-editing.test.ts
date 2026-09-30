@@ -353,19 +353,48 @@ describe("B4 — ownership and visibility invariants unchanged", () => {
   });
 });
 
-describe("B4 — no editing surface exists yet", () => {
-  it("the service exposes no paper-mutation entry point", () => {
-    // Guards against B4 accidentally shipping part of B5's editing scope.
+describe("B5 — editing scope boundary", () => {
+  /**
+   * UPDATED IN B5 COMMIT 2.
+   *
+   * This previously asserted the service had no paper-mutation entry point at
+   * all. It listed exact names that never matched the ones B5 would introduce, so
+   * after metadata editing landed it passed while being outright misleading — a
+   * vacuous guard, the same weakness the B5 audit found in the official test
+   * suite. It now states what is true: METADATA editing exists, and the rest of
+   * the authoring surface still does not.
+   */
+  it("exposes metadata editing and archiving", () => {
     const names = Object.keys(practicePaperService);
-    expect(names).not.toContain("updatePracticePaper");
-    expect(names).not.toContain("deletePracticePaper");
-    expect(names).not.toContain("addPracticeQuestion");
-    expect(names).not.toContain("sharePracticePaper");
+    expect(names).toContain("updatePracticePaperMetadata");
+    expect(names).toContain("archivePracticePaper");
+  });
+
+  it("still exposes NO question mutator, reorder, or duplication", () => {
+    const names = Object.keys(practicePaperService);
+
+    for (const forbidden of [
+      "addQuestion",
+      "updateQuestion",
+      "removeQuestion",
+      "deleteQuestion",
+      "editQuestion",
+      "reorderQuestions",
+      "duplicatePracticePaper",
+    ]) {
+      expect(names).not.toContain(forbidden);
+    }
   });
 
   it("no sharing/visibility mutation is reachable", () => {
     for (const name of Object.keys(practicePaperService)) {
       expect(name.toLowerCase()).not.toMatch(/shar|visib|publish/);
+    }
+  });
+
+  it("no AI or generation surface is reachable", () => {
+    for (const name of Object.keys(practicePaperService)) {
+      expect(name.toLowerCase()).not.toMatch(/ai$|^ai|tutor|generat|quota/);
     }
   });
 });

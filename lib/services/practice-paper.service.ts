@@ -38,6 +38,9 @@ export class PracticeImportError extends Error {
       | "PAPER_NOT_FOUND"
       | "FORBIDDEN"
       | "UNSUPPORTED"
+      // B5 metadata editing
+      | "INVALID_METADATA"
+      | "PAPER_ARCHIVED"
   ) {
     super(message);
     this.name = "PracticeImportError";
@@ -404,6 +407,237 @@ export async function getOwnedPracticePaper(
   return paper;
 }
 
+export interface UpdatePracticePaperMetadataInput {
+  paperId: string;
+  /** Authenticated owner. Server-derived from the session, never from the body. */
+  studentId: string;
+  /**
+   * Every field is optional and only supplied fields are written. `undefined`
+   * means "leave unchanged"; `null` explicitly clears an optional field. That
+   * distinction is what makes this a safe partial update.
+   */
+  title?: string;
+  description?: string | null;
+  instructions?: string | null;
+  chapter?: string | null;
+  topic?: string | null;
+  durationMinutes?: number;
+  ipAddress?: string | null;
+}
+
+/**
+ * Upper bound on a paper's time limit.
+ *
+ * The importer has no bound (it accepts any positive integer). Editing is a new
+ * path, so it gets a generous sanity ceiling rather than mirroring an unbounded
+ * gap. 600 minutes = 10 hours, far beyond any realistic practice session.
+ */
+const MAX_DURATION_MINUTES = 600;
+
+/** Trims to a string, or null when blank/absent. Mirrors the create path. */
+function normalizeOptionalText(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const trimmed = value.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}
+
+/**
+ * B5 — updates editable paper metadata for the owning student.
+ *
+ * SCOPE, DELIBERATELY NARROW
+ * Only presentation/timing fields are editable. NOT editable here, by design:
+ *   - `totalQuestions` / `totalMarks` — derived from the questions; recomputing
+ *     them belongs to the question-CRUD commit, not a metadata edit.
+ *   - `visibility` / `sourceType` / `ownerStudentId` / `classId` / `subjectId` —
+ *     identity and sharing are separate concerns; sharing is deferred.
+ *   - `PracticePaperQuestion` rows — untouched, so an edit cannot silently
+ *     invalidate a paper that is mid-attempt.
+ *
+ * WHY EXISTING ATTEMPTS ARE SAFE (B4):
+ * `PracticeAttempt.serverDeadline` is a column on the attempt, persisted at start
+ * (`practice-attempt.service.ts`). Changing the paper's durationMinutes therefore
+ * CANNOT retroactively move a running or finished attempt's deadline, and
+ * `PracticeAttemptQuestion` holds the frozen question copy used for grading and
+ * result rendering. This function writes only PracticePaper columns, so it is
+ * structurally incapable of touching either. Asserted by tests.
+ */
+export async function updatePracticePaperMetadata(
+  input: UpdatePracticePaperMetadataInput
+): Promise<PracticePaperSummary> {
+  // Reuses the shared ownership choke point: throws PAPER_NOT_FOUND / FORBIDDEN.
+  const existing = await getOwnedPracticePaper(input.paperId, input.studentId);
+
+  if (existing.status === PaperStatus.ARCHIVED) {
+    throw new PracticeImportError(
+      "This practice paper is archived and can no longer be edited.",
+      "PAPER_ARCHIVED"
+    );
+  }
+
+  const data: Prisma.PracticePaperUpdateInput = {};
+
+  // Title is the only field where blank is an error rather than a clear.
+  if (input.title !== undefined) {
+    const title = input.title.trim();
+    if (title.length === 0) {
+      throw new PracticeImportError("Title cannot be empty.", "INVALID_METADATA");
+    }
+    if (title.length > 200) {
+      throw new PracticeImportError("Title must be 200 characters or fewer.", "INVALID_METADATA");
+    }
+    data.title = title;
+  }
+
+  const description = normalizeOptionalText(input.description);
+  if (description !== undefined) {
+    if (description !== null && description.length > 2000) {
+      throw new PracticeImportError(
+        "Description must be 2000 characters or fewer.",
+        "INVALID_METADATA"
+      );
+    }
+    data.description = description;
+  }
+
+  const instructions = normalizeOptionalText(input.instructions);
+  if (instructions !== undefined) {
+    if (instructions !== null && instructions.length > 4000) {
+      throw new PracticeImportError(
+        "Instructions must be 4000 characters or fewer.",
+        "INVALID_METADATA"
+      );
+    }
+    data.instructions = instructions;
+  }
+
+  const chapter = normalizeOptionalText(input.chapter);
+  if (chapter !== undefined) {
+    if (chapter !== null && chapter.length > 200) {
+      throw new PracticeImportError("Chapter must be 200 characters or fewer.", "INVALID_METADATA");
+    }
+    data.chapter = chapter;
+  }
+
+  const topic = normalizeOptionalText(input.topic);
+  if (topic !== undefined) {
+    if (topic !== null && topic.length > 200) {
+      throw new PracticeImportError("Topic must be 200 characters or fewer.", "INVALID_METADATA");
+    }
+    data.topic = topic;
+  }
+
+  if (input.durationMinutes !== undefined) {
+    const duration = input.durationMinutes;
+    if (!Number.isInteger(duration) || duration <= 0) {
+      throw new PracticeImportError(
+        "Duration must be a whole number of minutes greater than 0.",
+        "INVALID_METADATA"
+      );
+    }
+    if (duration > MAX_DURATION_MINUTES) {
+      throw new PracticeImportError(
+        `Duration must be ${MAX_DURATION_MINUTES} minutes or fewer.`,
+        "INVALID_METADATA"
+      );
+    }
+    data.durationMinutes = duration;
+  }
+
+  // Nothing supplied: return current state rather than issuing a no-op write.
+  if (Object.keys(data).length === 0) {
+    const current = await prisma.practicePaper.findUnique({
+      where: { id: input.paperId },
+      select: paperSummarySelect,
+    });
+    if (!current) {
+      throw new PracticeImportError("Practice paper not found.", "PAPER_NOT_FOUND");
+    }
+    return toSummary(current);
+  }
+
+  // Single-row update: PracticePaper columns only. Prisma issues this as one
+  // atomic statement, so no explicit transaction is required — the guidance to
+  // use one applies to multi-write operations, and archiving below is also a
+  // single write. The attempt/snapshot tables are not touched at all.
+  const updated = await prisma.practicePaper.update({
+    where: { id: input.paperId },
+    data,
+    select: paperSummarySelect,
+  });
+
+  await logAudit(
+    {
+      actorId: input.studentId,
+      actorRole: "STUDENT",
+      action: "PRACTICE_PAPER_METADATA_UPDATED",
+      entityType: "PracticePaper",
+      entityId: input.paperId,
+      // Record WHICH fields changed, not their full new values, so the audit
+      // trail does not duplicate paper content.
+      newValue: { fields: Object.keys(data) },
+      ipAddress: input.ipAddress ?? null,
+    }
+  );
+
+  return toSummary(updated);
+}
+
+/**
+ * B5 — archives (never hard-deletes) a practice paper.
+ *
+ * Archive rather than delete so that:
+ *   - `PracticePaperQuestion` rows survive, and therefore every
+ *     `PracticeAttemptQuestion` snapshot keeps its `practicePaperQuestionId`
+ *     reference resolvable.
+ *   - `PracticeAttempt` and `PracticeResult` history stays intact and readable.
+ *
+ * Deliberately does NOT abort in-flight attempts: stranding a student
+ * mid-attempt with no way to submit would be worse than letting them finish
+ * against their own frozen snapshot. The paper simply cannot be started again —
+ * `startPracticeAttempt` already rejects a non-ACTIVE paper.
+ *
+ * Idempotent: archiving an already-archived paper returns its current state.
+ */
+export async function archivePracticePaper(
+  paperId: string,
+  studentId: string,
+  ipAddress?: string | null
+): Promise<PracticePaperSummary> {
+  const existing = await getOwnedPracticePaper(paperId, studentId);
+
+  if (existing.status === PaperStatus.ARCHIVED) {
+    const current = await prisma.practicePaper.findUnique({
+      where: { id: paperId },
+      select: paperSummarySelect,
+    });
+    if (!current) {
+      throw new PracticeImportError("Practice paper not found.", "PAPER_NOT_FOUND");
+    }
+    return toSummary(current);
+  }
+
+  const archived = await prisma.practicePaper.update({
+    where: { id: paperId },
+    data: { status: PaperStatus.ARCHIVED },
+    select: paperSummarySelect,
+  });
+
+  await logAudit(
+    {
+      actorId: studentId,
+      actorRole: "STUDENT",
+      action: "PRACTICE_PAPER_ARCHIVED",
+      entityType: "PracticePaper",
+      entityId: paperId,
+      newValue: { practiceCode: archived.practiceCode },
+      ipAddress: ipAddress ?? null,
+    }
+  );
+
+  return toSummary(archived);
+}
+
 /** Full practice history for one student, newest first. Practice tables only. */
 export async function getPracticeHistoryForStudent(studentId: string) {
   const results = await prisma.practiceResult.findMany({
@@ -465,6 +699,8 @@ export const practicePaperService = {
   getOwnedPracticePaper,
   getPracticeHistoryForStudent,
   buildPracticeQuestionSnapshot,
+  updatePracticePaperMetadata,
+  archivePracticePaper,
 };
 
 export default practicePaperService;
