@@ -12,6 +12,7 @@ import {
   Printer,
   Trophy,
   CalendarCheck2,
+  NotebookPen,
 } from "lucide-react";
 import { StudentSessionPayload } from "@/lib/auth/types";
 
@@ -28,11 +29,15 @@ export function StudentShell({ session, children }: StudentShellProps) {
     { label: "Results", href: "/student/results", icon: Award },
     { label: "Leaderboard", href: "/student/leaderboard", icon: Trophy },
     { label: "Report Card", href: "/student/report-card", icon: Printer },
+    // B3 — Practice. Fully isolated from official results/leaderboard: the
+    // nav item points at /practice, which never reads Result or ExamAttempt.
+    { label: "My Practice", href: "/practice", icon: NotebookPen },
   ];
 
   const mobileTabs = [
     { label: "Exams", href: "/student", icon: BookOpen },
     { label: "Analytics", href: "/student/performance", icon: BarChart3 },
+    { label: "Practice", href: "/practice", icon: NotebookPen },
     { label: "Results", href: "/student/results", icon: Award },
     { label: "Ranking", href: "/student/leaderboard", icon: Trophy },
     { label: "Attendance", href: "/student/attendance", icon: CalendarCheck2 },

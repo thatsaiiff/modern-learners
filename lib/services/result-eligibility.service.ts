@@ -2,7 +2,17 @@ import { Prisma, ResultStatus } from "@prisma/client";
 
 /**
  * Standard Prisma WHERE clause matching only active, official results eligible for aggregate metrics.
- * Excludes practice results (isOfficial = false) and voided/excluded results (status = VOIDED).
+ *
+ * Scope: the OFFICIAL `Result` model only. It excludes voided/excluded official
+ * attempts (status = VOIDED, isOfficial = false).
+ *
+ * NOTE: this clause does NOT exclude Practice results, and is not the mechanism
+ * by which they are kept out of official metrics. `PracticeResult` is a
+ * separate table with no foreign key, relation, or shared base model with
+ * `Result`, and this WHERE input is typed `Prisma.ResultWhereInput`, so it is
+ * structurally incapable of reaching a Practice row. Practice isolation is
+ * enforced by that physical separation plus the fact that no query joins the two
+ * domains. Do not rely on `isOfficial` as a Practice safety net.
  */
 export const ELIGIBLE_METRIC_RESULT_WHERE: Prisma.ResultWhereInput = {
   isOfficial: true,

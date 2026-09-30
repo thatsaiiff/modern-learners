@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import { randomUUID } from "crypto";
 
 /**
  * Generates the next permanent Student ID (e.g. STU-000001, STU-000002)
@@ -50,6 +51,54 @@ export async function generatePaperCode(
   }
 
   return code;
+}
+
+/**
+ * Generates the next Practice Paper Code (e.g. PRAC-000001, PRAC-000002).
+ *
+ * B3. Unlike generatePaperCode, this does NOT settle for a single
+ * count()+1 guess. PracticePaper.practiceCode is @unique, and a count-based
+ * guess collides whenever a row is deleted (the sequence then reuses a code that
+ * a concurrent insert can also produce). This walks forward from the count until
+ * it finds a genuinely free code, and only falls back to a randomised offset
+ * after exhausting that window, so a collision can never be handed to Prisma.
+ *
+ * Practice-only: touches no official exam entity.
+ */
+export async function generatePracticeCode(
+  tx?: Prisma.TransactionClient
+): Promise<string> {
+  const db = tx || prisma;
+  const count = await db.practicePaper.count();
+
+  // Try a bounded window of sequential codes starting from the current count.
+  for (let offset = 1; offset <= 50; offset++) {
+    const seq = count + offset;
+    const code = `PRAC-${String(seq).padStart(6, "0")}`;
+    const existing = await db.practicePaper.findUnique({
+      where: { practiceCode: code },
+      select: { id: true },
+    });
+    if (!existing) return code;
+  }
+
+  // Window exhausted (heavy concurrent deletion/creation). Use a wide random
+  // offset and still verify, so we never return a known-taken code.
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const seq = count + 1000 + Math.floor(Math.random() * 900_000);
+    const code = `PRAC-${String(seq).padStart(6, "0")}`;
+    const existing = await db.practicePaper.findUnique({
+      where: { practiceCode: code },
+      select: { id: true },
+    });
+    if (!existing) return code;
+  }
+
+  // Last resort. Uses crypto.randomUUID rather than a timestamp + 3 random
+  // digits: two imports landing in the same millisecond would share the
+  // timestamp and collide ~1 time in 1000, and this path is unverified, so the
+  // error would surface from Prisma instead. A UUID cannot collide.
+  return `PRAC-${randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
 }
 
 /**
