@@ -19,6 +19,19 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import {
+  TYPES,
+  emptyQuestion,
+  toDraft,
+  toPayload,
+  moveQuestion,
+  reconcileQuestions,
+  isOptionType,
+  setSingleCorrect,
+  toggleCorrect,
+  withNumericalValue,
+  type Draft,
+} from "./editor-state";
 
 /**
  * B5 C3 — question editor.
@@ -30,9 +43,23 @@ import { Badge } from "@/components/ui/badge";
  * Questions arrive as the AUTHORED view (including the answer key) because the
  * server component that renders this page authorised the owner. The attempt
  * delivery path remains separately sanitized and is not reachable from here.
+ *
+ * B6.2 — two structural changes, both of which fix real bugs:
+ *
+ *   1. STATE RECONCILIATION (B2). Every authoring mutation now returns the
+ *      server's authoritative ordered question list, and this component replaces
+ *      its local state with it on success. Previously add/edit/remove called
+ *      `router.refresh()` and left `useState` untouched, so the list stayed stale
+ *      and the next reorder sent a stale id permutation that the service
+ *      (correctly) rejected. Local state is now derived from the server on every
+ *      success and left completely untouched on failure.
+ *   2. PURE SERIALIZATION (C4/C5/C6). All draft<->payload logic lives in
+ *      `./editor-state`, which has no React or Prisma dependency and is
+ *      regression-tested directly, rather than being locked inside this
+ *      component.
  */
 
-interface AuthoredQuestion {
+type AuthoredQuestion = {
   id: string;
   orderNumber: number;
   marks: number;
@@ -46,66 +73,13 @@ interface AuthoredQuestion {
     answer?: unknown;
     explanation?: string | null;
   };
-}
+};
 
 interface PaperInfo {
   id: string;
   title: string;
   practiceCode: string;
   status: string;
-}
-
-const TYPES = ["mcq", "true_false", "multiple_correct", "numerical"] as const;
-
-function emptyQuestion() {
-  return {
-    type: "mcq",
-    difficulty: "medium",
-    marks: 1,
-    text: "",
-    options: [
-      { id: "A", text: "", correct: true },
-      { id: "B", text: "", correct: false },
-    ],
-    answer: true as unknown,
-  };
-}
-
-type Draft = ReturnType<typeof emptyQuestion>;
-
-function toDraft(q: AuthoredQuestion): Draft {
-  const a = q.authored;
-  return {
-    type: typeof a.type === "string" ? a.type : "mcq",
-    difficulty: typeof a.difficulty === "string" ? a.difficulty : "medium",
-    marks: typeof a.marks === "number" ? a.marks : 1,
-    text: a.question?.text ?? "",
-    options:
-      Array.isArray(a.options) && a.options.length >= 2
-        ? a.options.map((o) => ({ id: o.id, text: o.text, correct: Boolean(o.correct) }))
-        : emptyQuestion().options,
-    answer: a.answer ?? true,
-  };
-}
-
-/** Builds the authored payload the API expects (validator decides validity). */
-function toPayload(d: Draft) {
-  const base: Record<string, unknown> = {
-    type: d.type,
-    difficulty: d.difficulty,
-    marks: Number(d.marks),
-    question: { text: d.text },
-    topic: null,
-  };
-  if (d.type === "mcq" || d.type === "multiple_correct") {
-    base.options = d.options.map((o) => ({ id: o.id, text: o.text, correct: o.correct }));
-  } else if (d.type === "true_false") {
-    base.answer = d.answer === true || d.answer === "true";
-  } else {
-    const val = typeof d.answer === "object" && d.answer !== null ? (d.answer as { value?: unknown }) : {};
-    base.answer = { value: Number(val.value ?? 0), tolerance: 0 };
-  }
-  return base;
 }
 
 export function PracticePaperEditor({
@@ -129,10 +103,6 @@ export function PracticePaperEditor({
   const flash = (m: string) => {
     setNotice(m);
     window.setTimeout(() => setNotice(null), 2500);
-  };
-
-  const reload = async () => {
-    router.refresh();
   };
 
   const call = async (url: string, method: string, body?: unknown) => {
@@ -174,9 +144,11 @@ export function PracticePaperEditor({
       question: toPayload(draft),
     });
     if (data) {
+      // B2: adopt the server's authoritative list. `call` returns null on
+      // failure, so a failed add leaves local state exactly as it was.
+      setQuestions((prev) => reconcileQuestions(prev, data.questions));
       setAdding(false);
       flash("Question added");
-      await reload();
     }
   };
 
@@ -188,9 +160,9 @@ export function PracticePaperEditor({
       { patch: toPayload(draft) }
     );
     if (data) {
+      setQuestions((prev) => reconcileQuestions(prev, data.questions));
       setEditing(null);
       flash("Question updated");
-      await reload();
     }
   };
 
@@ -198,31 +170,26 @@ export function PracticePaperEditor({
     if (!window.confirm("Remove this question? Existing attempts keep their own copy.")) return;
     const data = await call(`/api/practice/papers/${paper.id}/questions/${id}`, "DELETE");
     if (data) {
+      // B2: the server list already excludes the removed question and carries
+      // the renumbered orderNumbers, so the next reorder sends current ids.
+      setQuestions((prev) => reconcileQuestions(prev, data.questions));
       flash("Question removed");
-      await reload();
     }
   };
 
   const move = async (index: number, delta: number) => {
-    const ids = questions.map((q) => q.id);
-    const target = index + delta;
-    if (target < 0 || target >= ids.length) return;
-    const next = [...ids];
-    const tmp = next[target];
-    next[target] = next[index];
-    next[index] = tmp;
+    // B2: `moveQuestion` returns the reordered list AND the exact permutation to
+    // send from the same computation, so the payload can no longer be built from
+    // a different (possibly stale) source than the list that is rendered.
+    const moved = moveQuestion(questions, index, delta);
+    if (!moved) return;
 
     const data = await call(`/api/practice/papers/${paper.id}/questions/reorder`, "POST", {
-      questionIds: next,
+      questionIds: moved.questionIds,
     });
     if (data) {
-      setQuestions((prev) => {
-        const copy = [...prev];
-        const moved = copy[index];
-        copy[index] = copy[target];
-        copy[target] = moved;
-        return copy;
-      });
+      // Server order wins, so the displayed orderNumber matches the row values.
+      setQuestions((prev) => reconcileQuestions(prev, data.questions));
       flash("Order saved");
     }
   };
@@ -274,7 +241,7 @@ export function PracticePaperEditor({
         />
       </div>
 
-      {(draft.type === "mcq" || draft.type === "multiple_correct") && (
+      {isOptionType(draft.type) && (
         <div className="space-y-2">
           <p className="text-xs font-bold text-slate-600">Options</p>
           {draft.options.map((o, i) => (
@@ -290,14 +257,28 @@ export function PracticePaperEditor({
                 className="flex-1 h-10 rounded-lg border border-slate-300 px-2 text-sm"
               />
               <label className="flex items-center gap-1 text-[11px] font-bold text-slate-600">
+                {/*
+                  B6.2 (C5): a `multiple_correct` question needs a CHECKBOX so a
+                  second correct option can be selected at all. `mcq` keeps the
+                  radio, and the radio group is still scoped per option set so
+                  two MCQs on the same page cannot share a group.
+                */}
                 <input
-                  type="radio"
-                  name={`correct-${editing ?? "new"}`}
+                  type={draft.type === "multiple_correct" ? "checkbox" : "radio"}
+                  name={
+                    draft.type === "multiple_correct"
+                      ? undefined
+                      : `correct-${editing ?? "new"}`
+                  }
                   checked={o.correct}
                   onChange={() => {
-                    const opts = draft.options.map((x) => ({ ...x, correct: false }));
-                    opts[i] = { ...opts[i], correct: true };
-                    setDraft({ ...draft, options: opts });
+                    setDraft({
+                      ...draft,
+                      options:
+                        draft.type === "multiple_correct"
+                          ? toggleCorrect(draft.options, i)
+                          : setSingleCorrect(draft.options, i),
+                    });
                   }}
                 />
                 correct
@@ -348,7 +329,15 @@ export function PracticePaperEditor({
                 ? String((draft.answer as { value?: number }).value ?? "")
                 : ""
             }
-            onChange={(e) => setDraft({ ...draft, answer: { value: Number(e.target.value), tolerance: 0 } })}
+            onChange={(e) =>
+              // B6.2 (C4): change ONLY the value. The previous handler rebuilt
+              // the answer as `{ value, tolerance: 0 }`, silently destroying a
+              // non-zero tolerance on every keystroke.
+              setDraft({
+                ...draft,
+                answer: withNumericalValue(draft.answer, Number(e.target.value)),
+              })
+            }
             className="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm"
           />
         </div>

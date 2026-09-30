@@ -151,6 +151,15 @@ async function resolveSubjectId(subjectName: string | undefined): Promise<string
 }
 
 /**
+ * B6.2 — the only question types whose stored snapshot carries an options array.
+ *
+ * In lockstep with the validator's option rules (mcq => exactly one correct,
+ * multiple_correct => at least one correct) and with the grader, which resolves
+ * an MCQ by matching the selected option id against `options[].correct`.
+ */
+const OPTION_BASED_QUESTION_TYPES: readonly string[] = ["mcq", "multiple_correct"];
+
+/**
  * Builds the canonical Practice question snapshot.
  *
  * This deliberately mirrors question-paper.service.ts:135-151, which is the
@@ -192,7 +201,22 @@ export function buildPracticeQuestionSnapshot(
   fallbackTopic: string | null,
   fallbackChapter: string | null
 ): Record<string, unknown> {
-  const options = (question.options ?? []).map((opt) => ({
+  // B6.2 — only the two option-based types may carry options.
+  //
+  // The PATCH path MERGES a patch onto the existing authored question, so a
+  // client that omits `options` when switching mcq -> numerical would otherwise
+  // leave the old MCQ options in the stored snapshot, where they are meaningless
+  // and are still rendered by the runner. Gating here rather than trusting the
+  // client makes "the snapshot matches the selected type" a structural property.
+  //
+  // This cannot change grading: `correctAnswer` is derived from `options` only
+  // for the two option-based types (below), and for every other type from
+  // `question.answer`, so dropping options is inert for them.
+  const optionInput = OPTION_BASED_QUESTION_TYPES.includes(question.type)
+    ? (question.options ?? [])
+    : [];
+
+  const options = optionInput.map((opt) => ({
     id: opt.id,
     // B6.1: option text is author-supplied rich text, sanitized before persist.
     // `id` and `correct` are left exactly as-is — they carry answer semantics.
@@ -839,6 +863,33 @@ export interface AuthoredPracticeQuestionView {
   authored: Record<string, unknown>;
 }
 
+/**
+ * B6.2 — the ordered, owner-facing authored view of a paper's live questions.
+ *
+ * Deliberately performs NO ownership check: every caller here has already
+ * authorised the student. It exists so that the authoring MUTATIONS can return
+ * exactly the list the server component would render, which is what lets the
+ * editor reconcile its local state from a mutation response instead of guessing
+ * (B2). Reusing one function also guarantees the mutation response and the
+ * server page can never drift apart in shape.
+ */
+export async function getAuthoredQuestionViews(
+  paperId: string
+): Promise<AuthoredPracticeQuestionView[]> {
+  const rows = await prisma.practicePaperQuestion.findMany({
+    where: { practicePaperId: paperId },
+    select: { id: true, orderNumber: true, marks: true, questionSnapshot: true },
+    orderBy: { orderNumber: "asc" },
+  });
+
+  return rows.map((r) => ({
+    id: r.id,
+    orderNumber: r.orderNumber,
+    marks: r.marks,
+    authored: snapshotToAuthoredQuestion(r.questionSnapshot, r.marks, r.orderNumber),
+  }));
+}
+
 export async function listPracticeQuestionsForAuthoring(
   paperId: string,
   studentId: string
@@ -846,20 +897,9 @@ export async function listPracticeQuestionsForAuthoring(
   // Ownership enforced here, exactly as for every mutation.
   const paper = await getOwnedPracticePaper(paperId, studentId);
 
-  const rows = await prisma.practicePaperQuestion.findMany({
-    where: { practicePaperId: paperId },
-    select: { id: true, orderNumber: true, marks: true, questionSnapshot: true },
-    orderBy: { orderNumber: "asc" },
-  });
-
   return {
     paper: { id: paper.id, title: paper.title, practiceCode: paper.practiceCode, status: paper.status },
-    questions: rows.map((r) => ({
-      id: r.id,
-      orderNumber: r.orderNumber,
-      marks: r.marks,
-      authored: snapshotToAuthoredQuestion(r.questionSnapshot, r.marks, r.orderNumber),
-    })),
+    questions: await getAuthoredQuestionViews(paperId),
   };
 }
 

@@ -1306,3 +1306,405 @@ describe("B6.1 — authoring sanitizes persisted HTML", () => {
     expect((delivered.options ?? []).every((o) => !("correct" in o))).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// B6.2 — editor correctness + edit fidelity (service / API boundary)
+// ---------------------------------------------------------------------------
+
+/**
+ * B6.2 regression coverage at the persistence boundary.
+ *
+ * The client-side serialization rules are unit-tested in
+ * `tests/practice-editor-state.test.ts`. These tests prove the things that only
+ * the service can prove: that the PATCH MERGE does not lose tolerance or topic,
+ * that a type change actually clears stale options in the STORED snapshot, and
+ * that every authoring mutation returns the authoritative ordered list the
+ * editor reconciles from (B2).
+ */
+describe("B6.2 — edit fidelity and authoritative responses", () => {
+  const stored = (id: string) =>
+    questionRows.find((q) => q.id === id)!.questionSnapshot as Record<string, unknown>;
+
+  // ---------------------------------------------------------------- B2 ----
+
+  it("POST add returns the authoritative ordered list including the new question", async () => {
+    const res = await addRoute(
+      new NextRequest("http://localhost/x", {
+        method: "POST",
+        body: JSON.stringify({ question: authoredMcq({ id: "Q-added" }) }),
+      }),
+      { params: Promise.resolve({ id: PAPER }) }
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(Array.isArray(body.questions)).toBe(true);
+    expect(body.questions.map((q: { id: string }) => q.id)).toEqual([
+      "q1",
+      "q2",
+      body.question.id,
+    ]);
+    // Contiguous 1..N orderNumbers, exactly as stored.
+    expect(body.questions.map((q: { orderNumber: number }) => q.orderNumber)).toEqual([1, 2, 3]);
+    // The authored projection is present, so the editor needs no shape mapping.
+    expect(body.questions[2].authored).toMatchObject({ type: "mcq" });
+  });
+
+  it("PATCH update returns the authoritative list reflecting the edit", async () => {
+    const res = await patchRoute(
+      new NextRequest("http://localhost/x", {
+        method: "PATCH",
+        body: JSON.stringify({ patch: { marks: 9 } }),
+      }),
+      { params: Promise.resolve({ id: PAPER, questionId: "q1" }) }
+    );
+    const body = await res.json();
+
+    expect(body.questions.map((q: { id: string }) => q.id)).toEqual(["q1", "q2"]);
+    expect(body.questions[0].marks).toBe(9);
+    expect(body.questions[1].marks).toBe(3);
+  });
+
+  it("DELETE remove returns the authoritative list WITHOUT the removed question", async () => {
+    const res = await deleteRoute(
+      new NextRequest("http://localhost/x", { method: "DELETE" }),
+      { params: Promise.resolve({ id: PAPER, questionId: "q2" }) }
+    );
+    const body = await res.json();
+
+    expect(body.questions.map((q: { id: string }) => q.id)).toEqual(["q1"]);
+    // Removal closes the gap: the survivor is renumbered to 1.
+    expect(body.questions[0].orderNumber).toBe(1);
+  });
+
+  it("POST reorder returns the exact server ordering", async () => {
+    const res = await reorderRoute(
+      new NextRequest("http://localhost/x", {
+        method: "POST",
+        body: JSON.stringify({ questionIds: ["q2", "q1"] }),
+      }),
+      { params: Promise.resolve({ id: PAPER }) }
+    );
+    const body = await res.json();
+
+    expect(body.order).toEqual([
+      { id: "q2", orderNumber: 1 },
+      { id: "q1", orderNumber: 2 },
+    ]);
+    expect(body.questions.map((q: { id: string }) => q.id)).toEqual(["q2", "q1"]);
+    expect(body.questions.map((q: { orderNumber: number }) => q.orderNumber)).toEqual([1, 2]);
+  });
+
+  it("after add, the returned list yields a permutation the reorder endpoint accepts", async () => {
+    // The literal B2 failure: add, then reorder using the reconciled list.
+    const addRes = await addRoute(
+      new NextRequest("http://localhost/x", {
+        method: "POST",
+        body: JSON.stringify({ question: authoredMcq({ id: "Q-third" }) }),
+      }),
+      { params: Promise.resolve({ id: PAPER }) }
+    );
+    const added = await addRes.json();
+    const ids: string[] = added.questions.map((q: { id: string }) => q.id);
+
+    const reorderRes = await reorderRoute(
+      new NextRequest("http://localhost/x", {
+        method: "POST",
+        body: JSON.stringify({ questionIds: [...ids].reverse() }),
+      }),
+      { params: Promise.resolve({ id: PAPER }) }
+    );
+    expect(reorderRes.status).toBe(200);
+    const reordered = await reorderRes.json();
+    expect(reordered.questions.map((q: { id: string }) => q.id)).toEqual([...ids].reverse());
+  });
+
+  it("after remove, the returned list yields a permutation the reorder endpoint accepts", async () => {
+    const delRes = await deleteRoute(
+      new NextRequest("http://localhost/x", { method: "DELETE" }),
+      { params: Promise.resolve({ id: PAPER, questionId: "q1" }) }
+    );
+    const deleted = await delRes.json();
+    const ids: string[] = deleted.questions.map((q: { id: string }) => q.id);
+    expect(ids).toEqual(["q2"]);
+
+    // A single question cannot be permuted out of range.
+    const reorderRes = await reorderRoute(
+      new NextRequest("http://localhost/x", {
+        method: "POST",
+        body: JSON.stringify({ questionIds: ids }),
+      }),
+      { params: Promise.resolve({ id: PAPER }) }
+    );
+    expect(reorderRes.status).toBe(200);
+  });
+
+  it("does NOT weaken permutation validation (service still rejects a stale set)", async () => {
+    // The B2 fix must not have relaxed the service: an incomplete/foreign set is
+    // still refused with INVALID_ORDER.
+    await expect(
+      reorderPracticePaperQuestions(PAPER, STUDENT, ["q1"])
+    ).rejects.toMatchObject({ code: "INVALID_ORDER" });
+    await expect(
+      reorderPracticePaperQuestions(PAPER, STUDENT, ["q1", "q2", "ghost"])
+    ).rejects.toMatchObject({ code: "INVALID_ORDER" });
+    await expect(
+      reorderPracticePaperQuestions(PAPER, STUDENT, ["q1", "q1"])
+    ).rejects.toMatchObject({ code: "INVALID_ORDER" });
+  });
+
+  // ---------------------------------------------------------------- C4 ----
+
+  it("C4: a numerical question's tolerance survives an unrelated edit", async () => {
+    questionRows[0].questionSnapshot = {
+      ...snapshot("numerical", 2, "<p>Value of g?</p>"),
+      correctAnswer: { value: 9.8, tolerance: 0.1 },
+    } as never;
+
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { marks: 5 },
+    });
+
+    expect(stored("q1").correctAnswer).toEqual({ value: 9.8, tolerance: 0.1 });
+  });
+
+  it("C4: an authored numerical edit that echoes the answer keeps the tolerance", async () => {
+    // The type must change to numerical too: for an mcq, `correctAnswer` is
+    // derived from options[].correct and `answer` is ignored by design.
+    const res = await patchRoute(
+      new NextRequest("http://localhost/x", {
+        method: "PATCH",
+        body: JSON.stringify({
+          patch: { type: "numerical", answer: { value: 9.81, tolerance: 0.1 }, options: [] },
+        }),
+      }),
+      { params: Promise.resolve({ id: PAPER, questionId: "q1" }) }
+    );
+    expect(res.status).toBe(200);
+    expect(stored("q1").type).toBe("numerical");
+    expect(stored("q1").correctAnswer).toEqual({ value: 9.81, tolerance: 0.1 });
+  });
+
+  it("C5/C4: an mcq still derives its key from options, ignoring `answer`", async () => {
+    // Guards the derivation contract the option-gating change must not disturb.
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { answer: { value: 1, tolerance: 1 } },
+    });
+    expect(stored("q1").correctAnswer).toBe("A");
+  });
+
+  it("C4: extra answer keys such as `unit` survive an edit", async () => {
+    questionRows[0].questionSnapshot = {
+      ...snapshot("numerical", 1, "<p>Energy?</p>"),
+      correctAnswer: { value: 50, tolerance: 0.5, unit: "J" },
+    } as never;
+
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { marks: 3 },
+    });
+
+    expect(stored("q1").correctAnswer).toEqual({ value: 50, tolerance: 0.5, unit: "J" });
+  });
+
+  // ---------------------------------------------------------------- C6 ----
+
+  it("C6: an existing topic survives an unrelated edit", async () => {
+    questionRows[0].questionSnapshot = {
+      ...snapshot("mcq", 2, "<p>Q one</p>"),
+      topic: "Forces",
+    } as never;
+
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { marks: 4 },
+    });
+
+    expect(stored("q1").topic).toBe("Forces");
+  });
+
+  it("C6: a topic sent by the editor is persisted, not nulled", async () => {
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { topic: "Gravity" },
+    });
+    expect(stored("q1").topic).toBe("Gravity");
+  });
+
+  it("C6: MCQ -> numerical does not retain the old MCQ options", async () => {
+    // q1 is seeded as an MCQ carrying two options.
+    expect((stored("q1").options as unknown[]).length).toBe(2);
+
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { type: "numerical", answer: { value: 5, tolerance: 0.5 }, options: [] },
+    });
+
+    expect(stored("q1").type).toBe("numerical");
+    expect(stored("q1").options).toEqual([]);
+    expect(stored("q1").correctAnswer).toEqual({ value: 5, tolerance: 0.5 });
+  });
+
+  it("C6: MCQ -> numerical clears options even if the patch OMITS the key", async () => {
+    // Defence in depth: buildPracticeQuestionSnapshot gates options by type, so
+    // the PATCH merge cannot leave stale MCQ options behind.
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { type: "numerical", answer: { value: 5, tolerance: 0 } },
+    });
+    expect(stored("q1").options).toEqual([]);
+  });
+
+  it("C6: MCQ -> true_false does not retain the old MCQ options", async () => {
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { type: "true_false", answer: true, options: [] },
+    });
+
+    expect(stored("q1").type).toBe("true_false");
+    expect(stored("q1").options).toEqual([]);
+    expect(stored("q1").correctAnswer).toBe(true);
+  });
+
+  it("C6: unrelated fields (chapter, explanation, customId) are NOT modified", async () => {
+    questionRows[0].questionSnapshot = {
+      ...snapshot("mcq", 2, "<p>Q one</p>"),
+      customId: "Q-keep",
+      chapter: "Newton",
+      explanation: "<p>Because inertia.</p>",
+    } as never;
+
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { marks: 6 },
+    });
+
+    expect(stored("q1").customId).toBe("Q-keep");
+    expect(stored("q1").chapter).toBe("Newton");
+    expect(stored("q1").explanation).toBe("<p>Because inertia.</p>");
+  });
+
+  // ---------------------------------------------------------------- C5 ----
+
+  it("C5: multiple_correct persists ALL correct options and derives the key array", async () => {
+    await addQuestionToPracticePaper({
+      paperId: PAPER,
+      studentId: STUDENT,
+      question: {
+        id: "Q-mc",
+        type: "multiple_correct",
+        difficulty: "easy",
+        marks: 4,
+        question: { text: "<p>Pick all</p>" },
+        options: [
+          { id: "A", text: "a", correct: true },
+          { id: "B", text: "b", correct: true },
+          { id: "C", text: "c", correct: true },
+          { id: "D", text: "d", correct: false },
+        ],
+      },
+    });
+
+    const row = questionRows[questionRows.length - 1].questionSnapshot as Record<string, unknown>;
+    expect((row.options as Array<{ correct: boolean }>).filter((o) => o.correct)).toHaveLength(3);
+    expect(row.correctAnswer).toEqual(["A", "B", "C"]);
+  });
+
+  it("C5: editing a multiple_correct keeps every correct option", async () => {
+    questionRows[0].questionSnapshot = {
+      ...snapshot("mcq", 2, "<p>Pick all</p>"),
+      type: "multiple_correct",
+      options: [
+        { id: "A", text: "a", correct: true },
+        { id: "B", text: "b", correct: true },
+        { id: "C", text: "c", correct: false },
+      ],
+      correctAnswer: ["A", "B"],
+    } as never;
+
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { marks: 8 },
+    });
+
+    const row = stored("q1");
+    expect((row.options as Array<{ correct: boolean }>).filter((o) => o.correct)).toHaveLength(2);
+    expect(row.correctAnswer).toEqual(["A", "B"]);
+  });
+
+  it("C5: MCQ remains strictly single-correct", async () => {
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { marks: 2 },
+    });
+    const row = stored("q1");
+    expect((row.options as Array<{ correct: boolean }>).filter((o) => o.correct)).toHaveLength(1);
+    expect(row.correctAnswer).toBe("A");
+  });
+
+  it("C5: the validator still rejects a multiple_correct with no correct option", async () => {
+    await expect(
+      addQuestionToPracticePaper({
+        paperId: PAPER,
+        studentId: STUDENT,
+        question: {
+          id: "Q-bad",
+          type: "multiple_correct",
+          difficulty: "easy",
+          marks: 2,
+          question: { text: "<p>Pick</p>" },
+          options: [
+            { id: "A", text: "a", correct: false },
+            { id: "B", text: "b", correct: false },
+          ],
+        },
+      })
+    ).rejects.toMatchObject({ code: "INVALID_QUESTION" });
+  });
+
+  // ------------------------------------------------- data integrity -------
+
+  it("editing a live paper never writes PracticeAttemptQuestion or PracticeAttempt", async () => {
+    await addQuestionToPracticePaper({ paperId: PAPER, studentId: STUDENT, question: authoredMcq() });
+    await updateQuestionInPracticePaper({
+      paperId: PAPER,
+      questionId: "q1",
+      studentId: STUDENT,
+      patch: { marks: 3, topic: "Forces" },
+    });
+    await removeQuestionFromPracticePaper(PAPER, "q2", STUDENT);
+    const ids = questionRows.filter((q) => q.practicePaperId === PAPER).map((q) => q.id);
+    await reorderPracticePaperQuestions(PAPER, STUDENT, [...ids].reverse());
+
+    for (const m of ["create", "update", "delete"] as const) {
+      expect(prisma.practiceAttemptQuestion[m]).not.toHaveBeenCalled();
+    }
+    expect(prisma.practiceAttempt.create).not.toHaveBeenCalled();
+    expect(prisma.practiceAttempt.update).not.toHaveBeenCalled();
+    expect(prisma.practiceResult.create).not.toHaveBeenCalled();
+  });
+});

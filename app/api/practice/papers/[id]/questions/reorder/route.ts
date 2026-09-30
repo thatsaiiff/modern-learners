@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getStudentSession } from "@/lib/auth/session";
 import {
   reorderPracticePaperQuestions,
+  getAuthoredQuestionViews,
   PracticeImportError,
 } from "@/lib/services/practice-paper.service";
 import { questionAuthoringHttpStatus } from "@/lib/services/practice-question-http";
@@ -52,7 +53,14 @@ export async function POST(
       req.headers.get("x-forwarded-for") || undefined
     );
 
-    return NextResponse.json({ success: true, ...result });
+    // B6.2: the authoritative ordered list, so the editor reflects the server's
+    // renumbering exactly (including the collision-safe two-phase renumber it
+    // just performed) rather than an optimistic local guess (B2).
+    return NextResponse.json({
+      success: true,
+      ...result,
+      questions: await getAuthoredQuestionViews(id),
+    });
   } catch (error: unknown) {
     if (error instanceof PracticeImportError) {
       return NextResponse.json(

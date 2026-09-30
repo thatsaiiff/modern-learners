@@ -4,6 +4,7 @@ import { getStudentSession } from "@/lib/auth/session";
 import {
   updateQuestionInPracticePaper,
   removeQuestionFromPracticePaper,
+  getAuthoredQuestionViews,
   PracticeImportError,
 } from "@/lib/services/practice-paper.service";
 import { questionAuthoringHttpStatus } from "@/lib/services/practice-question-http";
@@ -57,7 +58,13 @@ export async function PATCH(
       ipAddress: req.headers.get("x-forwarded-for") || undefined,
     });
 
-    return NextResponse.json({ success: true, question });
+    // B6.2: authoritative ordered list, so the editor can reconcile local state
+    // after an edit instead of staying stale (B2).
+    return NextResponse.json({
+      success: true,
+      question,
+      questions: await getAuthoredQuestionViews(id),
+    });
   } catch (error: unknown) {
     if (error instanceof PracticeImportError) {
       return NextResponse.json(
@@ -93,7 +100,13 @@ export async function DELETE(
       req.headers.get("x-forwarded-for") || undefined
     );
 
-    return NextResponse.json({ success: true, ...result });
+    // B6.2: authoritative ordered list after a removal, so the editor drops the
+    // removed question locally and its next reorder sends current ids (B2).
+    return NextResponse.json({
+      success: true,
+      ...result,
+      questions: await getAuthoredQuestionViews(id),
+    });
   } catch (error: unknown) {
     if (error instanceof PracticeImportError) {
       return NextResponse.json(

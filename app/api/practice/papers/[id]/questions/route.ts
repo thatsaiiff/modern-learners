@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getStudentSession } from "@/lib/auth/session";
 import {
   addQuestionToPracticePaper,
+  getAuthoredQuestionViews,
   PracticeImportError,
 } from "@/lib/services/practice-paper.service";
 import { questionAuthoringHttpStatus } from "@/lib/services/practice-question-http";
@@ -57,7 +58,13 @@ export async function POST(
       ipAddress: req.headers.get("x-forwarded-for") || undefined,
     });
 
-    return NextResponse.json({ success: true, question }, { status: 201 });
+    // B6.2: `questions` is the authoritative ordered list. The editor replaces
+    // its local state with it, which is what stops the state going stale after an
+    // add and sending a stale id permutation to the next reorder (B2).
+    return NextResponse.json(
+      { success: true, question, questions: await getAuthoredQuestionViews(id) },
+      { status: 201 }
+    );
   } catch (error: unknown) {
     if (error instanceof PracticeImportError) {
       return NextResponse.json(
