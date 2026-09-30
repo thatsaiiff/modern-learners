@@ -2,7 +2,11 @@ import prisma from "@/lib/prisma";
 import { Prisma, PracticeSourceType, PracticeVisibility, PaperStatus } from "@prisma/client";
 import { parseAndValidateExamHtml, type ImportedQuestion } from "./exam-importer.service";
 import { sanitizeQuestionHtml } from "./sanitizer.service";
-import { validatePracticeQuestion } from "./practice-question-validation.service";
+import {
+  validatePracticeQuestion,
+  PRACTICE_AUTO_GRADED_QUESTION_TYPES,
+  PRACTICE_DEFERRED_GRADING_TYPES,
+} from "./practice-question-validation.service";
 import { generatePracticeCode } from "./roll.service";
 import { logAudit } from "./audit.service";
 
@@ -31,6 +35,21 @@ export interface ImportPracticePaperInput {
   ipAddress?: string | null;
 }
 
+/**
+ * B6.3.1 — a question that was parsed successfully but deliberately NOT added to
+ * the Practice paper, with the reason stated per question.
+ *
+ * The import contract is "never silently": a student must be able to see exactly
+ * which questions were dropped and why, not just a count.
+ */
+export interface ExcludedPracticeQuestion {
+  /** 1-based position in the SOURCE file, so it is findable by the student. */
+  questionNumber: number;
+  customId: string;
+  type: string;
+  reason: string;
+}
+
 export class PracticeImportError extends Error {
   constructor(
     message: string,
@@ -47,6 +66,8 @@ export class PracticeImportError extends Error {
       | "QUESTION_NOT_FOUND"
       | "INVALID_QUESTION"
       | "INVALID_ORDER"
+      // B6.3.1 — objective-only enforcement
+      | "DEFERRED_QUESTION_TYPE"
   ) {
     super(message);
     this.name = "PracticeImportError";
@@ -268,7 +289,12 @@ export function buildPracticeQuestionSnapshot(
  */
 export async function importPracticePaperFromHtml(
   input: ImportPracticePaperInput
-): Promise<{ paper: PracticePaperSummary; questionsCount: number; warnings: string[] }> {
+): Promise<{
+  paper: PracticePaperSummary;
+  questionsCount: number;
+  warnings: string[];
+  excluded: ExcludedPracticeQuestion[];
+}> {
   if (!input.studentId) {
     throw new PracticeImportError("Authentication required.", "FORBIDDEN");
   }
@@ -284,16 +310,58 @@ export async function importPracticePaperFromHtml(
     );
   }
 
-  const questions = preview.sanitizedPayload.questions;
-  if (questions.length === 0) {
+  const parsedQuestions = preview.sanitizedPayload.questions;
+  if (parsedQuestions.length === 0) {
     throw new PracticeImportError("Practice paper must contain at least one question.", "EMPTY_PAPER");
+  }
+
+  // B6.3.1 — Practice is objective-only. A parsed-but-ungradeable question is
+  // EXCLUDED here rather than stored, because a stored one would inflate
+  // `maximumMarks` while being impossible to answer. It is reported per
+  // question, never dropped silently.
+  //
+  // Note this runs AFTER `parseAndValidateExamHtml`, so the official importer is
+  // untouched and still accepts all 7 types; only the Practice boundary filters.
+  const questions: ImportedQuestion[] = [];
+  const excluded: ExcludedPracticeQuestion[] = [];
+
+  parsedQuestions.forEach((q, index) => {
+    const position = index + 1;
+    if (DEFERRED_PRACTICE_TYPES.has(q.type)) {
+      excluded.push({
+        questionNumber: position,
+        customId: q.id || `Q-${position}`,
+        type: q.type,
+        reason:
+          `"${q.type}" cannot be auto-graded by Practice yet, so it was not added to this paper. ` +
+          `Practice supports ${PRACTICE_AUTO_GRADED_QUESTION_TYPES.join(", ")}.`,
+      });
+      return;
+    }
+    questions.push(q);
+  });
+
+  if (questions.length === 0) {
+    throw new PracticeImportError(
+      `This paper contains ${parsedQuestions.length} question(s), but none are types Practice can grade ` +
+        `(Practice supports ${PRACTICE_AUTO_GRADED_QUESTION_TYPES.join(", ")}). ` +
+        `Excluded: ${excluded.map((e) => `#${e.questionNumber} (${e.type})`).join(", ")}.`,
+      "EMPTY_PAPER"
+    );
   }
 
   const { exam: examMeta } = preview.sanitizedPayload;
 
   // Metadata is taken from the importer only; nothing is invented.
   const subjectId = await resolveSubjectId(examMeta.subject);
-  const totalMarks = examMeta.totalMarks ?? preview.examSummary?.calculatedMarks ?? 0;
+  const declaredTotalMarks = examMeta.totalMarks ?? preview.examSummary?.calculatedMarks ?? 0;
+  // B6.3.1: a file-declared total necessarily included the excluded questions,
+  // so it is only trustworthy when nothing was dropped. Otherwise the paper must
+  // advertise the marks of the questions it actually contains.
+  const totalMarks =
+    excluded.length === 0
+      ? declaredTotalMarks
+      : questions.reduce((sum, q) => sum + (q.marks ?? 1), 0);
   const durationMinutes = examMeta.durationMinutes ?? preview.examSummary?.durationMinutes ?? 60;
 
   const paper = await prisma.$transaction(async (tx) => {
@@ -323,6 +391,12 @@ export async function importPracticePaperFromHtml(
           negativeMarking: examMeta.negativeMarking ?? null,
           randomization: examMeta.randomization ?? null,
           typeCounts: preview.statistics.typeCounts,
+          // B6.3.1: what was actually stored, so the import is auditable later.
+          excludedQuestions: excluded.map((e) => ({
+            questionNumber: e.questionNumber,
+            customId: e.customId,
+            type: e.type,
+          })),
         } satisfies Prisma.InputJsonValue,
         // A student upload is always PRIVATE in B3. SHARED_CLASS / PUBLIC_ACADEMY
         // are explicitly deferred.
@@ -368,6 +442,12 @@ export async function importPracticePaperFromHtml(
         title: paper.title,
         questionsCount: questions.length,
         totalMarks,
+        // B6.3.1: the exclusion report is part of the audit trail.
+        excludedQuestions: excluded.map((e) => ({
+          questionNumber: e.questionNumber,
+          customId: e.customId,
+          type: e.type,
+        })),
       },
       ipAddress: input.ipAddress ?? null,
     }
@@ -376,7 +456,16 @@ export async function importPracticePaperFromHtml(
   return {
     paper: toSummary(paper),
     questionsCount: questions.length,
-    warnings: preview.warnings,
+    // B6.3.1: an explicit, per-question warning line for every exclusion, in
+    // addition to the structured `excluded` report.
+    warnings: [
+      ...preview.warnings,
+      ...excluded.map(
+        (e) =>
+          `Question #${e.questionNumber} (${e.customId}, ${e.type}) was not imported. ${e.reason}`
+      ),
+    ],
+    excluded,
   };
 }
 
@@ -781,6 +870,40 @@ function assertAuthoredQuestionIsValid(authored: unknown, label: string): void {
   }
 }
 
+const DEFERRED_PRACTICE_TYPES: ReadonlySet<string> = new Set<string>(
+  PRACTICE_DEFERRED_GRADING_TYPES
+);
+
+/**
+ * B6.3.1 — the Practice boundary is OBJECTIVE-ONLY.
+ *
+ * The shared validator deliberately only WARNS about a deferred type
+ * (`DEFERRED_GRADING_TYPE`), because the official importer must still accept
+ * them. But a Practice paper is graded entirely by
+ * `evaluateQuestionAnswer`, which returns UNANSWERED for a type it does not
+ * know: the question would inflate `maximumMarks` while being impossible to
+ * answer, which can put `passed` (>= 80%) permanently out of reach.
+ *
+ * So the enforcement lives HERE, at the Practice boundary, and the validator's
+ * warning is left exactly as it is. Nothing about official exam behaviour
+ * changes.
+ */
+function assertObjectiveQuestionType(authored: unknown, label: string): void {
+  const type =
+    typeof authored === "object" && authored !== null
+      ? (authored as Record<string, unknown>).type
+      : undefined;
+
+  if (typeof type === "string" && DEFERRED_PRACTICE_TYPES.has(type)) {
+    throw new PracticeImportError(
+      `${label}: question type "${type}" cannot be graded by Practice yet, so it cannot be authored here. ` +
+        `Practice supports ${PRACTICE_AUTO_GRADED_QUESTION_TYPES.join(", ")}. ` +
+        `Remove this question, or import a paper instead — Practice import reports and skips such questions.`,
+      "DEFERRED_QUESTION_TYPE"
+    );
+  }
+}
+
 /**
  * Recomputes the denormalized display counters from the live question rows.
  *
@@ -927,6 +1050,9 @@ export async function addQuestionToPracticePaper(
   await assertMutablePracticePaper(input.paperId, input.studentId);
 
   const authored = input.question as Record<string, unknown>;
+  // B6.3.1: objective-only BEFORE validation, so a deferred type is refused with
+  // its own precise reason rather than a downstream shape error.
+  assertObjectiveQuestionType(authored, "Invalid question");
   assertAuthoredQuestionIsValid(authored, "Invalid question");
 
   const validation = validatePracticeQuestion(authored, 1);
@@ -1027,6 +1153,10 @@ export async function updateQuestionInPracticePaper(
       merged[field] = patch[field];
     }
   }
+
+  // B6.3.1: a PATCH may not switch a question to a deferred type either — the
+  // check runs on the COMPLETE merged question, not just the patch.
+  assertObjectiveQuestionType(merged, "Invalid question");
 
   // Validate the COMPLETE resulting question, not just the patch.
   assertAuthoredQuestionIsValid(merged, "Invalid question");

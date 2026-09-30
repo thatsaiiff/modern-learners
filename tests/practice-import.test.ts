@@ -43,8 +43,17 @@ vi.mock("@/lib/services/audit.service", () => ({
 const STUDENT = "stu-1";
 const STUDENT_CLASS = "class-9";
 
-/** A valid paper in the exact format the official importer expects. */
-function validHtml(overrides: Record<string, unknown> = {}): string {
+/**
+ * A valid paper in the exact format the official importer expects.
+ *
+ * `examOverrides` patches the `exam` metadata block. `payloadOverrides` patches
+ * the TOP-LEVEL payload (e.g. `questions`), which is a different level and was
+ * the source of a confusing test failure during B6.3.1.
+ */
+function validHtml(
+  examOverrides: Record<string, unknown> = {},
+  payloadOverrides: Record<string, unknown> = {}
+): string {
   const payload = {
     formatVersion: "1.0",
     exam: {
@@ -56,7 +65,7 @@ function validHtml(overrides: Record<string, unknown> = {}): string {
       instructions: "Answer all questions.",
       durationMinutes: 20,
       totalMarks: 5,
-      ...overrides,
+      ...examOverrides,
     },
     questions: [
       {
@@ -87,8 +96,39 @@ function validHtml(overrides: Record<string, unknown> = {}): string {
   return `<!DOCTYPE html><html><head>
 <meta name="modern-learners-format" content="1.0">
 </head><body>
-<script type="application/json" id="modern-learners-exam">${JSON.stringify(payload)}</script>
+<script type="application/json" id="modern-learners-exam">${JSON.stringify({
+    ...payload,
+    ...payloadOverrides,
+  })}</script>
 </body></html>`;
+}
+
+/** The two default objective questions inside `validHtml()`, as objects. */
+function baseQuestions(): Record<string, unknown>[] {
+  return [
+    {
+      id: "Q-1",
+      type: "mcq",
+      difficulty: "easy",
+      marks: 2,
+      question: { text: "<p>Which law?</p>" },
+      options: [
+        { id: "A", text: "First", correct: true },
+        { id: "B", text: "Second", correct: false },
+      ],
+      answer: undefined,
+      explanation: "Because forces are equal and opposite.",
+    },
+    {
+      id: "Q-2",
+      type: "numerical",
+      difficulty: "medium",
+      marks: 3,
+      question: { text: "<p>Value of g?</p>" },
+      answer: { value: 9.8, tolerance: 0.1, unit: "m/s2" },
+      evaluation: { mode: "rubric", rubric: { criteria: ["states value"] } },
+    },
+  ];
 }
 
 const createdPaper = {
@@ -467,5 +507,193 @@ describe("B3 — snapshot builder", () => {
     );
 
     expect(snap.customId).toBe("Q-3");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// B6.3.1 — objective-only policy (Decision 1, option A)
+// ---------------------------------------------------------------------------
+
+/**
+ * B6.3.1: Practice is objective-only.
+ *
+ * A deferred type (short_answer / long_answer / image_based) is ungradeable by
+ * `evaluateQuestionAnswer`, so storing one would inflate `maximumMarks` while
+ * being impossible to answer — potentially putting `passed` (>=80%) permanently
+ * out of reach. Per Decision 1 it is EXCLUDED at the Practice boundary and
+ * reported per question, never silently dropped.
+ */
+describe("B6.3.1 — import excludes ungradeable question types", () => {
+  const DEFERRED = ["short_answer", "long_answer", "image_based"] as const;
+
+  /**
+   * A question of a type Practice parses but cannot auto-grade.
+   *
+   * No `answer` field: the importer's answer union is
+   * boolean | number | { value, ... } and its per-type answer checks only cover
+   * mcq / true_false / multiple_correct / numerical, so a deferred question is
+   * valid with the answer omitted.
+   */
+  function deferred(id: string, type: string, marks: number) {
+    return {
+      id,
+      type,
+      difficulty: "easy",
+      marks,
+      question: { text: `<p>${type} prompt</p>` },
+      explanation: "Model answer recorded as prose.",
+    };
+  }
+
+  /**
+   * A paper whose QUESTIONS payload is exactly what is passed in, with
+   * `totalMarks` optionally overridden (the official importer rejects a
+   * mismatch, which is a separate, already-tested behaviour).
+   */
+  function paperWith(questions: Record<string, unknown>[], totalMarks?: number) {
+    const declared = totalMarks ?? questions.reduce((sum, q) => sum + Number(q.marks ?? 1), 0);
+    return validHtml({ totalMarks: declared }, { questions });
+  }
+
+  it("imports only the objective questions and reports the excluded one", async () => {
+    const result = await importPracticePaperFromHtml({
+      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "short_answer", 4)]),
+      studentId: STUDENT,
+      studentClassId: STUDENT_CLASS,
+    });
+
+    expect(result.questionsCount).toBe(2);
+    expect(result.excluded).toHaveLength(1);
+    expect(result.excluded[0]).toMatchObject({
+      questionNumber: 3,
+      customId: "Q-3",
+      type: "short_answer",
+    });
+    expect(result.excluded[0].reason).toContain("cannot be auto-graded");
+  });
+
+  it("never stores an excluded question as a row", async () => {
+    await importPracticePaperFromHtml({
+      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "long_answer", 4)]),
+      studentId: STUDENT,
+      studentClassId: STUDENT_CLASS,
+    });
+    // 2 objective questions only — the third was never created.
+    expect(vi.mocked(prisma.practicePaperQuestion.create).mock.calls).toHaveLength(2);
+  });
+
+  it("adds an explicit warning line naming the excluded question", async () => {
+    const result = await importPracticePaperFromHtml({
+      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "short_answer", 4)]),
+      studentId: STUDENT,
+      studentClassId: STUDENT_CLASS,
+    });
+    const line = result.warnings.find((w) => w.includes("Q-3"));
+    expect(line).toBeDefined();
+    expect(line).toContain("not imported");
+    expect(line).toContain("short_answer");
+  });
+
+  it("excludes all three deferred types", async () => {
+    const result = await importPracticePaperFromHtml({
+      htmlContent: paperWith([
+        ...baseQuestions(),
+        deferred("Q-3", "short_answer", 1),
+        deferred("Q-4", "long_answer", 1),
+        deferred("Q-5", "image_based", 1),
+      ]),
+      studentId: STUDENT,
+      studentClassId: STUDENT_CLASS,
+    });
+    expect(result.excluded.map((e) => e.type)).toEqual([...DEFERRED]);
+    expect(result.questionsCount).toBe(2);
+  });
+
+  it("reports the SOURCE position, not the filtered index", async () => {
+    const result = await importPracticePaperFromHtml({
+      htmlContent: paperWith([deferred("Q-0", "short_answer", 1), ...baseQuestions()]),
+      studentId: STUDENT,
+      studentClassId: STUDENT_CLASS,
+    });
+    // The deferred question was first in the file.
+    expect(result.excluded[0].questionNumber).toBe(1);
+  });
+
+  it("fails loudly when EVERY question is ungradeable", async () => {
+    await expect(
+      importPracticePaperFromHtml({
+        htmlContent: paperWith([
+          deferred("Q-1", "short_answer", 1),
+          deferred("Q-2", "long_answer", 1),
+        ]),
+        studentId: STUDENT,
+        studentClassId: STUDENT_CLASS,
+      })
+    ).rejects.toMatchObject({ code: "EMPTY_PAPER" });
+  });
+
+  it("names the excluded questions in the all-deferred error", async () => {
+    await expect(
+      importPracticePaperFromHtml({
+        htmlContent: paperWith([deferred("Q-1", "short_answer", 1)]),
+        studentId: STUDENT,
+        studentClassId: STUDENT_CLASS,
+      })
+    ).rejects.toThrow(/short_answer/);
+  });
+
+  it("recomputes totalMarks from the IMPORTED questions only", async () => {
+    // The file declares 9, but 4 of those marks belong to the excluded question.
+    const result = await importPracticePaperFromHtml({
+      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "short_answer", 4)], 9),
+      studentId: STUDENT,
+      studentClassId: STUDENT_CLASS,
+    });
+    expect(result.paper.totalMarks).toBe(5); // 2 + 3, not 9
+  });
+
+  it("leaves totalMarks untouched when nothing is excluded", async () => {
+    const result = await importPracticePaperFromHtml({
+      htmlContent: validHtml(),
+      studentId: STUDENT,
+      studentClassId: STUDENT_CLASS,
+    });
+    expect(result.paper.totalMarks).toBe(5);
+    expect(result.excluded).toEqual([]);
+  });
+
+  it("records the exclusions in sourceMeta for later audit", async () => {
+    await importPracticePaperFromHtml({
+      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "short_answer", 4)]),
+      studentId: STUDENT,
+      studentClassId: STUDENT_CLASS,
+    });
+    const data = vi.mocked(prisma.practicePaper.create).mock.calls[0][0].data as unknown as {
+      sourceMeta: { excludedQuestions: unknown[] };
+    };
+    expect(data.sourceMeta.excludedQuestions).toEqual([
+      { questionNumber: 3, customId: "Q-3", type: "short_answer" },
+    ]);
+  });
+
+  it("keeps every warning the shared validator produced", async () => {
+    const result = await importPracticePaperFromHtml({
+      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "short_answer", 4)]),
+      studentId: STUDENT,
+      studentClassId: STUDENT_CLASS,
+    });
+    // The exclusion line is appended to, not substituted for, the parser's own
+    // warnings — the validator still warns rather than erroring.
+    expect(result.warnings.some((w) => w.includes("Q-3"))).toBe(true);
+  });
+
+  it("an objective-only paper is completely unaffected", async () => {
+    const result = await importPracticePaperFromHtml({
+      htmlContent: validHtml(),
+      studentId: STUDENT,
+      studentClassId: STUDENT_CLASS,
+    });
+    expect(result.excluded).toEqual([]);
+    expect(result.questionsCount).toBe(2);
   });
 });

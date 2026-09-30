@@ -4,6 +4,7 @@ import { PaperStatus, PracticeSourceType, PracticeVisibility } from "@prisma/cli
 import prisma from "@/lib/prisma";
 import { getStudentSession } from "@/lib/auth/session";
 import { generatePracticeCode } from "@/lib/services/roll.service";
+import { validatePracticeQuestion } from "@/lib/services/practice-question-validation.service";
 import {
   addQuestionToPracticePaper,
   updateQuestionInPracticePaper,
@@ -1706,5 +1707,133 @@ describe("B6.2 — edit fidelity and authoritative responses", () => {
     expect(prisma.practiceAttempt.create).not.toHaveBeenCalled();
     expect(prisma.practiceAttempt.update).not.toHaveBeenCalled();
     expect(prisma.practiceResult.create).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// B6.3.1 — authoring is objective-only
+// ---------------------------------------------------------------------------
+
+/**
+ * B6.3.1, Decision 1 (option A): the Practice AUTHORING boundary rejects the
+ * deferred types outright.
+ *
+ * The shared validator still only WARNs about them — that is correct, because the
+ * official importer must keep accepting all 7 types. The enforcement belongs
+ * here, in the Practice service.
+ */
+describe("B6.3.1 — authoring rejects deferred question types", () => {
+  const DEFERRED = ["short_answer", "long_answer", "image_based"] as const;
+
+  function deferredQuestion(type: string) {
+    return {
+      id: "Q-deferred",
+      type,
+      difficulty: "easy" as const,
+      marks: 2,
+      question: { text: "<p>Explain in prose.</p>" },
+      explanation: "Model answer.",
+    };
+  }
+
+  it.each(DEFERRED)("refuses to add a %s question", async (type) => {
+    const before = questionRows.length;
+    await expect(
+      addQuestionToPracticePaper({
+        paperId: PAPER,
+        studentId: STUDENT,
+        question: deferredQuestion(type),
+      })
+    ).rejects.toMatchObject({ code: "DEFERRED_QUESTION_TYPE" });
+    // No row written.
+    expect(questionRows).toHaveLength(before);
+  });
+
+  it("the rejection message names the type and the supported types", async () => {
+    await expect(
+      addQuestionToPracticePaper({
+        paperId: PAPER,
+        studentId: STUDENT,
+        question: deferredQuestion("long_answer"),
+      })
+    ).rejects.toThrow(/long_answer.*mcq/s);
+  });
+
+  it("the authoring API route maps it to 400 with the code", async () => {
+    const res = await addRoute(
+      new NextRequest("http://localhost/x", {
+        method: "POST",
+        body: JSON.stringify({ question: deferredQuestion("short_answer") }),
+      }),
+      { params: Promise.resolve({ id: PAPER }) }
+    );
+    const body = await res.json();
+    expect(res.status).toBe(400);
+    expect(body.code).toBe("DEFERRED_QUESTION_TYPE");
+  });
+
+  it("refuses a PATCH that switches a question to a deferred type", async () => {
+    const before = questionRows.find((q) => q.id === "q1")!.questionSnapshot;
+    await expect(
+      updateQuestionInPracticePaper({
+        paperId: PAPER,
+        questionId: "q1",
+        studentId: STUDENT,
+        patch: { type: "long_answer" },
+      })
+    ).rejects.toMatchObject({ code: "DEFERRED_QUESTION_TYPE" });
+    // The stored question is untouched.
+    expect(questionRows.find((q) => q.id === "q1")!.questionSnapshot).toEqual(before);
+  });
+
+  it("still permits every objective type", async () => {
+    for (const [i, type] of ["mcq", "true_false", "multiple_correct", "numerical"].entries()) {
+      const question =
+        type === "mcq" || type === "multiple_correct"
+          ? {
+              id: `Q-ok-${i}`,
+              type,
+              difficulty: "easy",
+              marks: 1,
+              question: { text: "<p>Q</p>" },
+              options: [
+                { id: "A", text: "a", correct: true },
+                { id: "B", text: "b", correct: false },
+              ],
+            }
+          : type === "true_false"
+            ? { id: `Q-ok-${i}`, type, difficulty: "easy", marks: 1, question: { text: "<p>T?</p>" }, answer: true }
+            : {
+                id: `Q-ok-${i}`,
+                type,
+                difficulty: "easy",
+                marks: 1,
+                question: { text: "<p>N?</p>" },
+                answer: { value: 5, tolerance: 0.1 },
+              };
+
+      const created = await addQuestionToPracticePaper({
+        paperId: PAPER,
+        studentId: STUDENT,
+        question,
+      });
+      expect((created.questionSnapshot as Record<string, unknown>).type).toBe(type);
+    }
+  });
+
+  it("the shared validator still only WARNS for a deferred type (unchanged)", () => {
+    // Proof the validator contract was not altered: it is a warning, not an error.
+    const result = validatePracticeQuestion(
+      {
+        id: "Q-x",
+        type: "short_answer",
+        difficulty: "easy",
+        marks: 1,
+        question: { text: "<p>Explain.</p>" },
+      },
+      1
+    );
+    expect(result.isValid).toBe(true);
+    expect(result.warnings.some((w) => w.code === "DEFERRED_GRADING_TYPE")).toBe(true);
   });
 });

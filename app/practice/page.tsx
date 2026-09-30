@@ -20,6 +20,18 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
+/**
+ * B6.3.1 — a question the Practice importer parsed but deliberately skipped.
+ * Mirrors `ExcludedPracticeQuestion` in the service; declared locally because
+ * this is a client component and the service is server-only.
+ */
+interface ExcludedQuestion {
+  questionNumber: number;
+  customId: string;
+  type: string;
+  reason: string;
+}
+
 interface PaperSummary {
   id: string;
   practiceCode: string;
@@ -67,6 +79,9 @@ export default function MyPracticePage() {
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [importMessage, setImportMessage] = useState<string | null>(null);
+  // B6.3.1: the per-question exclusion report. Rendered explicitly so a skipped
+  // question is never a silent loss.
+  const [excluded, setExcluded] = useState<ExcludedQuestion[]>([]);
 
   const [startingPaperId, setStartingPaperId] = useState<string | null>(null);
 
@@ -110,6 +125,7 @@ export default function MyPracticePage() {
     setFileName(file.name);
     setImportError(null);
     setImportMessage(null);
+    setExcluded([]);
 
     const reader = new FileReader();
     reader.onerror = () => setImportError("Could not read that file.");
@@ -135,6 +151,7 @@ export default function MyPracticePage() {
         }
 
         setImportMessage(body.message);
+        setExcluded(Array.isArray(body.excluded) ? body.excluded : []);
         setFileName(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
         await load();
@@ -230,6 +247,25 @@ export default function MyPracticePage() {
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
               {importMessage}
             </p>
+          )}
+          {excluded.length > 0 && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5">
+              <p className="flex items-start gap-2 text-[11px] font-bold text-amber-800">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                {excluded.length} question{excluded.length === 1 ? "" : "s"} skipped — Practice can only
+                grade multiple choice, true/false and numerical questions.
+              </p>
+              <ul className="mt-1.5 space-y-1 pl-5">
+                {excluded.map((e) => (
+                  <li key={`${e.questionNumber}-${e.customId}`} className="text-[11px] text-amber-900">
+                    <span className="font-bold">
+                      Q{e.questionNumber} ({e.customId})
+                    </span>{" "}
+                    — {e.type}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </CardContent>
       </Card>

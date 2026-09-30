@@ -21,6 +21,9 @@ export function questionAuthoringHttpStatus(error: PracticeImportError): number 
     // A state conflict, not a malformed request.
     case "PAPER_ARCHIVED":
       return 409;
+    // A malformed request: this question type is not gradable by Practice.
+    // B6.3.1.
+    case "DEFERRED_QUESTION_TYPE":
     case "INVALID_METADATA":
     case "INVALID_QUESTION":
     case "INVALID_ORDER":

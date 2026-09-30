@@ -101,7 +101,14 @@ export async function POST(req: NextRequest) {
         paper: result.paper,
         questionsCount: result.questionsCount,
         warnings: result.warnings,
-        message: `Practice paper "${result.paper.title}" (${result.paper.practiceCode}) imported with ${result.questionsCount} questions.`,
+        // B6.3.1: the per-question exclusion report, so nothing is dropped silently.
+        excluded: result.excluded,
+        message:
+          `Practice paper "${result.paper.title}" (${result.paper.practiceCode}) imported with ` +
+          `${result.questionsCount} question(s)` +
+          (result.excluded.length > 0
+            ? `. ${result.excluded.length} question(s) were skipped — see the excluded report.`
+            : "."),
       },
       { status: 201 }
     );
