@@ -1,10 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { TeacherReviewAction } from "@prisma/client";
 
+const mockEvaluation = {
+  id: "aieval-1",
+  submissionId: "subm-1",
+  proposedMarks: 5.0,
+  extractionId: null,
+};
+
 const mockSubmission = {
   id: "subm-1",
   attemptId: "att-1",
-  aiEvaluations: [{ id: "aieval-1", proposedMarks: 5.0 }],
+  // No documents => no current extraction => typed path, where the historical
+  // latest-evaluation fallback is preserved.
+  documents: [],
+  aiEvaluations: [mockEvaluation],
   teacherReviews: [],
   examQuestion: { marks: 10.0 },
   question: null,
@@ -41,6 +51,13 @@ vi.mock("@/lib/prisma", () => ({
     default: {
         subjectiveSubmission: {
           findUnique: vi.fn().mockImplementation(() => Promise.resolve(mockSubmission)),
+        },
+        // B1: evaluation resolution moved out of the submission `include` and
+        // into resolveReviewableEvaluation, which queries the aIEvaluation
+        // delegate directly.
+        aIEvaluation: {
+          findFirst: vi.fn().mockImplementation(() => Promise.resolve(mockEvaluation)),
+          findUnique: vi.fn().mockImplementation(() => Promise.resolve(mockEvaluation)),
         },
         $transaction: vi.fn((cb: any) => cb(txClient)),
     }

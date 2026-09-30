@@ -8,6 +8,11 @@ const reviewSchema = z.object({
   action: z.nativeEnum(TeacherReviewAction),
   officialMarks: z.number().min(0),
   maxMarks: z.number().positive(),
+  // Optional: the AI evaluation the teacher reviewed. Supplying it makes the
+  // reviewed proposal explicit; the service still validates its provenance and
+  // currentness server-side. When omitted, the service resolves the current
+  // (not merely newest) evaluation.
+  evaluationId: z.string().min(1).optional(),
   reason: z.string().optional(),
   feedback: z.string().optional(),
   rubricAdjustments: z.any().optional(),

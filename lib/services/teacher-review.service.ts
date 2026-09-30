@@ -5,6 +5,13 @@ import { evaluateAndCreateResult } from "./grading.service";
 
 export interface SubmitTeacherReviewInput {
   submissionId: string;
+  /**
+   * The AI evaluation the teacher actually reviewed. Optional for backward
+   * compatibility, but supplying it is preferred: it makes the reviewed
+   * evaluation explicit instead of inferred. Whichever evaluation ends up bound
+   * to the review is provenance-validated by resolveReviewableEvaluation.
+   */
+  evaluationId?: string;
   action: TeacherReviewAction;
   officialMarks: number;
   maxMarks: number;
@@ -13,17 +20,96 @@ export interface SubmitTeacherReviewInput {
   rubricAdjustments?: Prisma.InputJsonValue;
 }
 
+export type ReviewableEvaluation = {
+  id: string;
+  submissionId: string;
+  proposedMarks: number;
+  extractionId: string | null;
+} | null;
+
+export interface ResolveReviewableEvaluationInput {
+  submissionId: string;
+  evaluationId?: string;
+  currentExtractionId: string | null;
+}
+
+/**
+ * B1 — evaluation-version correctness.
+ *
+ * Resolves which AIEvaluation a teacher review may be bound to, enforcing:
+ *
+ *   1. the evaluation belongs to the reviewed submission, and
+ *   2. if the evaluation carries a non-null extractionId, that extraction is the
+ *      submission's CURRENT extraction.
+ *
+ * A handwritten evaluation bound to a superseded extraction is NOT reviewable,
+ * because the marks were proposed from content the student has since replaced.
+ *
+ * Typed evaluations carry extractionId = NULL and read the same immutable
+ * typedContent, so no content can go stale for them; those keep the historical
+ * latest-evaluation fallback.
+ *
+ * "Newest AIEvaluation" is deliberately NOT the identity mechanism: recency says
+ * nothing about which extraction the proposal was derived from.
+ */
+export async function resolveReviewableEvaluation(
+  db: Prisma.TransactionClient | typeof prisma,
+  input: ResolveReviewableEvaluationInput
+): Promise<ReviewableEvaluation> {
+  const { submissionId, evaluationId, currentExtractionId } = input;
+
+  if (evaluationId) {
+    const evaluation = (await db.aIEvaluation.findUnique({
+      where: { id: evaluationId },
+    })) as ReviewableEvaluation;
+
+    if (!evaluation) {
+      throw new Error("Evaluation not found.");
+    }
+
+    if (evaluation.submissionId !== submissionId) {
+      throw new Error("Evaluation does not belong to this submission.");
+    }
+
+    if (evaluation.extractionId != null && evaluation.extractionId !== currentExtractionId) {
+      throw new Error(
+        `SUPERSEDED_EVALUATION: evaluation "${evaluation.id}" was produced from extraction "${evaluation.extractionId}", ` +
+          `which is no longer the current extraction ("${currentExtractionId ?? "none"}"). It cannot be reviewed.`
+      );
+    }
+
+    return evaluation;
+  }
+
+  // No evaluationId supplied. Resolve by CURRENKNESS, not recency.
+  if (currentExtractionId != null) {
+    return (await db.aIEvaluation.findFirst({
+      where: { submissionId, extractionId: currentExtractionId },
+      orderBy: { createdAt: "desc" },
+    })) as ReviewableEvaluation;
+  }
+
+  // Typed submission: no extraction exists, so the historical latest-evaluation
+  // fallback is preserved.
+  return (await db.aIEvaluation.findFirst({
+    where: { submissionId },
+    orderBy: { createdAt: "desc" },
+  })) as ReviewableEvaluation;
+}
+
 export async function submitTeacherReview(
   input: SubmitTeacherReviewInput,
   actor: { userId: string; role: string },
   ipAddress?: string | null
 ) {
-  const { submissionId, action, officialMarks, reason, feedback, rubricAdjustments } = input;
+  const { submissionId, evaluationId, action, officialMarks, reason, feedback, rubricAdjustments } = input;
 
   const submission = await prisma.subjectiveSubmission.findUnique({
     where: { id: submissionId },
     include: {
-      aiEvaluations: { orderBy: { createdAt: "desc" }, take: 1 },
+      // The current extraction. The id tiebreaker makes "newest" deterministic
+      // when two documents share a timestamp resolution.
+      documents: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1 },
       teacherReviews: true,
       attempt: {
         include: {
@@ -53,7 +139,15 @@ export async function submitTeacherReview(
 
   if (submission.teacherReviews.length > 0) throw new Error("Submission already reviewed.");
 
-  const aiEvaluation = submission.aiEvaluations[0];
+  const currentExtractionId = submission.documents[0]?.id ?? null;
+
+  const aiEvaluation = await resolveReviewableEvaluation(prisma, {
+    submissionId,
+    evaluationId,
+    currentExtractionId,
+  });
+
+  const resolvedExtractionId = aiEvaluation?.extractionId ?? null;
   
   // SEMANTICS:
   // APPROVE: Official = AI proposed.
@@ -67,7 +161,9 @@ export async function submitTeacherReview(
       finalMarks = 0; // The actual marks will not be used in Result calculation because subjectivity is excluded on rejection.
   }
 
-  const marksModified = action === TeacherReviewAction.MODIFIED || (aiEvaluation && finalMarks !== aiEvaluation.proposedMarks);
+  const marksModified =
+    action === TeacherReviewAction.MODIFIED ||
+    (aiEvaluation != null && finalMarks !== aiEvaluation.proposedMarks);
 
   return await prisma.$transaction(async (tx) => {
     // Re-check for concurrent reviews inside the transaction
@@ -104,6 +200,11 @@ export async function submitTeacherReview(
           submissionId,
           action,
           officialMarks: finalMarks,
+          // B1 provenance: records exactly which evaluation/extraction the
+          // teacher reviewed, and which extraction was current at review time.
+          aiEvaluationId: aiEvaluation?.id ?? null,
+          extractionId: resolvedExtractionId,
+          currentExtractionId,
         },
         ipAddress,
       },
