@@ -18,6 +18,7 @@ import {
   PROMPT_VERSIONS,
   buildSubjectiveEvaluationSystemPrompt,
   buildSubjectiveEvaluationUserPrompt,
+  resolvePromptVersion,
 } from "@/lib/ai/evaluation/prompts";
 
 export class SubjectiveEvaluationService {
@@ -30,18 +31,24 @@ export class SubjectiveEvaluationService {
   /**
    * Evaluates a subjective student answer directly via the AI Gateway.
    * Returns a strongly-typed, validated evaluation with bounded proposed marks.
+   *
+   * This is the single shared evaluation engine for BOTH AI-01C typed answers
+   * and AI-01I handwritten answers. `input.variant` selects the system directive
+   * and default prompt version only; gateway invocation, response schema, marks
+   * clamping and error semantics are shared. Omitting the variant preserves the
+   * historical typed behaviour byte-for-byte.
    */
   async evaluateSubjectiveAnswer(
     input: SubjectiveEvaluationInput,
     options?: { signal?: AbortSignal }
   ): Promise<SubjectiveEvaluationResult> {
     const maxMarks = Math.max(0.5, input.maxMarks);
-    const systemPrompt = buildSubjectiveEvaluationSystemPrompt();
+    const systemPrompt = buildSubjectiveEvaluationSystemPrompt(input.variant);
     const userPrompt = buildSubjectiveEvaluationUserPrompt({
       ...input,
       maxMarks,
     });
-    const promptVersion = input.promptVersion || PROMPT_VERSIONS.SUBJECTIVE_V1;
+    const promptVersion = resolvePromptVersion(input.variant, input.promptVersion);
     const model = input.model || MODEL_ROUTES.REASONING;
 
     const response = await this.gateway.generateStructured({

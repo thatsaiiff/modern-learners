@@ -750,6 +750,9 @@ model SubjectiveSubmission {
   teacherReviews   TeacherEvaluationReview[]
   mappings         SubmissionMapping[]
 
+  // One subjective submission per question per attempt. Postgres treats NULLs as
+  // distinct, so a legacy row with a NULL examQuestionId cannot block others.
+  @@unique([attemptId, examQuestionId])
   @@index([attemptId])
   @@index([questionId])
   @@index([examQuestionId])
@@ -789,12 +792,16 @@ model EvaluationJob {
   retryCount     Int                 @default(0)
   errorMessage   String?
   errorMeta      Json?
+  // AI-01I provenance: pins this job to the exact immutable SubmissionDocument
+  // (extraction) it evaluates. NULL for typed (AI-01C) jobs.
+  extractionId   String?
 
   submission     SubjectiveSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
   aiEvaluations  AIEvaluation[]
 
   @@index([submissionId])
   @@index([status])
+  @@index([submissionId, extractionId])
 }
 
 model AIEvaluation {
@@ -819,11 +826,26 @@ model AIEvaluation {
   rawResponse            Json?    // Optional debug payload
   createdAt              DateTime @default(now())
 
+  // AI-01I provenance. Plain nullable columns, deliberately NOT foreign keys:
+  // an AIEvaluation is an immutable audit record, and cascading a document
+  // deletion into evaluation history (or nulling provenance out via SetNull)
+  // would both destroy the traceability this exists to provide. NULL for typed
+  // (AI-01C) evaluations, which are not derived from a handwriting extraction.
+  // The database-level guarantee that at most one evaluation exists per
+  // (submissionId, extractionId) is a PARTIAL unique index declared in
+  // prisma/migrations/20260929000000_add_handwritten_evaluation_provenance/
+  // migration.sql, because Prisma schema syntax cannot express the
+  // `WHERE extractionId IS NOT NULL` predicate. Do not regenerate that
+  // migration without re-adding the partial index.
+  extractionId           String?
+  mappingId              String?
+
   submission             SubjectiveSubmission     @relation(fields: [submissionId], references: [id], onDelete: Cascade)
   job                    EvaluationJob?           @relation(fields: [jobId], references: [id], onDelete: SetNull)
   teacherReview          TeacherEvaluationReview?
 
   @@index([submissionId])
+  @@index([submissionId, extractionId])
 }
 
 model TeacherEvaluationReview {

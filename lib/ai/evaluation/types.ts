@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { EvaluationVariant } from "./prompts";
 
 export const deductionCategoryEnum = z.enum([
   "CONCEPTUAL_ERROR",
@@ -71,6 +72,13 @@ export interface SubjectiveEvaluationInput {
   chapterName?: string | null;
   promptVersion?: string;
   model?: string;
+  /**
+   * Selects the evaluation source variant. Omitted or "typed" reproduces the
+   * historical AI-01C typed evaluation exactly; "handwritten-v1" appends the
+   * AI-01I machine-transcription directive. The response schema, marks clamping
+   * and gateway call are identical for both.
+   */
+  variant?: EvaluationVariant;
 }
 
 export interface SubjectiveEvaluationResult {
