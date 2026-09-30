@@ -147,6 +147,19 @@ export async function submitTeacherReview(
     currentExtractionId,
   });
 
+  // A submission with a current extraction is a handwritten submission, whose
+  // official marks must come from an evaluation of THAT extraction. If no such
+  // evaluation exists the review cannot be performed: approving here would bind
+  // nothing and silently publish zero marks. Fail before any review is created.
+  // Typed submissions (no extraction) are unaffected and may still be reviewed
+  // manually, which is the pre-existing behaviour.
+  if (currentExtractionId != null && aiEvaluation == null) {
+    throw new Error(
+      `NO_REVIEWABLE_EVALUATION: no AI evaluation exists for the current extraction "${currentExtractionId}". ` +
+        `The submission must be evaluated before it can be reviewed.`
+    );
+  }
+
   const resolvedExtractionId = aiEvaluation?.extractionId ?? null;
   
   // SEMANTICS:

@@ -109,20 +109,34 @@ beforeEach(() => {
 });
 
 describe("AI-01I B1 — superseded evaluation rejection", () => {
-  it("1: a stale handwritten evaluation is never selected when no evaluationId is supplied", async () => {
+  it("1: a handwritten submission with a current extraction but no current AIEvaluation is not reviewable", async () => {
     // The only evaluation that exists belongs to a superseded extraction, so the
-    // currentness filter must not return it. The review therefore cannot be
-    // bound to the stale evaluation.
+    // currentness filter finds nothing. Review must fail closed: no
+    // TeacherEvaluationReview, no result recalculation, and crucially no
+    // approval that would publish zero marks.
     setFindFirst(null);
 
-    await review();
+    await expect(review()).rejects.toThrow(/NO_REVIEWABLE_EVALUATION/);
 
-    // Resolution was scoped to the current extraction, not "newest overall".
+    // Resolution was still scoped to the current extraction, not "newest overall".
     expect(vi.mocked(prisma.aIEvaluation.findFirst).mock.calls[0][0]).toMatchObject({
       where: { submissionId: SUB, extractionId: CURRENT_DOC },
     });
-    const created = txClient.teacherEvaluationReview.create.mock.calls[0]?.[0];
-    expect(created?.data.aiEvaluationId ?? null).not.toBe("ae-stale");
+    expect(txClient.teacherEvaluationReview.create).not.toHaveBeenCalled();
+    expect(txClient.auditLog.create).not.toHaveBeenCalled();
+    expect(evaluateAndCreateResult).not.toHaveBeenCalled();
+  });
+
+  it("1b: a typed submission with no evaluation is still reviewable (pre-existing behaviour)", async () => {
+    // Typed submissions have no extraction, so the historical behaviour of
+    // allowing a manual review without an AI evaluation is preserved.
+    setSubmission(submission([]));
+    setFindFirst(null);
+
+    const result = await review({ action: TeacherReviewAction.MODIFIED, officialMarks: 7 });
+
+    expect(result.officialMarks).toBe(7);
+    expect(evaluateAndCreateResult).toHaveBeenCalledTimes(1);
   });
 
   it("2: an explicitly supplied stale evaluationId is rejected", async () => {
