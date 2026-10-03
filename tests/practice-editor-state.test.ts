@@ -12,6 +12,16 @@ import {
   correctOptionIds,
   withNumericalValue,
   normalizeNumericalAnswer,
+  LEGACY_TYPES,
+  isKnownType,
+  isAuthorableType,
+  isBlankType,
+  isSubjectiveType,
+  readAcceptedAnswers,
+  toAcceptedAnswerList,
+  withAcceptedAnswer,
+  addAcceptedAnswer,
+  removeAcceptedAnswer,
   type AuthoredQuestionLike,
   type Draft,
 } from "@/components/practice/editor-state";
@@ -380,8 +390,29 @@ describe("B6.2 — draft defaults", () => {
     expect(correctOptionIds(d.options)).toEqual(["A"]);
   });
 
-  it("TYPES is the four auto-graded objective types", () => {
-    expect([...TYPES]).toEqual(["mcq", "true_false", "multiple_correct", "numerical"]);
+  it("TYPES offers exactly the four authorable types (B4)", () => {
+    // Deliberately CHANGED in B4. The editor previously offered only the four
+    // legacy objective types, which meant an imported paper containing a blank or
+    // a written answer could be read but never edited.
+    expect([...TYPES]).toEqual(["mcq", "fill_in_blank", "short_answer", "long_answer"]);
+  });
+
+  it("legacy types are recognised but NOT offered for authoring (B4)", () => {
+    // "Not offered" must not become "not supported": these still exist in stored
+    // papers and must stay readable and attemptable.
+    expect([...LEGACY_TYPES]).toEqual(["true_false", "multiple_correct", "numerical"]);
+    for (const t of LEGACY_TYPES) {
+      expect(isKnownType(t), t).toBe(true);
+      expect(isAuthorableType(t), t).toBe(false);
+    }
+    for (const t of TYPES) {
+      expect(isAuthorableType(t), t).toBe(true);
+    }
+  });
+
+  it("an unknown type is neither known nor authorable", () => {
+    expect(isKnownType("image_based")).toBe(false);
+    expect(isAuthorableType("image_based")).toBe(false);
   });
 
   it("toDraft falls back to safe defaults for a sparse authored question", () => {

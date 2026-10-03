@@ -65,18 +65,18 @@ export function SubjectiveAnswerPanel({ bundle }: SubjectiveAnswerPanelProps) {
     <div className="space-y-4">
       {isHandwritten ? (
         <section className="space-y-3">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+          <h4 className="text-body-sm font-bold uppercase tracking-wider text-ink-700">
             Handwritten submission
           </h4>
 
           {document ? (
-            <div className="rounded-xl border-2 border-slate-200 bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-              <FileText className="h-5 w-5 text-indigo-600 shrink-0" />
+            <div className="rounded-control border-2 border-ink-200 bg-surface-sunken p-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <FileText className="h-5 w-5 text-brand-600 shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-slate-900 truncate">
+                <p className="text-body font-semibold text-ink-900 truncate">
                   {document.originalFilename}
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-body-sm text-ink-500">
                   {document.mimeType} · {document.pageCount} page
                   {document.pageCount === 1 ? "" : "s"}
                 </p>
@@ -85,29 +85,29 @@ export function SubjectiveAnswerPanel({ bundle }: SubjectiveAnswerPanelProps) {
                 href={`/api/documents/${document.id}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-11 items-center justify-center rounded-xl border-2 border-indigo-200 bg-white px-3 text-xs font-bold text-indigo-700 hover:bg-indigo-50"
+                className="inline-flex h-11 items-center justify-center rounded-control border-2 border-brand-200 bg-surface-raised px-3 text-body-sm font-bold text-brand-700 hover:bg-brand-50"
               >
                 Open original
               </a>
             </div>
           ) : (
-            <p className="text-xs text-slate-500">No document has been uploaded for this answer.</p>
+            <p className="text-body-sm text-ink-500">No document has been uploaded for this answer.</p>
           )}
 
-          <p className="text-[11px] text-slate-500">
+          <p className="text-body-sm text-ink-500">
             The original file opens in a new tab. Page images are not available yet, so a
             multi-page document is viewed in the device&apos;s document viewer.
           </p>
 
           <details
-            className="rounded-xl border-2 border-slate-200 bg-white"
+            className="rounded-control border-2 border-ink-200 bg-surface-raised"
             onToggle={(e) => {
               if ((e.target as HTMLDetailsElement).open) void loadExtraction();
             }}
           >
-            <summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-xs font-bold text-slate-800">
+            <summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-body-sm font-bold text-ink-900">
               <span className="inline-flex items-center">
-                <ChevronDown className="h-4 w-4 mr-2 text-slate-400" />
+                <ChevronDown className="h-4 w-4 mr-2 text-ink-400" />
                 Extracted text (machine transcription)
               </span>
               {evaluation?.legibility ? (
@@ -116,48 +116,48 @@ export function SubjectiveAnswerPanel({ bundle }: SubjectiveAnswerPanelProps) {
                 </Badge>
               ) : null}
             </summary>
-            <div className="border-t-2 border-slate-100 p-3 space-y-3">
+            <div className="border-t-2 border-ink-100 p-3 space-y-3">
               {isLoadingSer ? (
-                <p className="inline-flex items-center text-xs text-slate-500">
+                <p className="inline-flex items-center text-body-sm text-ink-500">
                   <Loader2 className="h-3.5 w-3.5 mr-2 animate-spin" /> Loading extracted text…
                 </p>
               ) : serError ? (
-                <p className="text-xs text-rose-600">{serError}</p>
+                <p className="text-body-sm text-danger-fg">{serError}</p>
               ) : ser ? (
                 <>
                   {typeof ser.overallConfidence === "number" ? (
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-body-sm text-ink-500">
                       Overall extraction confidence: {(ser.overallConfidence * 100).toFixed(0)}%
                     </p>
                   ) : null}
                   {ser.markdown ? (
-                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-xs text-slate-800 font-sans">
+                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-base bg-surface-sunken p-3 text-body-sm text-ink-900 font-sans">
                       {ser.markdown}
                     </pre>
                   ) : (
-                    <p className="whitespace-pre-wrap break-words text-xs text-slate-800">
+                    <p className="whitespace-pre-wrap break-words text-body-sm text-ink-900">
                       {ser.plainText || "No text was extracted."}
                     </p>
                   )}
                 </>
               ) : (
-                <p className="text-xs text-slate-500">Expand to load the extracted text.</p>
+                <p className="text-body-sm text-ink-500">Expand to load the extracted text.</p>
               )}
             </div>
           </details>
 
-          <details className="rounded-xl border-2 border-slate-200 bg-white">
-            <summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-xs font-bold text-slate-800">
+          <details className="rounded-control border-2 border-ink-200 bg-surface-raised">
+            <summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-body-sm font-bold text-ink-900">
               <span className="inline-flex items-center">
-                <MapPin className="h-4 w-4 mr-2 text-slate-400" />
+                <MapPin className="h-4 w-4 mr-2 text-ink-400" />
                 Question matching
               </span>
               {mappingBadge(mapping?.status)}
             </summary>
-            <div className="border-t-2 border-slate-100 p-3 space-y-2 text-xs text-slate-700">
-              {mapping?.reason ? <p>{mapping.reason}</p> : <p className="text-slate-500">No mapping reason recorded.</p>}
+            <div className="border-t-2 border-ink-100 p-3 space-y-2 text-body-sm text-ink-700">
+              {mapping?.reason ? <p>{mapping.reason}</p> : <p className="text-ink-500">No mapping reason recorded.</p>}
               {mapping?.status !== "MATCHED" ? (
-                <p className="inline-flex items-start gap-1.5 rounded-lg bg-amber-50 p-2 text-amber-800">
+                <p className="inline-flex items-start gap-1.5 rounded-base bg-warning-bg p-2 text-warning-fg">
                   <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                   This answer is not matched to a question, so it cannot be reviewed until matching succeeds.
                 </p>
@@ -167,19 +167,19 @@ export function SubjectiveAnswerPanel({ bundle }: SubjectiveAnswerPanelProps) {
         </section>
       ) : (
         <section className="space-y-2">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">Student answer</h4>
-          <p className="whitespace-pre-wrap break-words rounded-xl border-2 border-slate-200 bg-slate-50 p-3 text-sm text-slate-900">
+          <h4 className="text-body-sm font-bold uppercase tracking-wider text-ink-700">Student answer</h4>
+          <p className="whitespace-pre-wrap break-words rounded-control border-2 border-ink-200 bg-surface-sunken p-3 text-body text-ink-900">
             {submission.typedContent?.trim() || "No answer text was recorded."}
           </p>
         </section>
       )}
 
-      <details className="rounded-xl border-2 border-slate-200 bg-white">
-        <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 px-3 py-2.5 text-xs font-bold text-slate-800">
-          <Sparkles className="h-4 w-4 text-slate-400" />
+      <details className="rounded-control border-2 border-ink-200 bg-surface-raised">
+        <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 px-3 py-2.5 text-body-sm font-bold text-ink-900">
+          <Sparkles className="h-4 w-4 text-ink-400" />
           Technical provenance
         </summary>
-        <dl className="space-y-1 border-t-2 border-slate-100 p-3 text-[11px] text-slate-500">
+        <dl className="space-y-1 border-t-2 border-ink-100 p-3 text-body-sm text-ink-500">
           <div className="flex gap-2">
             <dt className="font-semibold">Submission format</dt>
             <dd>{submission.submissionFormat}</dd>

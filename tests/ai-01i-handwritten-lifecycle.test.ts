@@ -68,6 +68,13 @@ function makeAttempt(overrides: Record<string, unknown> = {}) {
     examId: "exam-1",
     studentId: OWNER,
     status: AttemptStatus.IN_PROGRESS,
+    /*
+     * B6: the upload route now enforces the same deadline gate the typed path
+     * already enforced, because a handwritten answer is still an answer.
+     * `serverDeadline` is non-nullable on ExamAttempt, so a fixture without it was
+     * not a faithful attempt — an hour ahead keeps these tests on the happy path.
+     */
+    serverDeadline: new Date(Date.now() + 60 * 60 * 1000),
     ...overrides,
   };
 }
@@ -338,7 +345,16 @@ describe("AI-01I Step C — security and ownership", () => {
 
     // Session student (OWNER) wins; the body-supplied studentId is ignored.
     expect(res.status).toBe(200);
+    // BLOB-DURABLE STORAGE: the third argument is now the server-sniffed MIME
+    // type rather than the client filename, so no client-supplied string reaches
+    // the storage key. This strengthens the original assertion: ownership comes
+    // from the session AND the filename never enters the key.
     expect(DocumentStorageService.generateStorageKey).toHaveBeenCalledWith(
+      OWNER,
+      ATTEMPT_ID,
+      "application/pdf"
+    );
+    expect(DocumentStorageService.generateStorageKey).not.toHaveBeenCalledWith(
       OWNER,
       ATTEMPT_ID,
       "a.pdf"

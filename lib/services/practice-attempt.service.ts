@@ -1,9 +1,10 @@
 import prisma from "@/lib/prisma";
 import { Prisma, PracticeAttemptStatus } from "@prisma/client";
+import { practicePaperService } from "./practice-paper.service";
 import {
-  getOwnedPracticePaper,
-  practicePaperService,
-} from "./practice-paper.service";
+  assertCanViewPracticePaper,
+  PracticeVisibilityError,
+} from "./practice-visibility.service";
 import {
   sanitizePracticeQuestionsForDelivery,
   serializeStudentAnswer,
@@ -223,10 +224,41 @@ async function loadAttemptForStudent(attemptId: string, studentId: string) {
 export async function startPracticeAttempt(
   paperId: string,
   studentId: string,
+  /** Server-derived from the verified session. Used only for the CLASS check. */
+  studentClassId?: string | null,
   ipAddress?: string | null
 ) {
-  // Throws PAPER_NOT_FOUND / FORBIDDEN if the student does not own this paper.
-  const paper = await getOwnedPracticePaper(paperId, studentId);
+  /*
+   * Visibility authorization, not ownership.
+   *
+   * This previously required OWNERSHIP, which made a CLASS-shared paper
+   * discoverable but unattemptable: a classmate could see it in the library and
+   * be refused when they pressed Start.
+   *
+   * `assertCanViewPracticePaper` allows the owner for both visibilities, plus
+   * actively-enrolled classmates when visibility is SHARED_CLASS. It still refuses
+   * someone else's PRIVATE paper and every cross-class case.
+   *
+   * What did NOT change: the attempt is created for `studentId` — whoever started
+   * it — never for the paper's owner. A classmate gets their OWN attempt and their
+   * OWN PracticeResult; the owner's answers and results stay theirs.
+   */
+  try {
+    await assertCanViewPracticePaper(paperId, { studentId, classId: studentClassId ?? null });
+  } catch (err) {
+    if (err instanceof PracticeVisibilityError) {
+      throw new PracticeAttemptError(err.message, err.code as never);
+    }
+    throw err;
+  }
+
+  const paper = await prisma.practicePaper.findUnique({
+    where: { id: paperId },
+    select: { id: true, status: true, durationMinutes: true },
+  });
+  if (!paper) {
+    throw new PracticeAttemptError("Practice paper not found.", "PAPER_NOT_FOUND");
+  }
 
   if (paper.status !== "ACTIVE") {
     throw new PracticeAttemptError("This practice paper is not active.", "PAPER_INACTIVE");
@@ -502,6 +534,12 @@ function toGradingSnapshot(raw: unknown): GradingSnapshot {
  * `UNANSWERED` recorded as an explicit wrong answer. Only the student's own
  * answer payload is ever accepted — never marks, isCorrect, grade, or AI fields.
  */
+/**
+ * Maximum stored length for a typed Practice answer. Mirrors the official exam
+ * autosave cap so the limit is identical across both domains.
+ */
+const MAX_TEXT_ANSWER_LENGTH = 10_000;
+
 function validateAnswerShape(
   type: string,
   input: { selectedOptions?: unknown; answerText?: string | null; numericAnswer?: number | null }
@@ -537,6 +575,54 @@ function validateAnswerShape(
       throw new PracticeAttemptError("Numerical answer must be a finite number.", "INVALID_ANSWER");
     }
     return { selectedOptions: [], answerText: null, numericAnswer: value };
+  }
+
+  /*
+   * Typed text answers.
+   *
+   * `answerText` existed on PracticeAttemptAnswer and was accepted at the HTTP
+   * boundary, but every branch above hard-forced it to null, so it was dead: a
+   * typed Practice answer could be sent and silently discarded. These two branches
+   * are what make it live.
+   *
+   * FILL_IN_BLANK is deterministic and is graded by the SHARED grader
+   * (grading.service -> gradeFillInBlank), so Practice and official mark a blank
+   * by exactly the same normalisation rules. One implementation, one set of rules.
+   *
+   * LONG_ANSWER / SHORT_ANSWER are accepted and persisted verbatim. Practice runs
+   * no AI evaluator, so nothing here produces marks from them: the answer is
+   * stored for the student to read back, and the grader returns UNANSWERED for
+   * them (grading.service has no text-essay branch). That is deliberate — it
+   * keeps Practice entirely clear of the official AI-evaluation-and-review
+   * surface, so a Practice paper can never acquire a marks path that bypasses
+   * `isAttemptSubjectiveReviewComplete`.
+   *
+   * Selecting options on a text question, or typing on a selection question, is
+   * silently ignored rather than rejected: the payload is cleared to the shape
+   * this type actually uses, so a stale field from a previous question type can
+   * never leak into grading.
+   */
+  if (type === "fill_in_blank" || type === "long_answer" || type === "short_answer") {
+    const raw = input.answerText;
+    const text = typeof raw === "string" ? raw : null;
+
+    // Bound the stored text. 10,000 matches the official autosave contract so a
+    // student moving between official and Practice sees the same limit.
+    if (text !== null && text.length > MAX_TEXT_ANSWER_LENGTH) {
+      throw new PracticeAttemptError(
+        `Answer is too long (maximum ${MAX_TEXT_ANSWER_LENGTH} characters).`,
+        "INVALID_ANSWER"
+      );
+    }
+
+    // A whitespace-only answer is stored as null so it counts as UNANSWERED
+    // rather than as a submitted-but-empty answer.
+    const trimmed = text === null ? null : text.trim();
+    return {
+      selectedOptions: [],
+      answerText: trimmed === null || trimmed.length === 0 ? null : trimmed,
+      numericAnswer: null,
+    };
   }
 
   throw new PracticeAttemptError(

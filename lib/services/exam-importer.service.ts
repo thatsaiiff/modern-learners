@@ -2,6 +2,7 @@ import * as cheerio from "cheerio";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { sanitizeQuestionHtml } from "./sanitizer.service";
+import { resolveFillInBlankKey } from "./fill-in-blank.service";
 import { QuestionType, QuestionDifficulty, PaperSourceType } from "@prisma/client";
 import { createQuestionPaper } from "./question-paper.service";
 
@@ -19,6 +20,7 @@ export const importedQuestionSchema = z.object({
     "true_false",
     "multiple_correct",
     "numerical",
+    "fill_in_blank",
     "short_answer",
     "long_answer",
     "image_based",
@@ -38,10 +40,23 @@ export const importedQuestionSchema = z.object({
       .optional(),
   }),
   options: z.array(importedOptionSchema).optional(),
+  /**
+   * The authoritative answer key, in the form appropriate to `type`:
+   *   true_false       -> boolean
+   *   numerical        -> number, or { value, unit?, tolerance? }
+   *   fill_in_blank    -> string, or string[] of accepted alternatives
+   *   objective types  -> absent; correctness lives on options[].correct
+   *
+   * The string and string[] members were added for fill_in_blank. See
+   * lib/services/fill-in-blank.service.ts for how alternatives are compared and
+   * for what normalisation is applied.
+   */
   answer: z
     .union([
       z.boolean(),
       z.number(),
+      z.string(),
+      z.array(z.string()),
       z.object({
         value: z.number(),
         unit: z.string().optional(),
@@ -49,6 +64,11 @@ export const importedQuestionSchema = z.object({
       }),
     ])
     .optional(),
+  /**
+   * fill_in_blank only. When true, case differences are significant. Defaults to
+   * false (case-insensitive).
+   */
+  caseSensitive: z.boolean().optional(),
   explanation: z.string().optional(),
   evaluation: z
     .object({
@@ -250,6 +270,25 @@ export function parseAndValidateExamHtml(htmlContent: string): ImportPreviewResu
       if (q.answer === undefined || q.answer === null) {
         errors.push(`Question #${qNum} (${q.id}): Numerical question must specify an answer value.`);
       }
+    } else if (q.type === "fill_in_blank") {
+      /*
+       * FILL_IN_BLANK must carry a usable answer key. A blank with no key can
+       * never be graded, and grading.service.ts scores it as UNANSWERED — which
+       * would silently cost a student marks for an authoring mistake. This is a
+       * BLOCKING import error, reported in the preview, so a paper is never
+       * created with an ungradable blank in it.
+       *
+       * The key is validated through the same resolver the grader uses, so the
+       * importer and the grader can never disagree about what counts as a key.
+       */
+      const key = resolveFillInBlankKey(q.answer, { caseSensitive: q.caseSensitive === true });
+      if (!key.hasKey) {
+        errors.push(
+          `Question #${qNum} (${q.id}): Fill in the blank must specify an answer as a string ` +
+            `(e.g. "answer": "Delhi") or an array of accepted alternatives ` +
+            `(e.g. "answer": ["Delhi", "New Delhi"]). A blank with no answer key can never be graded.`
+        );
+      }
     }
 
     // Sanitize options text if present
@@ -369,6 +408,9 @@ export async function confirmAndPersistQuestionPaper(
         options: q.options,
         answer: q.answer,
         explanation: q.explanation,
+        // Previously dropped, which silently disarmed rubric-guided evaluation.
+        evaluation: q.evaluation ?? null,
+        ...(q.type === "fill_in_blank" ? { caseSensitive: q.caseSensitive === true } : {}),
       })),
     },
     actor,

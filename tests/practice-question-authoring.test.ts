@@ -1723,8 +1723,26 @@ describe("B6.2 — edit fidelity and authoritative responses", () => {
  * here, in the Practice service.
  */
 describe("B6.3.1 — authoring rejects deferred question types", () => {
-  const DEFERRED = ["short_answer", "long_answer", "image_based"] as const;
+  /*
+   * CHANGED: Practice now supports typed answers, so short_answer and
+   * long_answer left the deferred set. `image_based` is the only remaining
+   * deferred type — Practice has no image understanding and nothing would score
+   * it, so it stays refused rather than being accepted and silently unscored.
+   *
+   * The refusal contract itself is UNCHANGED: a deferred type is still rejected
+   * with DEFERRED_QUESTION_TYPE and writes no row.
+   */
+  const DEFERRED = ["image_based"] as const;
 
+  /** Typed types that used to be deferred and are now accepted. */
+  const NOW_TYPED = ["short_answer", "long_answer", "fill_in_blank"] as const;
+
+  /**
+   * B4: a `fill_in_blank` now carries its accepted answers, because the validator
+   * requires them — a blank is marked by exact comparison, so a blank with no key
+   * can never be scored. The other two typed types have no key at all, so the
+   * fixture stays key-free for them.
+   */
   function deferredQuestion(type: string) {
     return {
       id: "Q-deferred",
@@ -1733,7 +1751,14 @@ describe("B6.3.1 — authoring rejects deferred question types", () => {
       marks: 2,
       question: { text: "<p>Explain in prose.</p>" },
       explanation: "Model answer.",
+      ...(type === "fill_in_blank" ? { answer: ["Delhi", "New Delhi"] } : {}),
     };
+  }
+
+  /** A blank with no accepted answer — the unmarkable-question shape. */
+  function answerlessBlank() {
+    const { answer: _drop, ...rest } = deferredQuestion("fill_in_blank") as Record<string, unknown>;
+    return rest;
   }
 
   it.each(DEFERRED)("refuses to add a %s question", async (type) => {
@@ -1749,21 +1774,101 @@ describe("B6.3.1 — authoring rejects deferred question types", () => {
     expect(questionRows).toHaveLength(before);
   });
 
+  it.each(NOW_TYPED)("NOW ACCEPTS a typed %s question and writes a row", async (type) => {
+    const before = questionRows.length;
+    await addQuestionToPracticePaper({
+      paperId: PAPER,
+      studentId: STUDENT,
+      question: deferredQuestion(type),
+    });
+    // The row exists AND the type round-trips into the stored snapshot, so the
+    // attempt runner can render the right control for it.
+    expect(questionRows).toHaveLength(before + 1);
+    const written = questionRows[questionRows.length - 1].questionSnapshot as { type?: string };
+    expect(written.type).toBe(type);
+  });
+
+  it("REFUSES a fill_in_blank with no accepted answer (B4)", async () => {
+    // The counterpart to the positive case above, and the reason B4 added the rule:
+    // without an answer the deterministic grader has nothing to compare against
+    // and must score the question as blank, so storing it would inflate the
+    // paper's marks with a question nobody can earn them for.
+    const before = questionRows.length;
+    await expect(
+      addQuestionToPracticePaper({
+        paperId: PAPER,
+        studentId: STUDENT,
+        question: answerlessBlank(),
+      })
+    ).rejects.toThrow(/at least one accepted answer/i);
+    expect(questionRows).toHaveLength(before);
+  });
+
+  it("REFUSES a fill_in_blank whose answers are all whitespace (B4)", async () => {
+    // Whitespace-only entries are as useless as none: the grader filters them, so
+    // accepting them here would pass validation and then score every student wrong.
+    const before = questionRows.length;
+    await expect(
+      addQuestionToPracticePaper({
+        paperId: PAPER,
+        studentId: STUDENT,
+        question: { ...deferredQuestion("fill_in_blank"), answer: ["   ", "\n"] },
+      })
+    ).rejects.toThrow(/at least one accepted answer/i);
+    expect(questionRows).toHaveLength(before);
+  });
+
+  it("ACCEPTS a blank whose key is a bare string (B4)", async () => {
+    // resolveFillInBlankKey tolerates this form, so the validator must too —
+    // otherwise an importer-authored blank would be rejected by the editor.
+    const before = questionRows.length;
+    await addQuestionToPracticePaper({
+      paperId: PAPER,
+      studentId: STUDENT,
+      question: { ...deferredQuestion("fill_in_blank"), answer: "Delhi" },
+    });
+    expect(questionRows).toHaveLength(before + 1);
+  });
+
+  it("ACCEPTS a blank whose key uses the { accepted } object form (B4)", async () => {
+    const before = questionRows.length;
+    await addQuestionToPracticePaper({
+      paperId: PAPER,
+      studentId: STUDENT,
+      question: { ...deferredQuestion("fill_in_blank"), answer: { accepted: ["Delhi"] } },
+    });
+    expect(questionRows).toHaveLength(before + 1);
+  });
+
+  it("a subjective question stores NO answer key (B4)", async () => {
+    // Practice never scores a typed answer, so persisting a key would imply one
+    // exists and would be compared against the student's prose.
+    await addQuestionToPracticePaper({
+      paperId: PAPER,
+      studentId: STUDENT,
+      question: deferredQuestion("long_answer"),
+    });
+    const written = questionRows[questionRows.length - 1].questionSnapshot as {
+      correctAnswer?: unknown;
+    };
+    expect(written.correctAnswer ?? null).toBeNull();
+  });
+
   it("the rejection message names the type and the supported types", async () => {
     await expect(
       addQuestionToPracticePaper({
         paperId: PAPER,
         studentId: STUDENT,
-        question: deferredQuestion("long_answer"),
+        question: deferredQuestion("image_based"),
       })
-    ).rejects.toThrow(/long_answer.*mcq/s);
+    ).rejects.toThrow(/image_based.*mcq/s);
   });
 
   it("the authoring API route maps it to 400 with the code", async () => {
     const res = await addRoute(
       new NextRequest("http://localhost/x", {
         method: "POST",
-        body: JSON.stringify({ question: deferredQuestion("short_answer") }),
+        body: JSON.stringify({ question: deferredQuestion("image_based") }),
       }),
       { params: Promise.resolve({ id: PAPER }) }
     );
@@ -1779,7 +1884,7 @@ describe("B6.3.1 — authoring rejects deferred question types", () => {
         paperId: PAPER,
         questionId: "q1",
         studentId: STUDENT,
-        patch: { type: "long_answer" },
+        patch: { type: "image_based" },
       })
     ).rejects.toMatchObject({ code: "DEFERRED_QUESTION_TYPE" });
     // The stored question is untouched.
@@ -1822,14 +1927,19 @@ describe("B6.3.1 — authoring rejects deferred question types", () => {
   });
 
   it("the shared validator still only WARNS for a deferred type (unchanged)", () => {
-    // Proof the validator contract was not altered: it is a warning, not an error.
+    // Proof the validator contract was not altered: a deferred type is a warning,
+    // never an error. The rejection is enforced at the service boundary
+    // (DEFERRED_QUESTION_TYPE), not here.
+    //
+    // CHANGED: short_answer is no longer deferred. `image_based` is the remaining
+    // deferred type, so that is what this assertion now demonstrates.
     const result = validatePracticeQuestion(
       {
         id: "Q-x",
-        type: "short_answer",
+        type: "image_based",
         difficulty: "easy",
         marks: 1,
-        question: { text: "<p>Explain.</p>" },
+        question: { text: "<p>Label the diagram.</p>" },
       },
       1
     );

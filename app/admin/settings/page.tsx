@@ -30,11 +30,16 @@ export default function AdminSettingsPage() {
         setIsLoading(true);
         const res = await fetch("/api/admin/settings");
         const data = await res.json();
-        if (data.success) {
-          setConfig(data.settings);
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || "Could not load settings.");
         }
+        setErrorMsg(null);
+        setConfig(data.settings);
       } catch (err) {
-        console.error("Failed to load settings:", err);
+        // Rendered as a banner below. Without this the page would show an EMPTY
+        // configuration form, which reads as "everything is set to nothing" and
+        // invites a save that overwrites real settings with blanks.
+        setErrorMsg(err instanceof Error ? err.message : "Could not load settings.");
       } finally {
         setIsLoading(false);
       }
@@ -76,8 +81,8 @@ export default function AdminSettingsPage() {
   if (isLoading || !config) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-3">
-        <div className="h-10 w-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-semibold text-slate-500">Loading system settings...</p>
+        <div className="h-10 w-10 border-4 border-brand-600 border-t-transparent rounded-pill animate-spin" />
+        <p className="text-body-sm font-semibold text-ink-500">Loading system settings...</p>
       </div>
     );
   }
@@ -87,11 +92,11 @@ export default function AdminSettingsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center">
-            <Settings className="h-6 w-6 mr-2 text-indigo-600" />
+          <h2 className="text-title-lg font-extrabold text-ink-900 tracking-tight flex items-center">
+            <Settings className="h-6 w-6 mr-2 text-brand-600" />
             System & Academic Settings
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+          <p className="text-body-sm sm:text-body text-ink-500 mt-1">
             Centralized database-backed configuration for branding, grading, exam rules, and privacy
           </p>
         </div>
@@ -100,7 +105,7 @@ export default function AdminSettingsPage() {
           onClick={handleSave}
           isLoading={isSaving}
           disabled={isSaving}
-          className="space-x-1.5 bg-indigo-600 hover:bg-indigo-700"
+          className="space-x-1.5 bg-brand-600 hover:bg-brand-700"
         >
           <Save className="h-4 w-4" />
           <span>Save Configuration</span>
@@ -109,28 +114,28 @@ export default function AdminSettingsPage() {
 
       {/* Notifications */}
       {saveSuccess && (
-        <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 flex items-start space-x-2 text-xs text-emerald-800">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+        <div className="rounded-control bg-success-bg border border-success-border p-4 flex items-start space-x-2 text-body-sm text-success-fg">
+          <CheckCircle2 className="h-4 w-4 text-success-fg shrink-0 mt-0.5" />
           <span>{saveSuccess}</span>
         </div>
       )}
 
       {errorMsg && (
-        <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 flex items-start space-x-2 text-xs text-rose-800">
-          <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+        <div className="rounded-control bg-danger-bg border border-danger-border p-4 flex items-start space-x-2 text-body-sm text-danger-fg">
+          <AlertCircle className="h-4 w-4 text-danger-fg shrink-0 mt-0.5" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {/* Tab Navigation */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-1.5 bg-slate-200/70 rounded-2xl">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-1.5 bg-ink-100/70 rounded-panel">
         <button
           type="button"
           onClick={() => setActiveTab("general")}
-          className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+          className={`py-2.5 px-3 rounded-control text-body-sm font-bold transition-all flex items-center justify-center space-x-1.5 ${
             activeTab === "general"
-              ? "bg-white text-indigo-700 shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-surface-raised text-brand-700 shadow-sm"
+              : "text-ink-500 hover:text-ink-900"
           }`}
         >
           <ShieldCheck className="h-4 w-4" />
@@ -140,10 +145,10 @@ export default function AdminSettingsPage() {
         <button
           type="button"
           onClick={() => setActiveTab("grading")}
-          className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+          className={`py-2.5 px-3 rounded-control text-body-sm font-bold transition-all flex items-center justify-center space-x-1.5 ${
             activeTab === "grading"
-              ? "bg-white text-indigo-700 shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-surface-raised text-brand-700 shadow-sm"
+              : "text-ink-500 hover:text-ink-900"
           }`}
         >
           <Award className="h-4 w-4" />
@@ -153,10 +158,10 @@ export default function AdminSettingsPage() {
         <button
           type="button"
           onClick={() => setActiveTab("examRules")}
-          className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+          className={`py-2.5 px-3 rounded-control text-body-sm font-bold transition-all flex items-center justify-center space-x-1.5 ${
             activeTab === "examRules"
-              ? "bg-white text-indigo-700 shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-surface-raised text-brand-700 shadow-sm"
+              : "text-ink-500 hover:text-ink-900"
           }`}
         >
           <BookOpen className="h-4 w-4" />
@@ -166,10 +171,10 @@ export default function AdminSettingsPage() {
         <button
           type="button"
           onClick={() => setActiveTab("privacy")}
-          className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+          className={`py-2.5 px-3 rounded-control text-body-sm font-bold transition-all flex items-center justify-center space-x-1.5 ${
             activeTab === "privacy"
-              ? "bg-white text-indigo-700 shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-surface-raised text-brand-700 shadow-sm"
+              : "text-ink-500 hover:text-ink-900"
           }`}
         >
           <Sliders className="h-4 w-4" />
@@ -182,15 +187,15 @@ export default function AdminSettingsPage() {
         {/* Tab 1: General & Academy Branding */}
         {activeTab === "general" && (
           <Card>
-            <CardHeader className="p-5 border-b border-slate-100">
-              <CardTitle className="text-base font-bold flex items-center">
-                <ShieldCheck className="h-4 w-4 mr-2 text-indigo-600" />
+            <CardHeader className="p-5 border-b border-ink-100">
+              <CardTitle className="text-body-md font-bold flex items-center">
+                <ShieldCheck className="h-4 w-4 mr-2 text-brand-600" />
                 Academy & Institution Branding
               </CardTitle>
             </CardHeader>
             <CardContent className="p-5 space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-700">Official Academy Name</label>
+                <label className="block text-body-sm font-semibold text-ink-700">Official Academy Name</label>
                 <input
                   type="text"
                   value={config.system.academyName}
@@ -200,13 +205,13 @@ export default function AdminSettingsPage() {
                       system: { ...config.system, academyName: e.target.value },
                     })
                   }
-                  className="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  className="h-11 w-full rounded-control border border-ink-300 px-3.5 text-body text-ink-900 focus:border-brand-600 focus:outline-none"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-700">Brand Subtitle / Tagline</label>
+                <label className="block text-body-sm font-semibold text-ink-700">Brand Subtitle / Tagline</label>
                 <input
                   type="text"
                   value={config.system.brandSubtitle}
@@ -216,13 +221,13 @@ export default function AdminSettingsPage() {
                       system: { ...config.system, brandSubtitle: e.target.value },
                     })
                   }
-                  className="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  className="h-11 w-full rounded-control border border-ink-300 px-3.5 text-body text-ink-900 focus:border-brand-600 focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-700">Contact Email</label>
+                  <label className="block text-body-sm font-semibold text-ink-700">Contact Email</label>
                   <input
                     type="email"
                     value={config.system.contactEmail}
@@ -232,12 +237,12 @@ export default function AdminSettingsPage() {
                         system: { ...config.system, contactEmail: e.target.value },
                       })
                     }
-                    className="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                    className="h-11 w-full rounded-control border border-ink-300 px-3.5 text-body text-ink-900 focus:border-brand-600 focus:outline-none"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-700">Contact Phone</label>
+                  <label className="block text-body-sm font-semibold text-ink-700">Contact Phone</label>
                   <input
                     type="text"
                     value={config.system.contactPhone}
@@ -247,7 +252,7 @@ export default function AdminSettingsPage() {
                         system: { ...config.system, contactPhone: e.target.value },
                       })
                     }
-                    className="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                    className="h-11 w-full rounded-control border border-ink-300 px-3.5 text-body text-ink-900 focus:border-brand-600 focus:outline-none"
                   />
                 </div>
               </div>
@@ -258,15 +263,15 @@ export default function AdminSettingsPage() {
         {/* Tab 2: Grading & Passing Thresholds */}
         {activeTab === "grading" && (
           <Card>
-            <CardHeader className="p-5 border-b border-slate-100">
-              <CardTitle className="text-base font-bold flex items-center">
-                <Award className="h-4 w-4 mr-2 text-indigo-600" />
+            <CardHeader className="p-5 border-b border-ink-100">
+              <CardTitle className="text-body-md font-bold flex items-center">
+                <Award className="h-4 w-4 mr-2 text-brand-600" />
                 Grading Tiers & Passing Percentage
               </CardTitle>
             </CardHeader>
             <CardContent className="p-5 space-y-4">
               <div className="space-y-1.5 max-w-xs">
-                <label className="block text-xs font-semibold text-slate-700">
+                <label className="block text-body-sm font-semibold text-ink-700">
                   Default Passing Percentage (%)
                 </label>
                 <input
@@ -283,26 +288,26 @@ export default function AdminSettingsPage() {
                       },
                     })
                   }
-                  className="h-11 w-full rounded-xl border border-slate-300 px-3.5 font-mono text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  className="h-11 w-full rounded-control border border-ink-300 px-3.5 font-mono text-body text-ink-900 focus:border-brand-600 focus:outline-none"
                   required
                 />
-                <p className="text-[11px] text-slate-400">Standard Modern Learners threshold is 80%</p>
+                <p className="text-body-sm text-ink-400">Standard Modern Learners threshold is 80%</p>
               </div>
 
               <div className="space-y-2 pt-2">
-                <label className="block text-xs font-semibold text-slate-700">
+                <label className="block text-body-sm font-semibold text-ink-700">
                   Standard Grade Ranges Mapping
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
                   {config.grading.defaultGradingTiers.map((tier, idx) => (
                     <div
                       key={idx}
-                      className="p-3 rounded-xl border border-slate-200 bg-slate-50 text-center text-xs space-y-1"
+                      className="p-3 rounded-control border border-ink-200 bg-surface-sunken text-center text-body-sm space-y-1"
                     >
-                      <p className="font-mono font-bold text-slate-900">
+                      <p className="font-mono font-bold text-ink-900">
                         {tier.min}% – {tier.max}%
                       </p>
-                      <p className="font-semibold text-indigo-700">{tier.label}</p>
+                      <p className="font-semibold text-brand-700">{tier.label}</p>
                     </div>
                   ))}
                 </div>
@@ -314,16 +319,16 @@ export default function AdminSettingsPage() {
         {/* Tab 3: Exam Rules */}
         {activeTab === "examRules" && (
           <Card>
-            <CardHeader className="p-5 border-b border-slate-100">
-              <CardTitle className="text-base font-bold flex items-center">
-                <BookOpen className="h-4 w-4 mr-2 text-indigo-600" />
+            <CardHeader className="p-5 border-b border-ink-100">
+              <CardTitle className="text-body-md font-bold flex items-center">
+                <BookOpen className="h-4 w-4 mr-2 text-brand-600" />
                 Examination Default Rules
               </CardTitle>
             </CardHeader>
             <CardContent className="p-5 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label className="block text-body-sm font-semibold text-ink-700">
                     Default Duration (Minutes)
                   </label>
                   <input
@@ -340,13 +345,13 @@ export default function AdminSettingsPage() {
                         },
                       })
                     }
-                    className="h-11 w-full rounded-xl border border-slate-300 px-3.5 font-mono text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                    className="h-11 w-full rounded-control border border-ink-300 px-3.5 font-mono text-body text-ink-900 focus:border-brand-600 focus:outline-none"
                     required
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label className="block text-body-sm font-semibold text-ink-700">
                     Official Attempt Selection Rule
                   </label>
                   <select
@@ -360,7 +365,7 @@ export default function AdminSettingsPage() {
                         },
                       })
                     }
-                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                    className="h-11 w-full rounded-control border border-ink-300 bg-surface-raised px-3.5 text-body text-ink-900 focus:border-brand-600 focus:outline-none"
                   >
                     <option value="BEST">Best Score (Highest %)</option>
                     <option value="LATEST">Latest Attempt</option>
@@ -376,17 +381,17 @@ export default function AdminSettingsPage() {
         {/* Tab 4: Privacy & Display Controls */}
         {activeTab === "privacy" && (
           <Card>
-            <CardHeader className="p-5 border-b border-slate-100">
-              <CardTitle className="text-base font-bold flex items-center">
-                <Sliders className="h-4 w-4 mr-2 text-indigo-600" />
+            <CardHeader className="p-5 border-b border-ink-100">
+              <CardTitle className="text-body-md font-bold flex items-center">
+                <Sliders className="h-4 w-4 mr-2 text-brand-600" />
                 Public Leaderboard & Privacy Settings
               </CardTitle>
             </CardHeader>
             <CardContent className="p-5 space-y-3">
-              <label className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+              <label className="flex items-center justify-between p-3.5 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
                 <div>
-                  <span className="font-bold text-xs text-slate-900 block">Enable Public Leaderboards</span>
-                  <span className="text-[11px] text-slate-500">Allow students to view class rankings</span>
+                  <span className="font-bold text-body-sm text-ink-900 block">Enable Public Leaderboards</span>
+                  <span className="text-body-sm text-ink-500">Allow students to view class rankings</span>
                 </div>
                 <input
                   type="checkbox"
@@ -397,14 +402,14 @@ export default function AdminSettingsPage() {
                       privacy: { ...config.privacy, leaderboardEnabled: e.target.checked },
                     })
                   }
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
                 />
               </label>
 
-              <label className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+              <label className="flex items-center justify-between p-3.5 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
                 <div>
-                  <span className="font-bold text-xs text-slate-900 block">Display Student Names</span>
-                  <span className="text-[11px] text-slate-500">Show names instead of masked anonymous IDs</span>
+                  <span className="font-bold text-body-sm text-ink-900 block">Display Student Names</span>
+                  <span className="text-body-sm text-ink-500">Show names instead of masked anonymous IDs</span>
                 </div>
                 <input
                   type="checkbox"
@@ -415,14 +420,14 @@ export default function AdminSettingsPage() {
                       privacy: { ...config.privacy, showName: e.target.checked },
                     })
                   }
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
                 />
               </label>
 
-              <label className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+              <label className="flex items-center justify-between p-3.5 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
                 <div>
-                  <span className="font-bold text-xs text-slate-900 block">Display Roll Numbers</span>
-                  <span className="text-[11px] text-slate-500">Show academic roll numbers</span>
+                  <span className="font-bold text-body-sm text-ink-900 block">Display Roll Numbers</span>
+                  <span className="text-body-sm text-ink-500">Show academic roll numbers</span>
                 </div>
                 <input
                   type="checkbox"
@@ -433,14 +438,14 @@ export default function AdminSettingsPage() {
                       privacy: { ...config.privacy, showRollNumber: e.target.checked },
                     })
                   }
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
                 />
               </label>
 
-              <label className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+              <label className="flex items-center justify-between p-3.5 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
                 <div>
-                  <span className="font-bold text-xs text-slate-900 block">Display Total Marks</span>
-                  <span className="text-[11px] text-slate-500">Show accumulated score values</span>
+                  <span className="font-bold text-body-sm text-ink-900 block">Display Total Marks</span>
+                  <span className="text-body-sm text-ink-500">Show accumulated score values</span>
                 </div>
                 <input
                   type="checkbox"
@@ -451,7 +456,7 @@ export default function AdminSettingsPage() {
                       privacy: { ...config.privacy, showMarks: e.target.checked },
                     })
                   }
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
                 />
               </label>
             </CardContent>

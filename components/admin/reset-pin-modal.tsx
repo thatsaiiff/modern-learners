@@ -74,7 +74,7 @@ export function ResetPinModal({
       description={`Set a new 4-digit numeric login PIN for ${studentName || "student"}.`}
     >
       {error && (
-        <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 p-3 flex items-start space-x-2 text-xs text-rose-700">
+        <div className="mb-4 rounded-base bg-danger-bg border border-danger-border p-3 flex items-start space-x-2 text-body-sm text-danger-fg">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
@@ -83,11 +83,11 @@ export function ResetPinModal({
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <label className="block text-sm font-medium text-slate-700">New 4-Digit PIN *</label>
+            <label className="block text-body font-medium text-ink-700">New 4-Digit PIN *</label>
             <button
               type="button"
               onClick={generateRandomPin}
-              className="text-xs text-indigo-600 hover:text-indigo-800 font-medium flex items-center"
+              className="text-body-sm text-brand-600 hover:text-brand-950 font-medium flex items-center"
             >
               <Sparkles className="h-3 w-3 mr-1" />
               Generate PIN
@@ -105,7 +105,7 @@ export function ResetPinModal({
           />
         </div>
 
-        <div className="flex justify-end space-x-2 pt-4 border-t border-slate-100">
+        <div className="flex justify-end space-x-2 pt-4 border-t border-ink-100">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>

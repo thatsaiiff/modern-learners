@@ -6,19 +6,33 @@ import {
   evaluateHandwrittenSubmissionDirect,
   HandwrittenEvaluationError,
 } from "@/lib/services/handwritten-evaluation.service";
+import { subjectiveEvaluationService } from "@/lib/services/subjective-evaluation.service";
+import { AiGatewayError } from "@/lib/ai/errors";
 
 /**
- * AI-01I Step F — admin evaluation trigger for handwritten submissions.
+ * Admin evaluation trigger for a subjective submission.
  *
- * A thin authenticated adapter. It performs NO evaluation work of its own:
- * resolver, SER parsing, mapping validation, prompt construction, gateway call,
- * marks clamping, stale-extraction checks, idempotency and provenance
- * persistence all belong to the Step E service and the Step D resolver.
+ * A thin authenticated adapter for BOTH source formats:
  *
- * Trust model: the only input is the submissionId from the URL. The request
- * body is never read, so a client cannot influence the extraction, the mapping,
- * the answer text, the marks, the prompt version or the evaluation variant. No
- * client value participates in authorization.
+ *   TYPED_TEXT           -> subjective-evaluation.service (AI-01C)
+ *   HANDWRITTEN_DOCUMENT -> handwritten-evaluation.service (AI-01I)
+ *
+ * It performs NO evaluation work of its own. For each format the service owns
+ * resolver, prompt construction, gateway call, marks clamping, idempotency and
+ * provenance persistence.
+ *
+ * The two engines share one response schema, one marks clamp, one AIEvaluation
+ * record and one review path, so a typed answer and a handwritten answer are
+ * reviewed identically by an admin and are indistinguishable to the result.
+ *
+ * Trust model: the only input is the submissionId from the URL. The request body
+ * is never read, so a client cannot influence the extraction, the mapping, the
+ * answer text, the marks, the prompt version or the evaluation variant. The
+ * source format is read from the persisted row, never from the client. No client
+ * value participates in authorization.
+ *
+ * The returned marks are ALWAYS proposed. Review remains the only path from an
+ * AI proposal to an official mark; see /api/admin/reviews/[submissionId].
  */
 
 /**
@@ -61,14 +75,50 @@ export async function POST(
     }
 
     if (submission.submissionFormat !== SubmissionFormat.HANDWRITTEN_DOCUMENT) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Submission is not a handwritten document and cannot be evaluated as one",
-          code: "NOT_HANDWRITTEN",
+      /*
+       * TYPED_TEXT is evaluated through the pre-existing AI-01C engine. This is
+       * not a new architecture: subjective-evaluation.service.ts is documented
+       * as the single shared engine for typed and handwritten answers, and
+       * teacher-review.service.ts already carries a typed branch for resolving a
+       * reviewable evaluation. Before typed answers had a create path this branch
+       * was unreachable from any student action.
+       */
+      if (submission.submissionFormat !== SubmissionFormat.TYPED_TEXT) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Submission has no evaluable answer source",
+            code: "NOT_EVALUABLE",
+          },
+          { status: 400 }
+        );
+      }
+
+      const evaluation = await subjectiveEvaluationService.evaluateSubmissionDirect(submissionId);
+      const job = await prisma.evaluationJob.findFirst({
+        where: { submissionId },
+        orderBy: { queuedAt: "desc" },
+        select: { id: true, status: true, promptVersion: true },
+      });
+
+      // Same explicit projection and same "these are NOT official marks" framing
+      // as the handwritten branch, so the two paths cannot drift apart.
+      return NextResponse.json({
+        success: true,
+        evaluation: {
+          submissionId: evaluation.submissionId,
+          evaluationId: evaluation.id,
+          jobId: job?.id ?? null,
+          status: job?.status ?? null,
+          proposedMarks: evaluation.proposedMarks,
+          maxMarks: evaluation.maxMarks,
+          confidence: evaluation.confidence,
+          promptVersion: job?.promptVersion ?? evaluation.promptVersion,
+          // Always null for a typed answer: there is no extraction.
+          extractionId: null,
+          mappingId: null,
         },
-        { status: 400 }
-      );
+      });
     }
 
     // submissionId only. No targetModel, no variant, no marks, no extraction.
@@ -113,11 +163,24 @@ export async function POST(
       );
     }
 
+    /*
+     * Typed-path gateway failure. The provider's own message can name hosts,
+     * models or key fragments, so it is never echoed — `sanitizeSecretString` has
+     * already run inside the gateway, but the raw error is not the contract.
+     */
+    if (err instanceof AiGatewayError) {
+      console.error("Typed evaluation gateway error:", err);
+      return NextResponse.json(
+        { success: false, error: "Evaluation service is temporarily unavailable", code: "AI_UNAVAILABLE" },
+        { status: 502 }
+      );
+    }
+
     // Unexpected: log server-side, return a generic message so no database
     // error, private path or stack trace reaches the client.
     console.error("POST /api/admin/submissions/:submissionId/evaluate error:", err);
     return NextResponse.json(
-      { success: false, error: "Failed to evaluate handwritten submission" },
+      { success: false, error: "Failed to evaluate submission" },
       { status: 500 }
     );
   }

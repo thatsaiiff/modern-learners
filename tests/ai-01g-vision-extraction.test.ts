@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { processVisionExtractionJob } from "@/lib/services/vision-extraction.service";
-import fs from "fs";
 import { EvaluationJobStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { DocumentStorageService } from "@/lib/services/document-storage.service";
@@ -15,17 +14,16 @@ vi.mock("@/lib/prisma", () => ({
   }
 }));
 
-vi.mock("fs", async () => ({
-    ...await vi.importActual("fs"),
-    promises: { readFile: vi.fn() }
-}));
+
 
 vi.mock("@/lib/ai", () => ({
     aiGateway: { generateStructured: vi.fn() }
 }));
 
 vi.mock("@/lib/services/document-storage.service", () => ({
-  DocumentStorageService: { getDocumentPath: vi.fn(), removeDocument: vi.fn() }
+  // BLOB-DURABLE STORAGE: the pipeline now reads through readDocument()
+  // against a private blob, never through a filesystem path.
+  DocumentStorageService: { readDocument: vi.fn(), getDocumentPath: vi.fn(), removeDocument: vi.fn() }
 }));
 
 describe("AI-01G — Vision Extraction Job", () => {
@@ -37,26 +35,26 @@ describe("AI-01G — Vision Extraction Job", () => {
   });
 
   it("should process document and persist SER in SubmissionDocument", async () => {
-    const mockSubmission = { 
-        id: "sub-1", 
-        documents: [{ id: "doc-1", storageKey: "test.pdf", pageCount: 1, mimeType: "application/pdf" }] 
+    const mockSubmission = {
+        id: "sub-1",
+        documents: [{ id: "doc-1", storageKey: "test.pdf", pageCount: 1, mimeType: "application/pdf" }]
     };
     const mockJob = { id: "job-1" };
-    
+
     vi.spyOn(prisma.subjectiveSubmission, 'findUnique').mockResolvedValue(mockSubmission as any);
     vi.spyOn(prisma.evaluationJob, 'create').mockResolvedValue(mockJob as any);
     vi.spyOn(prisma.evaluationJob, 'update').mockResolvedValue({} as any);
     vi.spyOn(prisma.submissionDocument, 'update').mockResolvedValue({} as any);
-    vi.spyOn(fs.promises, 'readFile').mockResolvedValue(Buffer.from("%PDF"));
-    vi.spyOn(DocumentStorageService, 'getDocumentPath').mockReturnValue("test.pdf");
+    vi.spyOn(DocumentStorageService, 'readDocument').mockResolvedValue(Buffer.from("%PDF"));
+
     vi.spyOn(aiGateway, 'generateStructured').mockResolvedValue({
-        data: { 
-            schemaVersion: "handwriting-ser-v1", 
-            documentId: "doc-1", 
-            pages: [{ pageNumber: 1, width: 100, height: 100, blocks: [{ type: "paragraph", text: "Test", bbox: {x:0, y:0, width:10, height:10}, confidence: 0.9}] }], 
-            plainText: "Test", 
-            markdown: "Test", 
-            overallConfidence: 0.9 
+        data: {
+            schemaVersion: "handwriting-ser-v1",
+            documentId: "doc-1",
+            pages: [{ pageNumber: 1, width: 100, height: 100, blocks: [{ type: "paragraph", text: "Test", bbox: {x:0, y:0, width:10, height:10}, confidence: 0.9}] }],
+            plainText: "Test",
+            markdown: "Test",
+            overallConfidence: 0.9
         },
         rawText: "{}",
         metadata: {
@@ -92,8 +90,8 @@ describe("AI-01G — Vision Extraction Job", () => {
       vi.spyOn(prisma.evaluationJob, 'create').mockResolvedValue({ id: "job-1" } as any);
       vi.spyOn(prisma.evaluationJob, 'update').mockResolvedValue({} as any);
       vi.spyOn(prisma.submissionDocument, 'update').mockResolvedValue({} as any);
-      vi.spyOn(fs.promises, 'readFile').mockResolvedValue(Buffer.from("%PDF"));
-      vi.spyOn(DocumentStorageService, 'getDocumentPath').mockReturnValue("test.pdf");
+      vi.spyOn(DocumentStorageService, 'readDocument').mockResolvedValue(Buffer.from("%PDF"));
+
       vi.spyOn(aiGateway, 'generateStructured').mockResolvedValue({
         data: {
           schemaVersion: "handwriting-ser-v1",

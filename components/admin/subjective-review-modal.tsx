@@ -179,30 +179,58 @@ export function SubjectiveReviewModal({
     >
       <div className="max-h-[75vh] overflow-y-auto space-y-4 pr-1">
         {isLoadingBundle ? (
-          <p className="inline-flex items-center py-6 text-sm text-slate-500">
+          <p className="inline-flex items-center py-6 text-body text-ink-500">
             <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Loading submission…
           </p>
         ) : loadError ? (
-          <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{loadError}</p>
+          <p className="rounded-control bg-danger-bg p-3 text-body text-danger-fg">{loadError}</p>
         ) : bundle ? (
           <>
-            <div className="rounded-xl border-2 border-slate-200 p-3 space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Question</p>
-              <p className="text-sm text-slate-900 whitespace-pre-wrap break-words">
+            <div className="rounded-control border-2 border-ink-200 p-3 space-y-1">
+              <p className="text-body-sm font-bold uppercase tracking-wider text-ink-500">Question</p>
+              <p className="text-body text-ink-900 whitespace-pre-wrap break-words">
                 {bundle.question.text || "Question text unavailable."}
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-body-sm text-ink-500">
                 Maximum marks: {maxMarks}
                 {bundle.question.type ? ` · ${bundle.question.type}` : ""}
               </p>
             </div>
 
+            {/*
+              REVIEW STATE, stated before any content.
+
+              A reviewer working a queue needs to know immediately whether this
+              submission still needs a decision or has already been reviewed. The
+              badge says which; the reason says why it might still be here.
+            */}
+            <div
+              className={`flex flex-wrap items-center gap-2 rounded-control border p-3 ${
+                bundle.review?.reviewedAt
+                  ? "border-success-border bg-success-bg"
+                  : "border-warning-border bg-warning-bg"
+              }`}
+            >
+              <Badge variant={bundle.review ? "success" : "warning"}>
+                {bundle.review ? "Reviewed" : "Awaiting your decision"}
+              </Badge>
+              <span
+                className={`text-body-sm ${
+                  bundle.review ? "text-success-fg" : "text-warning-fg"
+                }`}
+              >
+                {bundle.review?.reviewedAt
+                  ? "A decision has been recorded. This result counts towards the student's record."
+                  : "No decision recorded. The student's marks stay provisional until you choose."}
+              </span>
+            </div>
+
             <SubjectiveAnswerPanel bundle={bundle} />
 
             {/* AI PROPOSAL — explicitly not official */}
-            <section className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
+            <section className="rounded-control border-2 border-brand-200 bg-brand-50/40 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <p className="inline-flex items-center text-xs font-bold uppercase tracking-wider text-indigo-800">
+                <p className="inline-flex items-center text-body-sm font-bold uppercase tracking-wider text-brand-950">
                   <Sparkles className="h-3.5 w-3.5 mr-1.5" />
                   AI proposed
                 </p>
@@ -211,20 +239,20 @@ export function SubjectiveReviewModal({
 
               {bundle.evaluation ? (
                 <>
-                  <p className="text-2xl font-extrabold text-indigo-900">
+                  <p className="text-title-lg font-extrabold text-brand-950">
                     {bundle.evaluation.proposedMarks}
-                    <span className="text-base font-bold text-indigo-400"> / {bundle.evaluation.maxMarks}</span>
+                    <span className="text-body-md font-bold text-brand-700"> / {bundle.evaluation.maxMarks}</span>
                   </p>
-                  <p className="text-[11px] text-indigo-700">
+                  <p className="text-body-sm text-brand-700">
                     Confidence {(bundle.evaluation.confidence * 100).toFixed(0)}%
                     {bundle.evaluation.legibility ? ` · Legibility ${bundle.evaluation.legibility}` : ""}
                   </p>
-                  <p className="text-xs text-slate-800">{bundle.evaluation.positiveFeedback}</p>
+                  <p className="text-body-sm text-ink-900">{bundle.evaluation.positiveFeedback}</p>
 
                   {bundle.evaluation.improvementSuggestions.length > 0 ? (
-                    <div className="rounded-lg bg-white/70 p-2">
-                      <p className="text-[11px] font-bold uppercase text-slate-500">Suggestions</p>
-                      <ul className="mt-1 list-disc pl-4 text-[11px] text-slate-700 space-y-0.5">
+                    <div className="rounded-base bg-surface-raised/70 p-2">
+                      <p className="text-body-sm font-bold uppercase text-ink-500">Suggestions</p>
+                      <ul className="mt-1 list-disc pl-4 text-body-sm text-ink-700 space-y-0.5">
                         {bundle.evaluation.improvementSuggestions.map((s, i) => (
                           <li key={i}>{s}</li>
                         ))}
@@ -233,24 +261,24 @@ export function SubjectiveReviewModal({
                   ) : null}
 
                   {asArray<CriteriaEvaluation>(bundle.evaluation.criteriaEvaluations).length > 0 ? (
-                    <div className="rounded-lg bg-white/70 p-2 space-y-2">
-                      <p className="text-[11px] font-bold uppercase text-slate-500">Criteria &amp; evidence</p>
+                    <div className="rounded-base bg-surface-raised/70 p-2 space-y-2">
+                      <p className="text-body-sm font-bold uppercase text-ink-500">Criteria &amp; evidence</p>
                       {asArray<CriteriaEvaluation>(bundle.evaluation.criteriaEvaluations).map((c, i) => (
-                        <div key={i} className="text-[11px] text-slate-700 border-l-2 border-indigo-200 pl-2">
+                        <div key={i} className="text-body-sm text-ink-700 border-l-2 border-brand-200 pl-2">
                           <p className="font-semibold">
                             {c.title ?? c.criterionId ?? `Criterion ${i + 1}`} — {c.awardedMarks ?? 0} / {c.maxMarks ?? 0}
                           </p>
-                          {c.evidenceQuote ? <p className="italic text-slate-600">“{c.evidenceQuote}”</p> : null}
-                          {c.reasoning ? <p className="text-slate-600">{c.reasoning}</p> : null}
+                          {c.evidenceQuote ? <p className="italic text-ink-500">“{c.evidenceQuote}”</p> : null}
+                          {c.reasoning ? <p className="text-ink-500">{c.reasoning}</p> : null}
                         </div>
                       ))}
                     </div>
                   ) : null}
 
                   {asArray<Deduction>(bundle.evaluation.deductions).length > 0 ? (
-                    <div className="rounded-lg bg-rose-50/70 p-2">
-                      <p className="text-[11px] font-bold uppercase text-rose-600">Deductions</p>
-                      <ul className="mt-1 list-disc pl-4 text-[11px] text-rose-700">
+                    <div className="rounded-base bg-danger-bg/70 p-2">
+                      <p className="text-body-sm font-bold uppercase text-danger-fg">Deductions</p>
+                      <ul className="mt-1 list-disc pl-4 text-body-sm text-danger-fg">
                         {asArray<Deduction>(bundle.evaluation.deductions).map((d, i) => (
                           <li key={i}>
                             {d.category ?? "OTHER"} (−{d.pointsDeducted ?? 0}): {d.explanation}
@@ -261,9 +289,9 @@ export function SubjectiveReviewModal({
                   ) : null}
 
                   {asArray<unknown>(bundle.evaluation.uncertainties).length > 0 ? (
-                    <div className="rounded-lg bg-amber-50 p-2">
-                      <p className="text-[11px] font-bold uppercase text-amber-700">Flagged uncertainties</p>
-                      <ul className="mt-1 list-disc pl-4 text-[11px] text-amber-800">
+                    <div className="rounded-base bg-warning-bg p-2">
+                      <p className="text-body-sm font-bold uppercase text-warning-fg">Flagged uncertainties</p>
+                      <ul className="mt-1 list-disc pl-4 text-body-sm text-warning-fg">
                         {asArray<string>(bundle.evaluation.uncertainties).map((u, i) => (
                           <li key={i}>{u}</li>
                         ))}
@@ -271,12 +299,12 @@ export function SubjectiveReviewModal({
                     </div>
                   ) : null}
 
-                  <p className="break-all font-mono text-[10px] text-indigo-400">
+                  <p className="break-all text-label font-semibold text-ink-500">
                     evaluationId: {bundle.evaluation.id}
                   </p>
                 </>
               ) : (
-                <p className="text-xs text-slate-700">
+                <p className="text-body-sm text-ink-700">
                   No AI proposal is available for this answer. You can still set the official mark manually.
                 </p>
               )}
@@ -284,23 +312,23 @@ export function SubjectiveReviewModal({
 
             {/* TEACHER OFFICIAL */}
             {alreadyReviewed ? (
-              <section className="rounded-xl border-2 border-emerald-200 bg-emerald-50/50 p-3 space-y-1">
-                <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+              <section className="rounded-control border-2 border-success-border bg-success-bg/50 p-3 space-y-1">
+                <p className="text-body-sm font-bold uppercase tracking-wider text-success-fg">
                   Teacher official
                 </p>
-                <p className="text-2xl font-extrabold text-emerald-900">
+                <p className="text-title-lg font-extrabold text-success-fg">
                   {review?.officialMarks}
-                  <span className="text-base font-bold text-emerald-500"> / {review?.maxMarks}</span>
+                  <span className="text-body-md font-bold text-success-fg"> / {review?.maxMarks}</span>
                 </p>
-                <p className="text-[11px] text-emerald-800">
+                <p className="text-body-sm text-success-fg">
                   {review?.action}
                   {review?.marksModified ? " · adjusted by teacher" : ""}
                   {typeof review?.scoreDelta === "number" ? ` · change ${review.scoreDelta}` : ""}
                 </p>
                 {review?.teacherNotes ? (
-                  <p className="text-xs text-slate-700">Reason: {review.teacherNotes}</p>
+                  <p className="text-body-sm text-ink-700">Reason: {review.teacherNotes}</p>
                 ) : null}
-                <p className="text-[11px] text-slate-500">
+                <p className="text-body-sm text-ink-500">
                   This answer has already been reviewed and cannot be changed.
                 </p>
               </section>
@@ -308,15 +336,15 @@ export function SubjectiveReviewModal({
 
             {error ? (
               <div className="space-y-2">
-                <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>
+                <p className="rounded-control bg-danger-bg p-3 text-body text-danger-fg">{error}</p>
                 {isStaleMessage(error) ? (
-                  <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
+                  <p className="rounded-control bg-warning-bg p-3 text-body-sm text-warning-fg">
                     This evaluation is no longer current. Reload and review the latest evaluation. The
                     review was not saved and nothing was retried automatically.
                   </p>
                 ) : null}
                 {isDuplicateMessage(error) ? (
-                  <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
+                  <p className="rounded-control bg-warning-bg p-3 text-body-sm text-warning-fg">
                     This answer was reviewed by someone else while you were working. Reload to see the
                     saved decision.
                   </p>
@@ -325,13 +353,13 @@ export function SubjectiveReviewModal({
             ) : null}
 
             {success ? (
-              <p className="inline-flex items-center rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">
+              <p className="inline-flex items-center rounded-control bg-success-bg p-3 text-body text-success-fg">
                 <CheckCircle2 className="h-4 w-4 mr-2" /> {success}
               </p>
             ) : null}
 
             {!bundle.reviewable && !alreadyReviewed ? (
-              <p className="inline-flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
+              <p className="inline-flex items-start gap-2 rounded-control bg-warning-bg p-3 text-body-sm text-warning-fg">
                 <ShieldAlert className="h-4 w-4 mt-0.5 shrink-0" />
                 <span>
                   {bundle.reviewBlockReason ||
@@ -345,12 +373,12 @@ export function SubjectiveReviewModal({
 
       {/* Sticky decision area keeps the primary actions reachable on a phone. */}
       {bundle && !alreadyReviewed ? (
-        <div className="sticky bottom-0 -mx-4 mt-4 border-t-2 border-slate-100 bg-white px-4 py-3 space-y-3">
+        <div className="sticky bottom-0 -mx-4 mt-4 border-t-2 border-ink-100 bg-surface-raised px-4 py-3 space-y-3">
           {action === "MODIFIED" ? (
             <div className="space-y-1.5">
               <label
                 htmlFor="subjective-official-marks"
-                className="block text-xs font-bold uppercase tracking-wider text-slate-700"
+                className="block text-body-sm font-bold uppercase tracking-wider text-ink-700"
               >
                 Official marks (0 – {maxMarks})
               </label>
@@ -363,12 +391,12 @@ export function SubjectiveReviewModal({
                 step="0.5"
                 value={marks}
                 onChange={(e) => setMarks(e.target.value)}
-                className={`flex h-11 w-full rounded-xl border-2 bg-white px-3 text-sm text-slate-900 ${
-                  marksValid || marks === "" ? "border-slate-300" : "border-rose-500"
+                className={`flex h-11 w-full rounded-control border-2 bg-surface-raised px-3 text-body text-ink-900 ${
+                  marksValid || marks === "" ? "border-ink-300" : "border-danger-fg"
                 }`}
               />
               {!marksValid && marks !== "" ? (
-                <p className="text-xs text-rose-600">
+                <p className="text-body-sm text-danger-fg">
                   Enter a value between 0 and {maxMarks}.
                 </p>
               ) : null}
@@ -379,7 +407,7 @@ export function SubjectiveReviewModal({
             <div className="space-y-1.5">
               <label
                 htmlFor="subjective-reject-reason"
-                className="block text-xs font-bold uppercase tracking-wider text-slate-700"
+                className="block text-body-sm font-bold uppercase tracking-wider text-ink-700"
               >
                 Reason for rejection
               </label>
@@ -388,13 +416,13 @@ export function SubjectiveReviewModal({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 rows={3}
-                className={`w-full rounded-xl border-2 bg-white p-3 text-sm text-slate-900 ${
-                  reasonValid || reason === "" ? "border-slate-300" : "border-rose-500"
+                className={`w-full rounded-control border-2 bg-surface-raised p-3 text-body text-ink-900 ${
+                  reasonValid || reason === "" ? "border-ink-300" : "border-danger-fg"
                 }`}
                 placeholder="Explain why this answer is being rejected"
               />
               {!reasonValid && reason !== "" ? (
-                <p className="text-xs text-rose-600">Please give at least 3 characters.</p>
+                <p className="text-body-sm text-danger-fg">Please give at least 3 characters.</p>
               ) : null}
             </div>
           ) : null}
@@ -405,7 +433,7 @@ export function SubjectiveReviewModal({
               size="sm"
               onClick={() => setAction(action === "APPROVED" ? null : "APPROVED")}
               disabled={!canAct || (action !== null && action !== "APPROVED")}
-              className={`h-11 ${action === "APPROVED" ? "bg-emerald-600" : ""}`}
+              className={`h-11 ${action === "APPROVED" ? "bg-success-fg" : ""}`}
             >
               <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" /> Approve AI marks
             </Button>
@@ -425,7 +453,7 @@ export function SubjectiveReviewModal({
               size="sm"
               onClick={() => setAction(action === "REJECTED" ? null : "REJECTED")}
               disabled={!canAct || (action !== null && action !== "REJECTED")}
-              className="h-11 text-rose-700 border-rose-200 hover:bg-rose-50"
+              className="h-11 text-danger-fg border-danger-border hover:bg-danger-bg"
             >
               <XCircle className="h-3.5 w-3.5 mr-1.5" /> Reject
             </Button>

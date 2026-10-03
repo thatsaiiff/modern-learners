@@ -1073,16 +1073,29 @@ export interface AuthoredPracticeQuestionView {
 }
 
 /**
- * B6.2 — the ordered, owner-facing authored view of a paper's live questions.
+ * B6.2 — the ordered, OWNER-facing authored view of a paper's live questions.
  *
- * Deliberately performs NO ownership check: every caller here has already
- * authorised the student. It exists so that the authoring MUTATIONS can return
- * exactly the list the server component would render, which is what lets the
- * editor reconcile its local state from a mutation response instead of guessing
- * (B2). Reusing one function also guarantees the mutation response and the
- * server page can never drift apart in shape.
+ * SECURITY (fixed 2026-10-03): this function used to be exported with no
+ * ownership check at all, on the reasoning that "every caller has already
+ * authorised the student". That reasoning was true only by CALL ORDERING: the
+ * three authoring routes each call a mutation service first, and that mutation
+ * asserts ownership inside its transaction, so the throw prevented this read.
+ *
+ * Call ordering is not a security control. Any future route, script, or admin
+ * surface that reached this function before an authorising call would have
+ * returned a student's COMPLETE ANSWER KEY to whoever asked.
+ *
+ * The check now lives INSIDE the function, so the guarantee is structural:
+ * there is no exported path to an authored view that does not prove ownership
+ * first. `getAuthoredQuestionViewsUnchecked` is module-private and reachable only
+ * from code that has already established ownership in this module.
+ *
+ * It still exists as one function so the authoring mutations return exactly the
+ * list the server page renders, which is what lets the editor reconcile its local
+ * state from a mutation response instead of guessing (B2), and guarantees the two
+ * can never drift apart in shape.
  */
-export async function getAuthoredQuestionViews(
+async function getAuthoredQuestionViewsUnchecked(
   paperId: string
 ): Promise<AuthoredPracticeQuestionView[]> {
   const rows = await prisma.practicePaperQuestion.findMany({
@@ -1099,6 +1112,23 @@ export async function getAuthoredQuestionViews(
   }));
 }
 
+/**
+ * The ONLY exported route to an authored question view.
+ *
+ * `studentId` is server-derived from the verified session at every call site and is
+ * never taken from a request body. Ownership is asserted here, before the read, so
+ * a caller cannot obtain an answer key by supplying another student's paper id.
+ *
+ * Throws PAPER_NOT_FOUND / FORBIDDEN via getOwnedPracticePaper.
+ */
+export async function getAuthoredQuestionViews(
+  paperId: string,
+  studentId: string
+): Promise<AuthoredPracticeQuestionView[]> {
+  await getOwnedPracticePaper(paperId, studentId);
+  return getAuthoredQuestionViewsUnchecked(paperId);
+}
+
 export async function listPracticeQuestionsForAuthoring(
   paperId: string,
   studentId: string
@@ -1108,7 +1138,7 @@ export async function listPracticeQuestionsForAuthoring(
 
   return {
     paper: { id: paper.id, title: paper.title, practiceCode: paper.practiceCode, status: paper.status },
-    questions: await getAuthoredQuestionViews(paperId),
+    questions: await getAuthoredQuestionViewsUnchecked(paperId),
   };
 }
 

@@ -15,6 +15,10 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LoadingState } from "@/components/ui/loading-state";
+import { ErrorState } from "@/components/ui/error-state";
+import { EmptyState } from "@/components/ui/empty-state";
+import { useToast } from "@/components/ui/toast";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AddStudentModal } from "@/components/admin/add-student-modal";
@@ -37,12 +41,15 @@ interface StudentItem {
 }
 
 export default function StudentsManagementPage() {
+  const toast = useToast();
   const [students, setStudents] = useState<StudentItem[]>([]);
   const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 20, totalPages: 1 });
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [isLoading, setIsLoading] = useState(true);
+  /** Load failure, surfaced rather than swallowed into the console. */
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Modals
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -64,12 +71,15 @@ export default function StudentsManagementPage() {
       const res = await fetch(`/api/students?${params.toString()}`);
       const data = await res.json();
 
-      if (data.success) {
-        setStudents(data.students);
-        setPagination(data.pagination);
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Could not load students.");
       }
+
+      setLoadError(null);
+      setStudents(data.students);
+      setPagination(data.pagination);
     } catch (err) {
-      console.error("Failed to load students:", err);
+      setLoadError(err instanceof Error ? err.message : "Could not load students.");
     } finally {
       setIsLoading(false);
     }
@@ -98,11 +108,18 @@ export default function StudentsManagementPage() {
         body: JSON.stringify({ status: nextStatus }),
       });
       const data = await res.json();
-      if (data.success) {
-        fetchStudents(pagination.page);
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Could not update the student status.");
       }
+      toast.success("Status updated", "The change is saved.");
+      await fetchStudents(pagination.page);
     } catch (err) {
-      console.error("Failed to update status:", err);
+      // A status toggle that fails silently is a trap: the row still shows the old
+      // status with no indication that nothing happened.
+      toast.error(
+        "Could not update status",
+        err instanceof Error ? err.message : "Please try again."
+      );
     }
   };
 
@@ -111,11 +128,11 @@ export default function StudentsManagementPage() {
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center">
-            <Users className="h-6 w-6 mr-2 text-indigo-600" />
+          <h2 className="text-title-lg font-extrabold text-ink-900 tracking-tight flex items-center">
+            <Users className="h-6 w-6 mr-2 text-brand-600" />
             Student Management
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+          <p className="text-body-sm sm:text-body text-ink-500 mt-1">
             Enrolled students across Class 6–10 with permanent IDs and academic roll numbers
           </p>
         </div>
@@ -123,7 +140,7 @@ export default function StudentsManagementPage() {
         <div className="flex items-center space-x-2">
           <Link href="/admin/students/promotion">
             <Button variant="outline" size="sm" className="space-x-1.5">
-              <GraduationCap className="h-4 w-4 text-indigo-600" />
+              <GraduationCap className="h-4 w-4 text-brand-600" />
               <span>Promotion & Rollback</span>
             </Button>
           </Link>
@@ -138,13 +155,13 @@ export default function StudentsManagementPage() {
       <Card>
         <CardContent className="p-4 flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-ink-400" />
             <input
               type="text"
               placeholder="Search by name, roll number (e.g. 08-2627-001) or ID..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-11 pl-10 pr-4 rounded-lg border border-slate-300 text-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full h-11 pl-10 pr-4 rounded-base border border-ink-300 text-body focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
             />
           </div>
 
@@ -152,7 +169,7 @@ export default function StudentsManagementPage() {
             <select
               value={classFilter}
               onChange={(e) => setClassFilter(e.target.value)}
-              className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 focus:border-indigo-600 focus:outline-none"
+              className="h-11 rounded-base border border-ink-300 bg-surface-raised px-3 text-body text-ink-700 focus:border-brand-600 focus:outline-none"
             >
               <option value="all">All Classes</option>
               <option value="6">Class 6</option>
@@ -165,7 +182,7 @@ export default function StudentsManagementPage() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 focus:border-indigo-600 focus:outline-none"
+              className="h-11 rounded-base border border-ink-300 bg-surface-raised px-3 text-body text-ink-700 focus:border-brand-600 focus:outline-none"
             >
               <option value="all">All Statuses</option>
               <option value="ACTIVE">Active</option>
@@ -177,60 +194,62 @@ export default function StudentsManagementPage() {
 
       {/* Students List — Hybrid Desktop Table & Mobile Touch Cards */}
       <Card>
-        <CardHeader className="p-4 sm:p-5 border-b border-slate-100 flex flex-row items-center justify-between">
-          <CardTitle className="text-sm font-bold text-slate-800">
+        <CardHeader className="p-4 sm:p-5 border-b border-ink-100 flex flex-row items-center justify-between">
+          <CardTitle className="text-body font-bold text-ink-900">
             Total Students: <span className="tabular-nums">{pagination.total}</span>
           </CardTitle>
           {pagination.total > 0 && (
-            <span className="text-xs text-slate-400 tabular-nums font-medium">
+            <span className="text-body-sm text-ink-400 tabular-nums font-medium">
               Page {pagination.page} of {pagination.totalPages}
             </span>
           )}
         </CardHeader>
         <CardContent className="p-0">
           {isLoading ? (
-            <div className="text-center py-12 text-slate-400 text-xs">
-              <div className="h-8 w-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-              Loading students list...
-            </div>
+            <LoadingState label="Loading students list..." className="py-12" />
+          ) : loadError ? (
+            <ErrorState
+              title="Could not load students"
+              description={loadError}
+              onRetry={() => void fetchStudents(1)}
+              retryLabel="Retry"
+            />
           ) : students.length === 0 ? (
-            <div className="text-center py-12 text-slate-500">
-              <Users className="h-8 w-8 mx-auto text-slate-300 mb-2" />
-              <p className="font-bold text-sm text-slate-700">No students found</p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Add your first student to begin managing tuition classes.
-              </p>
-            </div>
+            <EmptyState
+              icon={<Users className="h-6 w-6 text-ink-300" aria-hidden="true" />}
+              title="No students found"
+              description="Add your first student to begin managing tuition classes."
+            />
           ) : (
             <>
               {/* Mobile Touch Cards (< md) */}
-              <div className="md:hidden divide-y divide-slate-100">
+              <div className="md:hidden divide-y divide-ink-100">
                 {students.map((student) => (
-                  <div key={student.id} className="p-4 space-y-3 hover:bg-slate-50/70 transition">
+                  <div key={student.id} className="p-4 space-y-3 hover:bg-surface-sunken/70 transition">
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-0.5 min-w-0 flex-1">
                         <div className="flex items-center space-x-2">
-                          <h4 className="font-bold text-sm text-slate-900 truncate">{student.name}</h4>
+                          <h4 className="font-bold text-body text-ink-900 truncate">{student.name}</h4>
                           {student.status === "ACTIVE" ? (
                             <Badge variant="success">Active</Badge>
                           ) : (
                             <Badge variant="danger">Inactive</Badge>
                           )}
                         </div>
-                        <p className="text-xs text-slate-500 font-mono tabular-nums">
-                          ID: <span className="text-indigo-600 font-bold">{student.studentCode}</span> • Roll: {student.rollNumber}
+                        <p className="text-body-sm text-ink-500 font-mono tabular-nums">
+                          ID: <span className="text-brand-600 font-bold">{student.studentCode}</span> • Roll: {student.rollNumber}
                         </p>
-                        <p className="text-[11px] text-slate-400">
+                        <p className="text-body-sm text-ink-400">
                           {student.className} • Session {student.sessionName}
                         </p>
                       </div>
                     </div>
 
                     {/* Action Buttons with 44px min touch targets */}
-                    <div className="flex items-center justify-end space-x-1.5 pt-1 border-t border-slate-100">
+                    <div className="flex items-center justify-end space-x-1.5 pt-1 border-t border-ink-100">
                       <Link href={`/admin/students/${student.id}`}>
-                        <Button size="sm" variant="outline" className="h-9 px-3 text-xs space-x-1">
-                          <Eye className="h-3.5 w-3.5 text-indigo-600" />
+                        <Button size="sm" variant="outline" className="h-9 px-3 text-body-sm space-x-1">
+                          <Eye className="h-3.5 w-3.5 text-brand-600" />
                           <span>Profile</span>
                         </Button>
                       </Link>
@@ -238,16 +257,16 @@ export default function StudentsManagementPage() {
                         size="sm"
                         variant="outline"
                         onClick={() => setEditStudent(student)}
-                        className="h-9 px-3 text-xs space-x-1"
+                        className="h-9 px-3 text-body-sm space-x-1"
                       >
-                        <Pencil className="h-3.5 w-3.5 text-indigo-600" />
+                        <Pencil className="h-3.5 w-3.5 text-brand-600" />
                         <span>Edit</span>
                       </Button>
                       <Button
                         size="sm"
                         variant="outline"
                         onClick={() => setResetPinStudent({ id: student.id, name: student.name })}
-                        className="h-9 px-2.5 text-xs text-amber-700"
+                        className="h-9 px-2.5 text-body-sm text-warning-fg"
                         title="Reset PIN"
                       >
                         <KeyRound className="h-3.5 w-3.5" />
@@ -256,10 +275,10 @@ export default function StudentsManagementPage() {
                         size="sm"
                         variant="outline"
                         onClick={() => toggleStudentStatus(student)}
-                        className={`h-9 px-2.5 text-xs ${
+                        className={`h-9 px-2.5 text-body-sm ${
                           student.status === "ACTIVE"
-                            ? "text-rose-600 hover:bg-rose-50"
-                            : "text-emerald-700 hover:bg-emerald-50"
+                            ? "text-danger-fg hover:bg-danger-bg"
+                            : "text-success-fg hover:bg-success-bg"
                         }`}
                         title={student.status === "ACTIVE" ? "Deactivate" : "Activate"}
                       >
@@ -272,30 +291,30 @@ export default function StudentsManagementPage() {
 
               {/* Desktop Table View (>= md) */}
               <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left text-xs sm:text-sm text-slate-600">
-                  <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+                <table className="w-full text-left text-body-sm sm:text-body text-ink-500">
+                  <thead className="bg-surface-sunken text-body-sm font-bold text-ink-500 uppercase tracking-wider border-b border-ink-200">
                     <tr>
-                      <th className="px-4 py-3.5">Student ID</th>
-                      <th className="px-4 py-3.5">Student Name</th>
-                      <th className="px-4 py-3.5">Roll Number</th>
-                      <th className="px-4 py-3.5">Class</th>
-                      <th className="px-4 py-3.5">Session</th>
-                      <th className="px-4 py-3.5">Status</th>
-                      <th className="px-4 py-3.5 text-right">Actions</th>
+                      <th scope="col" className="px-4 py-3.5">Student ID</th>
+                      <th scope="col" className="px-4 py-3.5">Student Name</th>
+                      <th scope="col" className="px-4 py-3.5">Roll Number</th>
+                      <th scope="col" className="px-4 py-3.5">Class</th>
+                      <th scope="col" className="px-4 py-3.5">Session</th>
+                      <th scope="col" className="px-4 py-3.5">Status</th>
+                      <th scope="col" className="px-4 py-3.5 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-ink-100">
                     {students.map((student) => (
-                      <tr key={student.id} className="hover:bg-slate-50/70 transition">
-                        <td className="px-4 py-3.5 font-mono text-xs font-bold text-indigo-700 tabular-nums">
+                      <tr key={student.id} className="hover:bg-surface-sunken/70 transition">
+                        <td className="px-4 py-3.5 font-mono text-body-sm font-bold text-brand-700 tabular-nums">
                           {student.studentCode}
                         </td>
-                        <td className="px-4 py-3.5 font-bold text-slate-900">{student.name}</td>
-                        <td className="px-4 py-3.5 font-mono text-xs font-medium text-slate-700 tabular-nums">
+                        <td className="px-4 py-3.5 font-bold text-ink-900">{student.name}</td>
+                        <td className="px-4 py-3.5 font-mono text-body-sm font-medium text-ink-700 tabular-nums">
                           {student.rollNumber}
                         </td>
-                        <td className="px-4 py-3.5 font-medium text-slate-800">{student.className}</td>
-                        <td className="px-4 py-3.5 text-xs text-slate-500">{student.sessionName}</td>
+                        <td className="px-4 py-3.5 font-medium text-ink-900">{student.className}</td>
+                        <td className="px-4 py-3.5 text-body-sm text-ink-500">{student.sessionName}</td>
                         <td className="px-4 py-3.5">
                           {student.status === "ACTIVE" ? (
                             <Badge variant="success">Active</Badge>
@@ -305,9 +324,9 @@ export default function StudentsManagementPage() {
                         </td>
                         <td className="px-4 py-3.5 text-right space-x-1">
                           <Link href={`/admin/students/${student.id}`}>
-                            <button
+                            <button aria-label="View Full Profile & History"
                               title="View Full Profile & History"
-                              className="p-2 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition min-h-[36px] min-w-[36px]"
+                              className="p-2 rounded-base text-ink-500 hover:text-brand-600 hover:bg-brand-50 transition min-h-11 min-w-11"
                             >
                               <Eye className="h-4 w-4" />
                             </button>
@@ -315,7 +334,7 @@ export default function StudentsManagementPage() {
                           <button
                             onClick={() => setEditStudent(student)}
                             title="Edit Student Name"
-                            className="p-2 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition min-h-[36px] min-w-[36px]"
+                            className="p-2 rounded-base text-ink-500 hover:text-brand-600 hover:bg-brand-50 transition min-h-11 min-w-11"
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
@@ -324,7 +343,7 @@ export default function StudentsManagementPage() {
                               setResetPinStudent({ id: student.id, name: student.name })
                             }
                             title="Reset PIN"
-                            className="p-2 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 transition min-h-[36px] min-w-[36px]"
+                            className="p-2 rounded-base text-ink-500 hover:text-warning-fg hover:bg-warning-bg transition min-h-11 min-w-11"
                           >
                             <KeyRound className="h-4 w-4" />
                           </button>
@@ -335,10 +354,10 @@ export default function StudentsManagementPage() {
                                 ? "Deactivate Student"
                                 : "Reactivate Student"
                             }
-                            className={`p-2 rounded-lg transition min-h-[36px] min-w-[36px] ${
+                            className={`p-2 rounded-base transition min-h-11 min-w-11 ${
                               student.status === "ACTIVE"
-                                ? "text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                                : "text-emerald-600 hover:bg-emerald-50"
+                                ? "text-ink-400 hover:text-danger-fg hover:bg-danger-bg"
+                                : "text-success-fg hover:bg-success-bg"
                             }`}
                           >
                             <ShieldAlert className="h-4 w-4" />
@@ -354,8 +373,8 @@ export default function StudentsManagementPage() {
 
           {/* Pagination Controls */}
           {pagination.totalPages > 1 && (
-            <div className="p-4 border-t border-slate-100 flex items-center justify-between">
-              <span className="text-xs text-slate-500">
+            <div className="p-4 border-t border-ink-100 flex items-center justify-between">
+              <span className="text-body-sm text-ink-500">
                 Showing {(pagination.page - 1) * pagination.limit + 1} to{" "}
                 {Math.min(pagination.page * pagination.limit, pagination.total)} of{" "}
                 {pagination.total} students

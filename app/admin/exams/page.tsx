@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { FileText, Upload, Eye, Plus, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ErrorState } from "@/components/ui/error-state";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -29,6 +30,8 @@ export default function ExamsListPage() {
   const [exams, setExams] = useState<ExamItem[]>([]);
   const [classFilter, setClassFilter] = useState<string>("all");
   const [isLoading, setIsLoading] = useState(true);
+  /** Load failure, surfaced rather than swallowed into the console. */
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchExams = useCallback(async () => {
     try {
@@ -39,11 +42,15 @@ export default function ExamsListPage() {
       const res = await fetch(`/api/exams?${params.toString()}`);
       const data = await res.json();
 
-      if (data.success) {
-        setExams(data.exams);
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Could not load exams.");
       }
+
+      setLoadError(null);
+      setExams(data.exams);
+
     } catch (err) {
-      console.error("Failed to fetch exams:", err);
+      setLoadError(err instanceof Error ? err.message : "Could not load exams.");
     } finally {
       setIsLoading(false);
     }
@@ -58,18 +65,18 @@ export default function ExamsListPage() {
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center">
-            <FileText className="h-6 w-6 mr-2 text-indigo-600" />
+          <h2 className="text-title-lg font-extrabold text-ink-900 tracking-tight flex items-center">
+            <FileText className="h-6 w-6 mr-2 text-brand-600" />
             Examinations Manager
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+          <p className="text-body-sm sm:text-body text-ink-500 mt-1">
             Browse created, imported and assigned examination papers
           </p>
         </div>
 
         <div className="flex items-center space-x-2">
           <Link href="/admin/exams/import">
-            <Button size="sm" className="space-x-1.5 bg-indigo-600 hover:bg-indigo-700">
+            <Button size="sm" className="space-x-1.5 bg-brand-600 hover:bg-brand-700">
               <Upload className="h-4 w-4" />
               <span>Import HTML Exam</span>
             </Button>
@@ -81,11 +88,11 @@ export default function ExamsListPage() {
       <Card>
         <CardContent className="p-4 flex justify-between items-center">
           <div className="flex items-center space-x-3">
-            <span className="text-xs font-semibold text-slate-500">Filter by Class:</span>
+            <span className="text-body-sm font-semibold text-ink-500">Filter by Class:</span>
             <select
               value={classFilter}
               onChange={(e) => setClassFilter(e.target.value)}
-              className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 focus:border-indigo-600 focus:outline-none"
+              className="h-10 rounded-base border border-ink-300 bg-surface-raised px-3 text-body-sm text-ink-700 focus:border-brand-600 focus:outline-none"
             >
               <option value="all">All Classes</option>
               <option value="6">Class 6</option>
@@ -96,7 +103,7 @@ export default function ExamsListPage() {
             </select>
           </div>
 
-          <div className="text-xs text-slate-500 font-medium">
+          <div className="text-body-sm text-ink-500 font-medium">
             Total Exams: <strong>{exams.length}</strong>
           </div>
         </CardContent>
@@ -104,36 +111,43 @@ export default function ExamsListPage() {
 
       {/* Exams Grid / Table */}
       <Card>
-        <CardHeader className="p-4 border-b border-slate-100">
-          <CardTitle className="text-sm font-bold text-slate-800">Available Exams</CardTitle>
+        <CardHeader className="p-4 border-b border-ink-100">
+          <CardTitle className="text-body font-bold text-ink-900">Available Exams</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm text-slate-600">
-              <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+            <table className="w-full text-left text-body-sm sm:text-body text-ink-500">
+              <thead className="bg-surface-sunken text-body-sm font-semibold text-ink-500 uppercase tracking-wider border-b border-ink-200">
                 <tr>
-                  <th className="px-4 py-3.5">Exam Title</th>
-                  <th className="px-4 py-3.5">Class & Subject</th>
-                  <th className="px-4 py-3.5">Questions</th>
-                  <th className="px-4 py-3.5">Marks</th>
-                  <th className="px-4 py-3.5">Duration</th>
-                  <th className="px-4 py-3.5">Status</th>
-                  <th className="px-4 py-3.5 text-right">Actions</th>
+                  <th scope="col" className="px-4 py-3.5">Exam Title</th>
+                  <th scope="col" className="px-4 py-3.5">Class & Subject</th>
+                  <th scope="col" className="px-4 py-3.5">Questions</th>
+                  <th scope="col" className="px-4 py-3.5">Marks</th>
+                  <th scope="col" className="px-4 py-3.5">Duration</th>
+                  <th scope="col" className="px-4 py-3.5">Status</th>
+                  <th scope="col" className="px-4 py-3.5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-ink-100">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={7} className="text-center py-10 text-slate-400 text-xs">
+                    <td colSpan={7} className="py-10 text-center text-body-sm text-ink-500">
                       Loading exams...
                     </td>
                   </tr>
+                ) : loadError ? (
+                  <ErrorState
+                    title="Could not load exams"
+                    description={loadError}
+                    onRetry={() => void fetchExams()}
+                    retryLabel="Retry"
+                  />
                 ) : exams.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="text-center py-12 text-slate-500">
-                      <BookOpen className="h-8 w-8 mx-auto text-slate-300 mb-2" />
-                      <p className="font-semibold text-sm text-slate-700">No exams found</p>
-                      <p className="text-xs text-slate-400 mt-0.5">
+                    <td colSpan={7} className="text-center py-12 text-ink-500">
+                      <BookOpen className="h-8 w-8 mx-auto text-ink-300 mb-2" />
+                      <p className="font-semibold text-body text-ink-700">No exams found</p>
+                      <p className="text-body-sm text-ink-400 mt-0.5">
                         Import an HTML question paper to create your first exam.
                       </p>
                       <Link href="/admin/exams/import" className="inline-block mt-3">
@@ -146,24 +160,24 @@ export default function ExamsListPage() {
                   </tr>
                 ) : (
                   exams.map((exam) => (
-                    <tr key={exam.id} className="hover:bg-slate-50/70 transition">
+                    <tr key={exam.id} className="hover:bg-surface-sunken/70 transition">
                       <td className="px-4 py-3.5">
-                        <span className="font-bold text-slate-900 block">{exam.title}</span>
+                        <span className="font-bold text-ink-900 block">{exam.title}</span>
                         {exam.chapter && (
-                          <span className="text-[11px] text-slate-400">{exam.chapter.name}</span>
+                          <span className="text-body-sm text-ink-400">{exam.chapter.name}</span>
                         )}
                       </td>
                       <td className="px-4 py-3.5">
                         <Badge variant="info">Class {exam.class.classNumber}</Badge>
-                        <span className="text-xs text-slate-700 ml-2 font-medium">
+                        <span className="text-body-sm text-ink-700 ml-2 font-medium">
                           {exam.subject.name}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 font-bold text-slate-800">
+                      <td className="px-4 py-3.5 font-bold text-ink-900">
                         {exam._count.examQuestions} Qs
                       </td>
-                      <td className="px-4 py-3.5 font-bold text-slate-800">{exam.totalMarks}</td>
-                      <td className="px-4 py-3.5 text-xs text-slate-600">
+                      <td className="px-4 py-3.5 font-bold text-ink-900">{exam.totalMarks}</td>
+                      <td className="px-4 py-3.5 text-body-sm text-ink-500">
                         {exam.durationMinutes} mins
                       </td>
                       <td className="px-4 py-3.5">
@@ -181,9 +195,9 @@ export default function ExamsListPage() {
                       </td>
                       <td className="px-4 py-3.5 text-right space-x-1">
                         <Link href={`/admin/exams/${exam.id}`}>
-                          <button
+                          <button aria-label="View Exam Details & Question Snapshots"
                             title="View Exam Details & Question Snapshots"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition"
+                            className="p-1.5 rounded-base text-ink-500 hover:text-brand-600 hover:bg-brand-50 transition"
                           >
                             <Eye className="h-4 w-4" />
                           </button>

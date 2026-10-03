@@ -243,8 +243,8 @@ export default function CreateExamFromPaperPage() {
   if (isLoading || !paper) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-3">
-        <div className="h-10 w-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-semibold text-slate-500">Preparing exam creation console...</p>
+        <div className="h-10 w-10 border-4 border-brand-600 border-t-transparent rounded-pill animate-spin" />
+        <p className="text-body-sm font-semibold text-ink-500">Preparing exam creation console...</p>
       </div>
     );
   }
@@ -255,7 +255,7 @@ export default function CreateExamFromPaperPage() {
       <div>
         <Link
           href={`/admin/papers/${paperId}`}
-          className="inline-flex items-center text-xs font-semibold text-slate-600 hover:text-slate-900 transition mb-3"
+          className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition mb-3"
         >
           <ArrowLeft className="h-4 w-4 mr-1" />
           Back to Question Paper {paper.paperCode}
@@ -265,19 +265,19 @@ export default function CreateExamFromPaperPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center">
-            <Plus className="h-6 w-6 mr-2 text-indigo-600" />
+          <h2 className="text-title sm:text-title-lg font-black text-ink-900 tracking-tight flex items-center">
+            <Plus className="h-6 w-6 mr-2 text-brand-600" />
             Create & Assign Exam from Question Paper
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Source Paper: <strong className="text-indigo-700">{paper.paperCode}</strong> ({paper.title}) • {paper.totalQuestions} Questions • {paper.totalMarks} Marks
+          <p className="text-body-sm sm:text-body text-ink-500 mt-1">
+            Source Paper: <strong className="text-brand-700">{paper.paperCode}</strong> ({paper.title}) • {paper.totalQuestions} Questions • {paper.totalMarks} Marks
           </p>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 flex items-start space-x-2 text-xs text-rose-800 font-medium">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-600" />
+        <div className="rounded-control bg-danger-bg border border-danger-border p-4 flex items-start space-x-2 text-body-sm text-danger-fg font-medium">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-danger-fg" />
           <span>{errorMsg}</span>
         </div>
       )}
@@ -285,35 +285,35 @@ export default function CreateExamFromPaperPage() {
       <form onSubmit={handleCreateAndAssign} className="space-y-6">
         {/* Step 1: Exam Configuration */}
         <Card>
-          <CardHeader className="p-5 border-b border-slate-100">
-            <CardTitle className="text-base font-bold flex items-center">
-              <FileText className="h-4 w-4 mr-2 text-indigo-600" />
+          <CardHeader className="p-5 border-b border-ink-100">
+            <CardTitle className="text-body-md font-bold flex items-center">
+              <FileText className="h-4 w-4 mr-2 text-brand-600" />
               1. Examination Settings
             </CardTitle>
           </CardHeader>
           <CardContent className="p-5 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                <label className="block text-body-sm font-bold text-ink-700 uppercase tracking-wider">
                   Exam Display Title *
                 </label>
                 <input
                   type="text"
                   value={examTitle}
                   onChange={(e) => setExamTitle(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm font-bold text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  className="h-11 w-full rounded-control border border-ink-300 px-3.5 text-body font-bold text-ink-900 focus:border-brand-600 focus:outline-none"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                <label className="block text-body-sm font-bold text-ink-700 uppercase tracking-wider">
                   Target Class *
                 </label>
                 <select
                   value={classNumber}
                   onChange={(e) => handleClassChange(parseInt(e.target.value, 10))}
-                  className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  className="h-11 w-full rounded-control border border-ink-300 bg-surface-raised px-3.5 text-body text-ink-900 focus:border-brand-600 focus:outline-none"
                 >
                   <option value={6}>Class 6</option>
                   <option value={7}>Class 7</option>
@@ -326,7 +326,7 @@ export default function CreateExamFromPaperPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                <label className="block text-body-sm font-bold text-ink-700 uppercase tracking-wider">
                   Duration (Minutes) *
                 </label>
                 <input
@@ -335,13 +335,13 @@ export default function CreateExamFromPaperPage() {
                   max="300"
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(parseInt(e.target.value, 10) || 60)}
-                  className="h-11 w-full rounded-xl border border-slate-300 px-3.5 font-mono text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  className="h-11 w-full rounded-control border border-ink-300 px-3.5 font-mono text-body text-ink-900 focus:border-brand-600 focus:outline-none"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                <label className="block text-body-sm font-bold text-ink-700 uppercase tracking-wider">
                   Passing Percentage (%) *
                 </label>
                 <input
@@ -350,19 +350,19 @@ export default function CreateExamFromPaperPage() {
                   max="100"
                   value={passingPercentage}
                   onChange={(e) => setPassingPercentage(parseFloat(e.target.value) || 80)}
-                  className="h-11 w-full rounded-xl border border-slate-300 px-3.5 font-mono text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  className="h-11 w-full rounded-control border border-ink-300 px-3.5 font-mono text-body text-ink-900 focus:border-brand-600 focus:outline-none"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                <label className="block text-body-sm font-bold text-ink-700 uppercase tracking-wider">
                   Allowed Attempts *
                 </label>
                 <select
                   value={allowedAttempts}
                   onChange={(e) => setAllowedAttempts(parseInt(e.target.value, 10))}
-                  className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  className="h-11 w-full rounded-control border border-ink-300 bg-surface-raised px-3.5 text-body text-ink-900 focus:border-brand-600 focus:outline-none"
                 >
                   <option value={1}>1 Attempt (Standard)</option>
                   <option value={2}>2 Attempts</option>
@@ -374,43 +374,43 @@ export default function CreateExamFromPaperPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                <label className="block text-body-sm font-bold text-ink-700 uppercase tracking-wider">
                   Available From (Start Time) *
                 </label>
                 <input
                   type="datetime-local"
                   value={startAt}
                   onChange={(e) => setStartAt(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-xs text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  className="h-11 w-full rounded-control border border-ink-300 px-3.5 text-body-sm text-ink-900 focus:border-brand-600 focus:outline-none"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                <label className="block text-body-sm font-bold text-ink-700 uppercase tracking-wider">
                   Login Window Closes *
                 </label>
                 <input
                   type="datetime-local"
                   value={loginDeadline}
                   onChange={(e) => setLoginDeadline(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-xs text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  className="h-11 w-full rounded-control border border-ink-300 px-3.5 text-body-sm text-ink-900 focus:border-brand-600 focus:outline-none"
                   required
                 />
               </div>
             </div>
 
             {/* Advanced Options */}
-            <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="flex items-center space-x-2 p-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs">
+            <div className="pt-3 border-t border-ink-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="flex items-center space-x-2 p-3 rounded-control border border-ink-200 bg-surface-sunken/50 text-body-sm">
                 <label className="flex items-center space-x-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={negativeMarking}
                     onChange={(e) => setNegativeMarking(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                    className="h-4 w-4 rounded border-ink-300 text-brand-600"
                   />
-                  <span className="font-semibold text-slate-800">Negative Marking</span>
+                  <span className="font-semibold text-ink-900">Negative Marking</span>
                 </label>
                 {negativeMarking && (
                   <input
@@ -419,29 +419,29 @@ export default function CreateExamFromPaperPage() {
                     min="0"
                     value={negativeMarkValue}
                     onChange={(e) => setNegativeMarkValue(parseFloat(e.target.value) || 0)}
-                    className="h-7 w-16 px-1.5 font-mono text-xs rounded border border-slate-300 bg-white"
+                    className="h-7 w-16 px-1.5 font-mono text-body-sm rounded border border-ink-300 bg-surface-raised"
                   />
                 )}
               </div>
 
-              <label className="flex items-center space-x-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer text-xs">
+              <label className="flex items-center space-x-2.5 p-3 rounded-control border border-ink-200 bg-surface-sunken/50 cursor-pointer text-body-sm">
                 <input
                   type="checkbox"
                   checked={randomizeQuestions}
                   onChange={(e) => setRandomizeQuestions(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-ink-300 text-brand-600"
                 />
-                <span className="font-semibold text-slate-800">Randomize Questions</span>
+                <span className="font-semibold text-ink-900">Randomize Questions</span>
               </label>
 
-              <label className="flex items-center space-x-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer text-xs">
+              <label className="flex items-center space-x-2.5 p-3 rounded-control border border-ink-200 bg-surface-sunken/50 cursor-pointer text-body-sm">
                 <input
                   type="checkbox"
                   checked={randomizeOptions}
                   onChange={(e) => setRandomizeOptions(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-ink-300 text-brand-600"
                 />
-                <span className="font-semibold text-slate-800">Randomize Options</span>
+                <span className="font-semibold text-ink-900">Randomize Options</span>
               </label>
             </div>
           </CardContent>
@@ -449,53 +449,53 @@ export default function CreateExamFromPaperPage() {
 
         {/* Step 2: Student Eligibility Roster */}
         <Card>
-          <CardHeader className="p-5 border-b border-slate-100 space-y-3">
+          <CardHeader className="p-5 border-b border-ink-100 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <CardTitle className="text-base font-bold flex items-center">
-                  <Users className="h-4 w-4 mr-2 text-indigo-600" />
+                <CardTitle className="text-body-md font-bold flex items-center">
+                  <Users className="h-4 w-4 mr-2 text-brand-600" />
                   2. Class {classNumber} Student Eligibility Roster ({students.length} Enrolled)
                 </CardTitle>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-body-sm text-ink-500 mt-0.5">
                   All students are eligible by default. Uncheck any student who should not attempt this exam and provide a reason.
                 </p>
               </div>
 
-              <div className="flex items-center space-x-2 text-xs font-bold shrink-0">
-                <span className="px-3 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
+              <div className="flex items-center space-x-2 text-body-sm font-bold shrink-0">
+                <span className="px-3 py-1 rounded-base bg-success-bg text-success-fg border border-success-border">
                   Eligible: {eligibleCount}
                 </span>
-                <span className="px-3 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">
+                <span className="px-3 py-1 rounded-base bg-warning-bg text-warning-fg border border-warning-border">
                   Ineligible: {ineligibleCount}
                 </span>
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3 items-center justify-between pt-2 border-t border-slate-100">
+            <div className="flex flex-col sm:flex-row gap-3 items-center justify-between pt-2 border-t border-ink-100">
               <div className="relative w-full sm:w-72">
-                <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                <Search className="absolute left-3 top-3 h-4 w-4 text-ink-400" />
                 <input
                   type="text"
                   placeholder="Search students..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-300 text-xs focus:border-indigo-600 focus:outline-none"
+                  className="w-full h-9 pl-9 pr-3 rounded-base border border-ink-300 text-body-sm focus:border-brand-600 focus:outline-none"
                 />
               </div>
 
-              <div className="flex space-x-2 text-xs self-end sm:self-auto">
+              <div className="flex space-x-2 text-body-sm self-end sm:self-auto">
                 <button
                   type="button"
                   onClick={selectAll}
-                  className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold"
+                  className="text-body-sm text-brand-600 hover:text-brand-950 font-semibold"
                 >
                   Select All
                 </button>
-                <span className="text-slate-300">|</span>
+                <span className="text-ink-300">|</span>
                 <button
                   type="button"
                   onClick={deselectAll}
-                  className="text-xs text-slate-500 hover:text-slate-800 font-semibold"
+                  className="text-body-sm text-ink-500 hover:text-ink-900 font-semibold"
                 >
                   Deselect All
                 </button>
@@ -504,11 +504,11 @@ export default function CreateExamFromPaperPage() {
           </CardHeader>
           <CardContent className="p-0">
             {filteredStudents.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400">
+              <div className="p-8 text-center text-body-sm text-ink-400">
                 No active students found in Class {classNumber}.
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
+              <div className="divide-y divide-ink-100 max-h-96 overflow-y-auto">
                 {filteredStudents.map((stu) => {
                   const item = eligibilityMap[stu.id] || { isEligible: true, reason: "" };
                   const isEligible = item.isEligible;
@@ -518,7 +518,7 @@ export default function CreateExamFromPaperPage() {
                     <div
                       key={stu.id}
                       className={`p-4 transition space-y-3 ${
-                        isEligible ? "bg-white hover:bg-slate-50/70" : "bg-amber-50/20"
+                        isEligible ? "bg-surface-raised hover:bg-surface-sunken/70" : "bg-warning-bg/20"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -527,19 +527,19 @@ export default function CreateExamFromPaperPage() {
                             type="checkbox"
                             checked={isEligible}
                             onChange={() => toggleStudent(stu.id)}
-                            className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 mt-1"
+                            className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500 mt-1"
                           />
                           <div className="min-w-0 flex-1">
                             <span
-                              className={`font-bold text-sm ${
-                                isEligible ? "text-slate-900" : "text-slate-500 line-through"
+                              className={`font-bold text-body ${
+                                isEligible ? "text-ink-900" : "text-ink-500 line-through"
                               }`}
                             >
                               {stu.name}
                             </span>
-                            <p className="text-xs text-slate-500 font-mono tabular-nums">
-                              Roll: <strong className="text-slate-800">{stu.rollNumber}</strong> • ID:{" "}
-                              <span className="text-indigo-600 font-bold">{stu.studentCode}</span>
+                            <p className="text-body-sm text-ink-500 font-mono tabular-nums">
+                              Roll: <strong className="text-ink-900">{stu.rollNumber}</strong> • ID:{" "}
+                              <span className="text-brand-600 font-bold">{stu.studentCode}</span>
                             </p>
                           </div>
                         </label>
@@ -554,9 +554,9 @@ export default function CreateExamFromPaperPage() {
                       </div>
 
                       {!isEligible && (
-                        <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-xs space-y-2 animate-in fade-in">
-                          <span className="font-bold text-amber-950 flex items-center">
-                            <Info className="h-3.5 w-3.5 mr-1 text-amber-600" />
+                        <div className="p-3.5 rounded-control bg-warning-bg/80 border border-warning-border text-body-sm space-y-2 animate-fade-in">
+                          <span className="font-bold text-warning-fg flex items-center">
+                            <Info className="h-3.5 w-3.5 mr-1 text-warning-fg" />
                             Reason for Ineligibility *
                           </span>
                           <div className="flex flex-wrap gap-1.5">
@@ -565,10 +565,10 @@ export default function CreateExamFromPaperPage() {
                                 key={preset}
                                 type="button"
                                 onClick={() => updateReason(stu.id, preset)}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+                                className={`px-2.5 py-1 rounded-base text-body-sm font-semibold transition ${
                                   reason === preset
-                                    ? "bg-amber-600 text-white shadow-xs"
-                                    : "bg-white text-slate-700 border border-amber-300 hover:bg-amber-100"
+                                    ? "bg-warning-fg text-white shadow-raised"
+                                    : "bg-surface-raised text-ink-700 border border-warning-border hover:bg-warning-bg"
                                 }`}
                               >
                                 {preset}
@@ -580,10 +580,10 @@ export default function CreateExamFromPaperPage() {
                             placeholder="Enter specific reason..."
                             value={reason}
                             onChange={(e) => updateReason(stu.id, e.target.value)}
-                            className={`h-9 w-full rounded-lg border px-3 text-xs text-slate-900 bg-white focus:outline-none ${
+                            className={`h-9 w-full rounded-base border px-3 text-body-sm text-ink-900 bg-surface-raised focus:outline-none ${
                               !reason.trim()
-                                ? "border-rose-400 focus:border-rose-500"
-                                : "border-slate-300 focus:border-indigo-600"
+                                ? "border-danger-border focus:border-danger-fg"
+                                : "border-ink-300 focus:border-brand-600"
                             }`}
                             required
                           />
@@ -598,12 +598,12 @@ export default function CreateExamFromPaperPage() {
         </Card>
 
         {/* Submit Action Bar */}
-        <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-panel bg-surface-raised border border-ink-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <span className="text-sm font-bold text-slate-900 block">
+            <span className="text-body font-bold text-ink-900 block">
               Ready to Create Exam Instance
             </span>
-            <p className="text-xs text-slate-500">
+            <p className="text-body-sm text-ink-500">
               Class {classNumber} • {students.length} Enrolled ({eligibleCount} eligible, {ineligibleCount} ineligible)
             </p>
           </div>
@@ -616,7 +616,7 @@ export default function CreateExamFromPaperPage() {
             </Link>
             <Button
               type="submit"
-              className="bg-indigo-600 hover:bg-indigo-700 font-bold shadow-md shadow-indigo-600/20"
+              className="bg-brand-600 hover:bg-brand-700 font-bold shadow-lifted"
               isLoading={isSubmitting}
               disabled={isSubmitting || students.length === 0}
             >

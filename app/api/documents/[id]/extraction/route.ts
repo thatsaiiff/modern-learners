@@ -6,10 +6,17 @@ import prisma from "@/lib/prisma";
  * Returns the AI-01G Structured Extracted Representation (SER) for a document.
  *
  * The SER is a verbatim transcription of a student's handwriting, so it is
- * protected exactly like the original file in `GET /api/documents/[id]`:
- *   - 401 when no valid admin/teacher or student session is present
+ * protected EXACTLY like the original file in `GET /api/documents/[id]`:
+ *   - 401 when no valid admin or student session is present
  *   - 404 when the document does not exist
- *   - 403 when a student requests a document owned by another student
+ *   - 403 for a TEACHER, and for a student who does not own the document
+ *
+ * AUTHORIZATION PARITY (the SER is not a lesser artifact than the original):
+ * `getAdminSession()` admits ADMIN *and* TEACHER, so admission alone is not
+ * authorization. TEACHER is demoted to non-authorized exactly as the sibling
+ * route does, because the standing rule is that a teacher must not be able to
+ * reach a student's handwritten submission merely by being able to read other
+ * academic records. Subject-teacher authorization is a separate, future feature.
  *
  * Ownership is derived server-side from the persisted relationship
  * SubmissionDocument -> SubjectiveSubmission -> ExamAttempt -> studentId.
@@ -20,12 +27,16 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const admin = await getAdminSession();
+    const adminSession = await getAdminSession();
     const student = await getStudentSession();
 
-    if (!admin && !student) {
+    if (!adminSession && !student) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
+
+    // Same demotion the sibling document route performs. A teacher session must
+    // not read the transcription of a student's handwriting.
+    const isAdmin = adminSession?.role === "ADMIN";
 
     const { id: docId } = await params;
 
@@ -50,7 +61,7 @@ export async function GET(
       return NextResponse.json({ success: false, error: "Document not found" }, { status: 404 });
     }
 
-    if (!admin) {
+    if (!isAdmin) {
       // An orphaned document with no owning submission cannot be attributed to
       // any student, so it is denied rather than served.
       const ownerStudentId = doc.submission?.attempt?.studentId;
@@ -63,10 +74,16 @@ export async function GET(
       }
     }
 
-    return NextResponse.json({ success: true, extraction: doc.structuredExtraction });
-  } catch (error: unknown) {
     return NextResponse.json(
-      { success: false, error: (error as Error).message || "Failed to load extraction" },
+      { success: true, extraction: doc.structuredExtraction },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  } catch (error: unknown) {
+    // Never surface a raw error message: it can carry a DSN, hostname, or other
+    // infrastructure detail. Matches the sibling document route's handling.
+    console.error("Extraction read failed:", error);
+    return NextResponse.json(
+      { success: false, error: "Failed to load extraction" },
       { status: 500 }
     );
   }

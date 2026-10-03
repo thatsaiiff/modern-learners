@@ -26,6 +26,18 @@ export interface CreateQuestionPaperInput {
     options?: Array<{ id: string; text: string; correct?: boolean }>;
     answer?: unknown;
     explanation?: string | null;
+    /**
+     * Marking criteria for AI-assisted subjective evaluation.
+     *
+     * Previously dropped here, which meant subjective-evaluation.service.ts read
+     * `rawSnap.rubric` and always received null — rubric-guided evaluation was
+     * silently running without a rubric even when the paper declared one.
+     * Carried into the snapshot now, and excluded from every student-facing
+     * payload by the explicit allowlists in exam-attempt.service.ts.
+     */
+    evaluation?: { mode?: string; rubric?: Record<string, unknown> } | null;
+    /** fill_in_blank only. Case-significant comparison. Default false. */
+    caseSensitive?: boolean;
   }>;
 }
 
@@ -148,6 +160,19 @@ export async function createQuestionPaper(
             ? q.options?.filter((o) => o.correct).map((o) => o.id)
             : q.answer,
         explanation: q.explanation || null,
+        /*
+         * The marking rubric, in the shape the evaluator reads. `criteria` is the
+         * contract SubjectiveEvaluationInput.rubric expects
+         * (lib/ai/evaluation/types.ts); anything an author wrote that does not
+         * satisfy it is normalised to null rather than passed through broken.
+         */
+        evaluation:
+          q.evaluation && q.evaluation.rubric
+            ? { mode: q.evaluation.mode ?? "teacher_or_ai", rubric: q.evaluation.rubric }
+            : null,
+        // fill_in_blank only. `undefined` rather than false keeps legacy
+        // snapshots byte-identical, and the grader defaults to case-insensitive.
+        ...(q.type === "fill_in_blank" ? { caseSensitive: q.caseSensitive === true } : {}),
       };
 
       await tx.questionPaperQuestion.create({

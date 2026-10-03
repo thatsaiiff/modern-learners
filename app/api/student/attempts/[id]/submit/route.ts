@@ -13,19 +13,28 @@ export async function POST(
     }
 
     const { id: attemptId } = await params;
-    const body = await req.json().catch(() => ({}));
-    const autoSubmitted = !!body.autoSubmitted;
 
+    /*
+     * B6 — the server decides whether this was an auto-submission.
+     *
+     * `autoSubmitted` used to be read from the request body. That let a client
+     * record a MANUAL submit as EXAM_AUTO_SUBMITTED with actorRole STUDENT, which
+     * is a falsified audit event; it also backdated `submittedAt` to
+     * `serverDeadline`, so `durationSeconds` always equalled the full window
+     * regardless of when the student actually finished.
+     *
+     * `submitAttempt` now derives it from the server deadline, which is the only
+     * clock the system trusts. The body is ignored entirely.
+     */
     const result = await submitAttempt(
       attemptId,
       student.studentId,
-      autoSubmitted,
       req.headers.get("x-forwarded-for") || undefined
     );
 
     return NextResponse.json({
       success: true,
-      message: autoSubmitted
+      message: result.autoSubmitted
         ? "Exam automatically submitted as time limit expired."
         : "Exam successfully submitted.",
       data: result,

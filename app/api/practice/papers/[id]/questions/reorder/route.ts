@@ -59,7 +59,7 @@ export async function POST(
     return NextResponse.json({
       success: true,
       ...result,
-      questions: await getAuthoredQuestionViews(id),
+      questions: await getAuthoredQuestionViews(id, student.studentId),
     });
   } catch (error: unknown) {
     if (error instanceof PracticeImportError) {

@@ -91,14 +91,14 @@ export function EditStudentModal({
       description="Update the student's full name. Permanent Student ID and roll number remain protected."
     >
       {error && (
-        <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 p-3 flex items-start space-x-2 text-xs text-rose-700">
+        <div className="mb-4 rounded-base bg-danger-bg border border-danger-border p-3 flex items-start space-x-2 text-body-sm text-danger-fg">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
       {successMsg && (
-        <div className="mb-4 rounded-lg bg-emerald-50 border border-emerald-200 p-3 flex items-start space-x-2 text-xs text-emerald-700">
+        <div className="mb-4 rounded-base bg-success-bg border border-success-border p-3 flex items-start space-x-2 text-body-sm text-success-fg">
           <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{successMsg}</span>
         </div>
@@ -106,14 +106,14 @@ export function EditStudentModal({
 
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Read-Only Protected Metadata */}
-        <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+        <div className="grid grid-cols-2 gap-3 p-3 rounded-control bg-surface-sunken border border-ink-200 text-body-sm">
           <div>
-            <span className="text-[11px] text-slate-500 font-medium block">Permanent ID</span>
-            <span className="font-mono font-bold text-indigo-700">{studentCode || "—"}</span>
+            <span className="text-body-sm text-ink-500 font-medium block">Permanent ID</span>
+            <span className="font-mono font-bold text-brand-700">{studentCode || "—"}</span>
           </div>
           <div>
-            <span className="text-[11px] text-slate-500 font-medium block">Roll Number</span>
-            <span className="font-mono font-bold text-slate-800">{rollNumber || "—"}</span>
+            <span className="text-body-sm text-ink-500 font-medium block">Roll Number</span>
+            <span className="font-mono font-bold text-ink-900">{rollNumber || "—"}</span>
           </div>
         </div>
 
@@ -136,7 +136,7 @@ export function EditStudentModal({
           disabled={isLoading}
         />
 
-        <div className="flex justify-end space-x-2 pt-4 border-t border-slate-100">
+        <div className="flex justify-end space-x-2 pt-4 border-t border-ink-100">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>

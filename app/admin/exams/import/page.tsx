@@ -218,18 +218,18 @@ export default function ExamImportPage() {
       <div>
         <Link
           href="/admin/exams"
-          className="inline-flex items-center text-xs font-semibold text-slate-600 hover:text-slate-900 transition mb-3"
+          className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition mb-3"
         >
           <ArrowLeft className="h-4 w-4 mr-1" />
           Back to Exams
         </Link>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center">
-              <Upload className="h-6 w-6 mr-2 text-indigo-600" />
+            <h2 className="text-title-lg font-extrabold text-ink-900 tracking-tight flex items-center">
+              <Upload className="h-6 w-6 mr-2 text-brand-600" />
               HTML Exam Importer
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            <p className="text-body-sm sm:text-body text-ink-500 mt-1">
               Import Modern Learners HTML Exam Format v1.0 papers with automatic question parsing and validation
             </p>
           </div>
@@ -238,7 +238,7 @@ export default function ExamImportPage() {
             variant="outline"
             size="sm"
             onClick={loadSampleExam}
-            className="space-x-1.5 self-start sm:self-auto text-indigo-600 border-indigo-200 hover:bg-indigo-50"
+            className="space-x-1.5 self-start sm:self-auto text-brand-600 border-brand-200 hover:bg-brand-50"
           >
             <Sparkles className="h-4 w-4" />
             <span>Load Sample Class 8 Paper</span>
@@ -248,28 +248,28 @@ export default function ExamImportPage() {
 
       {/* Success Notification */}
       {importSuccess && (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-6 shadow-sm animate-in fade-in">
+        <div className="rounded-panel bg-success-bg border border-success-border p-6 shadow-sm animate-fade-in">
           <div className="flex items-start space-x-3.5">
-            <div className="h-10 w-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shrink-0">
+            <div className="h-10 w-10 rounded-control bg-success-fg text-white flex items-center justify-center font-bold shrink-0">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <div className="space-y-2">
               <div>
-                <span className="font-mono text-xs font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-md">
+                <span className="font-mono text-body-sm font-bold text-success-fg bg-success-bg/80 px-2 py-0.5 rounded-md">
                   {importSuccess.paperCode}
                 </span>
-                <h3 className="text-base font-bold text-emerald-950 mt-1">Question Paper Successfully Created!</h3>
+                <h3 className="text-body-md font-bold text-success-fg mt-1">Question Paper Successfully Created!</h3>
               </div>
-              <p className="text-xs sm:text-sm text-emerald-800">{importSuccess.message}</p>
+              <p className="text-body-sm sm:text-body text-success-fg">{importSuccess.message}</p>
               <div className="pt-2 flex flex-wrap gap-2.5">
                 <Link href={`/admin/papers/${importSuccess.paperId}`}>
-                  <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700">
+                  <Button size="sm" className="bg-success-fg hover:bg-success-fg">
                     <Eye className="h-4 w-4 mr-1.5" />
                     Preview Question Paper
                   </Button>
                 </Link>
                 <Link href={`/admin/papers/${importSuccess.paperId}/create-exam`}>
-                  <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700">
+                  <Button size="sm" className="bg-brand-600 hover:bg-brand-700">
                     <Plus className="h-4 w-4 mr-1.5" />
                     Create Exam from Paper
                   </Button>
@@ -291,24 +291,24 @@ export default function ExamImportPage() {
           {/* Left Column: Upload / Paste */}
           <div className="lg:col-span-6 space-y-4">
             <Card>
-              <CardHeader className="p-5 border-b border-slate-100">
-                <CardTitle className="text-base font-bold flex items-center">
-                  <FileCode className="h-4 w-4 mr-2 text-indigo-600" />
+              <CardHeader className="p-5 border-b border-ink-100">
+                <CardTitle className="text-body-md font-bold flex items-center">
+                  <FileCode className="h-4 w-4 mr-2 text-brand-600" />
                   Upload or Paste HTML Exam
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-5 space-y-4">
                 {/* File Dropzone */}
-                <div className="border-2 border-dashed border-slate-200 hover:border-indigo-500 rounded-xl p-6 text-center transition bg-slate-50/50">
-                  <Upload className="h-8 w-8 mx-auto text-slate-400 mb-2" />
-                  <p className="text-xs font-semibold text-slate-700">
+                <div className="border-2 border-dashed border-ink-200 hover:border-brand-500 rounded-control p-6 text-center transition bg-surface-sunken/50">
+                  <Upload className="h-8 w-8 mx-auto text-ink-400 mb-2" />
+                  <p className="text-body-sm font-semibold text-ink-700">
                     {fileName ? `Selected: ${fileName}` : "Upload .html question paper"}
                   </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
+                  <p className="text-body-sm text-ink-400 mt-0.5">
                     Modern Learners HTML Format v1.0
                   </p>
                   <label className="mt-3 inline-block">
-                    <span className="cursor-pointer inline-flex items-center text-xs font-semibold px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 shadow-xs">
+                    <span className="cursor-pointer inline-flex items-center text-body-sm font-semibold px-3 py-1.5 rounded-base bg-surface-raised border border-ink-300 text-ink-700 hover:bg-surface-sunken shadow-raised">
                       Browse File
                     </span>
                     <input
@@ -322,7 +322,7 @@ export default function ExamImportPage() {
 
                 {/* Raw HTML Paste Area */}
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label className="block text-body-sm font-semibold text-ink-700">
                     Or paste raw HTML markup:
                   </label>
                   <textarea
@@ -330,7 +330,7 @@ export default function ExamImportPage() {
                     placeholder="<!DOCTYPE html>..."
                     value={htmlContent}
                     onChange={(e) => setHtmlContent(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 p-3 font-mono text-xs text-slate-800 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full rounded-base border border-ink-300 p-3 font-mono text-body-sm text-ink-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                   />
                 </div>
 
@@ -348,12 +348,12 @@ export default function ExamImportPage() {
             </Card>
 
             {/* Format Info Note */}
-            <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 text-xs text-indigo-900 flex items-start space-x-2.5">
-              <HelpCircle className="h-4 w-4 shrink-0 text-indigo-600 mt-0.5" />
+            <div className="rounded-control border border-brand-100 bg-brand-50/50 p-4 text-body-sm text-brand-950 flex items-start space-x-2.5">
+              <HelpCircle className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" />
               <div>
                 <p className="font-bold">Modern Learners Format Standard</p>
-                <p className="text-indigo-700 mt-0.5">
-                  The HTML file must declare format version 1.0 and contain the structured JSON payload in <code className="bg-indigo-100 px-1 py-0.5 rounded font-mono text-[11px]">&lt;script id=&quot;modern-learners-exam&quot;&gt;</code>.
+                <p className="text-brand-700 mt-0.5">
+                  The HTML file must declare format version 1.0 and contain the structured JSON payload in <code className="bg-brand-100 px-1 py-0.5 rounded font-mono text-body-sm">&lt;script id=&quot;modern-learners-exam&quot;&gt;</code>.
                 </p>
               </div>
             </div>
@@ -362,14 +362,14 @@ export default function ExamImportPage() {
           {/* Right Column: Validation & Preview */}
           <div className="lg:col-span-6 space-y-4">
             {validationError && (
-              <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 flex items-start space-x-2 text-xs text-rose-700">
+              <div className="rounded-control bg-danger-bg border border-danger-border p-4 flex items-start space-x-2 text-body-sm text-danger-fg">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>{validationError}</span>
               </div>
             )}
 
             {importError && (
-              <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 flex items-start space-x-2 text-xs text-rose-700">
+              <div className="rounded-control bg-danger-bg border border-danger-border p-4 flex items-start space-x-2 text-body-sm text-danger-fg">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>{importError}</span>
               </div>
@@ -377,9 +377,9 @@ export default function ExamImportPage() {
 
             {preview && (
               <Card>
-                <CardHeader className="p-5 border-b border-slate-100 flex flex-row items-center justify-between">
-                  <CardTitle className="text-base font-bold flex items-center">
-                    <ListChecks className="h-4 w-4 mr-2 text-indigo-600" />
+                <CardHeader className="p-5 border-b border-ink-100 flex flex-row items-center justify-between">
+                  <CardTitle className="text-body-md font-bold flex items-center">
+                    <ListChecks className="h-4 w-4 mr-2 text-brand-600" />
                     Exam Import Preview
                   </CardTitle>
                   {preview.isValid ? (
@@ -391,9 +391,9 @@ export default function ExamImportPage() {
                 <CardContent className="p-5 space-y-5">
                   {/* Validation Error List */}
                   {preview.errors.length > 0 && (
-                    <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-800 space-y-1">
+                    <div className="rounded-control bg-danger-bg border border-danger-border p-4 text-body-sm text-danger-fg space-y-1">
                       <p className="font-bold flex items-center">
-                        <AlertCircle className="h-4 w-4 mr-1 text-rose-600" />
+                        <AlertCircle className="h-4 w-4 mr-1 text-danger-fg" />
                         Please fix the following validation errors:
                       </p>
                       <ul className="list-disc list-inside space-y-0.5 pl-1">
@@ -407,18 +407,18 @@ export default function ExamImportPage() {
                   {/* Summary Card */}
                   {preview.examSummary && (
                     <div className="space-y-3">
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+                      <div className="p-4 rounded-control bg-surface-sunken border border-ink-200 text-body-sm space-y-2">
                         <div className="flex justify-between items-center">
-                          <span className="font-bold text-slate-900 text-sm">
+                          <span className="font-bold text-ink-900 text-body">
                             {preview.examSummary.title}
                           </span>
                           <Badge variant="info">Class {preview.examSummary.classNumber}</Badge>
                         </div>
-                        <p className="text-slate-600">
+                        <p className="text-ink-500">
                           Subject: <strong>{preview.examSummary.subject}</strong>
                           {preview.examSummary.chapter && ` • Chapter: ${preview.examSummary.chapter}`}
                         </p>
-                        <div className="flex flex-wrap gap-4 pt-1 text-slate-500 font-medium">
+                        <div className="flex flex-wrap gap-4 pt-1 text-ink-500 font-medium">
                           <span>Questions: <strong>{preview.examSummary.totalQuestions}</strong></span>
                           <span>Total Marks: <strong>{preview.examSummary.totalMarks}</strong></span>
                           <span>Duration: <strong>{preview.examSummary.durationMinutes} mins</strong></span>
@@ -427,11 +427,11 @@ export default function ExamImportPage() {
                       </div>
 
                       {/* Question Breakdown Chips */}
-                      <div className="flex flex-wrap gap-2 text-xs">
+                      <div className="flex flex-wrap gap-2 text-body-sm">
                         {Object.entries(preview.statistics.typeCounts).map(([type, cnt]) => (
                           <span
                             key={type}
-                            className="inline-flex items-center px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700 font-medium text-[11px]"
+                            className="inline-flex items-center px-2.5 py-1 rounded-base bg-brand-50 border border-brand-100 text-brand-700 font-medium text-body-sm"
                           >
                             {type.toUpperCase()}: {cnt}
                           </span>
@@ -441,7 +441,7 @@ export default function ExamImportPage() {
                             cnt > 0 && (
                               <span
                                 key={diff}
-                                className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 font-medium text-[11px]"
+                                className="inline-flex items-center px-2.5 py-1 rounded-base bg-surface-sunken border border-ink-200 text-ink-700 font-medium text-body-sm"
                               >
                                 {diff.toUpperCase()}: {cnt}
                               </span>
@@ -452,33 +452,33 @@ export default function ExamImportPage() {
                       {/* Questions Preview Accordion / List */}
                       {preview.sanitizedPayload && (
                         <div className="space-y-2 pt-2">
-                          <p className="text-xs font-bold text-slate-800">
+                          <p className="text-body-sm font-bold text-ink-900">
                             Parsed Questions ({preview.sanitizedPayload.questions.length}):
                           </p>
                           <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
                             {preview.sanitizedPayload.questions.map((q, idx) => (
                               <div
                                 key={q.id}
-                                className="p-3 rounded-lg border border-slate-200 bg-white text-xs space-y-1.5"
+                                className="p-3 rounded-base border border-ink-200 bg-surface-raised text-body-sm space-y-1.5"
                               >
                                 <div className="flex justify-between items-center">
-                                  <span className="font-mono font-bold text-indigo-600">
+                                  <span className="font-mono font-bold text-brand-600">
                                     #{idx + 1} {q.id}
                                   </span>
-                                  <span className="text-[11px] text-slate-500">
+                                  <span className="text-body-sm text-ink-500">
                                     {q.type.toUpperCase()} • {q.marks} mark{q.marks === 1 ? "" : "s"}
                                   </span>
                                 </div>
                                 <div
-                                  className="text-slate-800 font-medium"
+                                  className="text-ink-900 font-medium"
                                   dangerouslySetInnerHTML={{ __html: q.question.text }}
                                 />
                                 {q.options && q.options.length > 0 && (
-                                  <div className="space-y-0.5 pl-2 text-[11px] text-slate-600">
+                                  <div className="space-y-0.5 pl-2 text-body-sm text-ink-500">
                                     {q.options.map((opt) => (
                                       <p
                                         key={opt.id}
-                                        className={opt.correct ? "font-bold text-emerald-700" : ""}
+                                        className={opt.correct ? "font-bold text-success-fg" : ""}
                                       >
                                         {opt.id}. {opt.text} {opt.correct && "✓ (Correct)"}
                                       </p>
@@ -496,7 +496,7 @@ export default function ExamImportPage() {
                         <div className="pt-3">
                           <Button
                             type="button"
-                            className="w-full bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-100"
+                            className="w-full bg-brand-600 hover:bg-brand-700 shadow-raised"
                             isLoading={isImporting}
                             disabled={isImporting}
                             onClick={handleConfirmImport}

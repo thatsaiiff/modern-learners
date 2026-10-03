@@ -4,6 +4,7 @@ import { getStudentSession } from "@/lib/auth/session";
 import { getStudentReportCardData } from "@/lib/services/report.service";
 import { PrintableReportCard } from "@/components/report/printable-report-card";
 import { ArrowLeft } from "lucide-react";
+import { buttonClasses } from "@/components/ui/button";
 
 export default async function StudentReportCardPage() {
   const session = await getStudentSession();
@@ -23,15 +24,18 @@ export default async function StudentReportCardPage() {
 
   if (!reportData) {
     return (
-      <div className="max-w-md mx-auto my-12 p-6 bg-white rounded-2xl border border-rose-200 text-center space-y-4">
-        <h3 className="font-bold text-base text-slate-900">Report Card Unavailable</h3>
-        <p className="text-xs text-slate-500">
+      <div className="max-w-md mx-auto my-12 p-6 bg-surface-raised rounded-panel border border-danger-border text-center space-y-4">
+        <h3 className="font-bold text-body-md text-ink-900">Report Card Unavailable</h3>
+        <p className="text-body-sm text-ink-500">
           Unable to generate academic report card at this time.
         </p>
-        <Link href="/student">
-          <button className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold">
-            Back to Dashboard
-          </button>
+        {/* One anchor, not a <button> inside an <a>: the nesting is invalid and
+            produced two tab stops for one apparent control. */}
+        <Link
+          href="/student"
+          className={buttonClasses({ variant: "outline", size: "sm" })}
+        >
+          Back to Dashboard
         </Link>
       </div>
     );
@@ -42,7 +46,7 @@ export default async function StudentReportCardPage() {
       <div className="no-print">
         <Link
           href="/student"
-          className="inline-flex items-center text-xs font-semibold text-slate-600 hover:text-slate-900 transition mb-3"
+          className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition mb-3"
         >
           <ArrowLeft className="h-4 w-4 mr-1" />
           Back to Dashboard

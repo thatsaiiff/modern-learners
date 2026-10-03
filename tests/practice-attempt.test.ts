@@ -612,10 +612,78 @@ describe("B3 — autosave", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("rejects an unsupported question type for automatic grading", async () => {
-    // B4: the type is read from the attempt SNAPSHOT, not the live paper row.
+  it("ACCEPTS a typed long_answer and persists the text", async () => {
+    // CHANGED, INVERTED: long_answer used to be refused with
+    // UNSUPPORTED_QUESTION_TYPE. Practice now supports typed answers, so this is
+    // the positive path. The snapshot authority is unchanged and still proven
+    // here — the type below is read from the ATTEMPT SNAPSHOT, not the live paper.
     vi.mocked(prisma.practiceAttemptQuestion.findFirst).mockResolvedValue({
       id: "paq-long",
+      marks: 5,
+      questionSnapshot: { type: "long_answer", marks: 5, question: { text: "Explain" } },
+    } as never);
+
+    const result = await savePracticeAnswer({
+      attemptId: ATTEMPT,
+      studentId: STUDENT,
+      questionIndex: 3,
+      answerText: "My essay",
+    });
+
+    expect(result).toMatchObject({ questionIndex: 3 });
+
+    // The text is what actually reaches the database.
+    // savePracticeAnswer is read-then-write (documented at the service: a true
+    // upsert is not used), so with no existing row the answer is CREATED.
+    const created = vi.mocked(prisma.practiceAttemptAnswer.create).mock.calls[0][0] as {
+      data: { answerText?: string | null };
+    };
+    expect(created.data.answerText).toBe("My essay");
+  });
+
+  it("still rejects a genuinely unsupported question type", async () => {
+    // image_based is the one type Practice still refuses. The refusal contract is
+    // unchanged; only the set of refused types shrank.
+    vi.mocked(prisma.practiceAttemptQuestion.findFirst).mockResolvedValue({
+      id: "paq-img",
+      marks: 5,
+      questionSnapshot: { type: "image_based", marks: 5, question: { text: "Label this" } },
+    } as never);
+
+    await expect(
+      savePracticeAnswer({
+        attemptId: ATTEMPT,
+        studentId: STUDENT,
+        questionIndex: 4,
+        answerText: "A diagram label",
+      })
+    ).rejects.toMatchObject({ code: "UNSUPPORTED_QUESTION_TYPE" });
+  });
+
+  it("stores a typed answer as null when it is only whitespace", async () => {
+    // A whitespace-only answer must count as UNANSWERED, not as submitted-but-empty.
+    vi.mocked(prisma.practiceAttemptQuestion.findFirst).mockResolvedValue({
+      id: "paq-blank",
+      marks: 1,
+      questionSnapshot: { type: "fill_in_blank", marks: 1, question: { text: "Capital is ___" }, correctAnswer: "Delhi" },
+    } as never);
+
+    await savePracticeAnswer({
+      attemptId: ATTEMPT,
+      studentId: STUDENT,
+      questionIndex: 5,
+      answerText: "   \n  ",
+    });
+
+    const created = vi.mocked(prisma.practiceAttemptAnswer.create).mock.calls[0][0] as {
+      data: { answerText?: string | null };
+    };
+    expect(created.data.answerText).toBeNull();
+  });
+
+  it("refuses a typed answer longer than the stored maximum", async () => {
+    vi.mocked(prisma.practiceAttemptQuestion.findFirst).mockResolvedValue({
+      id: "paq-long2",
       marks: 5,
       questionSnapshot: { type: "long_answer", marks: 5, question: { text: "Explain" } },
     } as never);
@@ -624,10 +692,10 @@ describe("B3 — autosave", () => {
       savePracticeAnswer({
         attemptId: ATTEMPT,
         studentId: STUDENT,
-        questionIndex: 3,
-        answerText: "My essay",
+        questionIndex: 6,
+        answerText: "x".repeat(10_001),
       })
-    ).rejects.toMatchObject({ code: "UNSUPPORTED_QUESTION_TYPE" });
+    ).rejects.toMatchObject({ code: "INVALID_ANSWER" });
   });
 });
 

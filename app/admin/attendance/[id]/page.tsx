@@ -118,8 +118,8 @@ export default function AdminAttendanceRosterPage() {
   if (isLoading) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-3">
-        <div className="h-10 w-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-semibold text-slate-500">Loading class roster...</p>
+        <div className="h-10 w-10 border-4 border-brand-600 border-t-transparent rounded-pill animate-spin" />
+        <p className="text-body-sm font-semibold text-ink-500">Loading class roster...</p>
       </div>
     );
   }
@@ -134,18 +134,18 @@ export default function AdminAttendanceRosterPage() {
       <div>
         <Link
           href="/admin/attendance"
-          className="inline-flex items-center text-xs font-semibold text-slate-600 hover:text-slate-900 transition mb-3"
+          className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition mb-3"
         >
           <ArrowLeft className="h-4 w-4 mr-1" />
           Back to Sessions
         </Link>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center">
-              <CalendarCheck2 className="h-6 w-6 mr-2 text-indigo-600" />
+            <h2 className="text-title-lg font-extrabold text-ink-900 tracking-tight flex items-center">
+              <CalendarCheck2 className="h-6 w-6 mr-2 text-brand-600" />
               {session?.title || "Class Attendance Roster"}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            <p className="text-body-sm sm:text-body text-ink-500 mt-1">
               Class {session?.classNumber} • Date: {session?.date ? new Date(session.date).toLocaleDateString() : ""} •{" "}
               {session?.startTime ? new Date(session.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""} –{" "}
               {session?.endTime ? new Date(session.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
@@ -158,9 +158,9 @@ export default function AdminAttendanceRosterPage() {
               variant="outline"
               size="sm"
               onClick={markAllPresent}
-              className="text-xs space-x-1.5"
+              className="text-body-sm space-x-1.5"
             >
-              <Sparkles className="h-4 w-4 text-emerald-600" />
+              <Sparkles className="h-4 w-4 text-success-fg" />
               <span>Mark All Present</span>
             </Button>
             <Button
@@ -168,7 +168,7 @@ export default function AdminAttendanceRosterPage() {
               onClick={handleSave}
               isLoading={isSaving}
               disabled={isSaving}
-              className="space-x-1.5 bg-indigo-600 hover:bg-indigo-700"
+              className="space-x-1.5 bg-brand-600 hover:bg-brand-700"
             >
               <Save className="h-4 w-4" />
               <span>Save Roster</span>
@@ -179,14 +179,14 @@ export default function AdminAttendanceRosterPage() {
 
       {/* Notifications */}
       {errorMsg && (
-        <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 flex items-start space-x-2 text-xs text-rose-700">
+        <div className="rounded-control bg-danger-bg border border-danger-border p-4 flex items-start space-x-2 text-body-sm text-danger-fg">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {saveSuccess && (
-        <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 flex items-start space-x-2 text-xs text-emerald-700">
+        <div className="rounded-control bg-success-bg border border-success-border p-4 flex items-start space-x-2 text-body-sm text-success-fg">
           <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{saveSuccess}</span>
         </div>
@@ -194,87 +194,87 @@ export default function AdminAttendanceRosterPage() {
 
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-3 gap-4">
-        <Card className="bg-emerald-50/50 border-emerald-200">
+        <Card className="bg-success-bg/50 border-success-border">
           <CardHeader className="p-4 pb-1">
-            <span className="text-[11px] font-semibold text-emerald-800 uppercase tracking-wider">
+            <span className="text-body-sm font-semibold text-success-fg uppercase tracking-wider">
               Present
             </span>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <div className="text-2xl font-black text-emerald-700">{presentCount}</div>
+            <div className="text-title-lg font-black text-success-fg">{presentCount}</div>
           </CardContent>
         </Card>
 
-        <Card className="bg-amber-50/50 border-amber-200">
+        <Card className="bg-warning-bg/50 border-warning-border">
           <CardHeader className="p-4 pb-1">
-            <span className="text-[11px] font-semibold text-amber-800 uppercase tracking-wider">
+            <span className="text-body-sm font-semibold text-warning-fg uppercase tracking-wider">
               Late
             </span>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <div className="text-2xl font-black text-amber-700">{lateCount}</div>
+            <div className="text-title-lg font-black text-warning-fg">{lateCount}</div>
           </CardContent>
         </Card>
 
-        <Card className="bg-rose-50/50 border-rose-200">
+        <Card className="bg-danger-bg/50 border-danger-border">
           <CardHeader className="p-4 pb-1">
-            <span className="text-[11px] font-semibold text-rose-800 uppercase tracking-wider">
+            <span className="text-body-sm font-semibold text-danger-fg uppercase tracking-wider">
               Absent
             </span>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <div className="text-2xl font-black text-rose-700">{absentCount}</div>
+            <div className="text-title-lg font-black text-danger-fg">{absentCount}</div>
           </CardContent>
         </Card>
       </div>
 
       {/* Roster Marking Grid */}
       <Card>
-        <CardHeader className="p-4 border-b border-slate-100 flex flex-row items-center justify-between">
-          <CardTitle className="text-sm font-bold text-slate-800">
+        <CardHeader className="p-4 border-b border-ink-100 flex flex-row items-center justify-between">
+          <CardTitle className="text-body font-bold text-ink-900">
             Student Roster ({roster.length})
           </CardTitle>
-          <span className="text-xs text-slate-400">One-tap presence recording</span>
+          <span className="text-body-sm text-ink-400">One-tap presence recording</span>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm text-slate-600">
-              <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+            <table className="w-full text-left text-body-sm sm:text-body text-ink-500">
+              <thead className="bg-surface-sunken text-body-sm font-semibold text-ink-500 uppercase tracking-wider border-b border-ink-200">
                 <tr>
-                  <th className="px-4 py-3.5">Roll No</th>
-                  <th className="px-4 py-3.5">Student Name</th>
-                  <th className="px-4 py-3.5">Method</th>
-                  <th className="px-4 py-3.5 text-right">Attendance Status</th>
+                  <th scope="col" className="px-4 py-3.5">Roll No</th>
+                  <th scope="col" className="px-4 py-3.5">Student Name</th>
+                  <th scope="col" className="px-4 py-3.5">Method</th>
+                  <th scope="col" className="px-4 py-3.5 text-right">Attendance Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-ink-100">
                 {roster.map((stu) => (
-                  <tr key={stu.studentId} className="hover:bg-slate-50/70 transition">
-                    <td className="px-4 py-3.5 font-mono text-xs font-bold text-slate-800">
+                  <tr key={stu.studentId} className="hover:bg-surface-sunken/70 transition">
+                    <td className="px-4 py-3.5 font-mono text-body-sm font-bold text-ink-900">
                       {stu.rollNumber}
                     </td>
-                    <td className="px-4 py-3.5 font-bold text-slate-900">
+                    <td className="px-4 py-3.5 font-bold text-ink-900">
                       {stu.studentName}
-                      <span className="font-mono text-[11px] text-slate-400 block font-normal">
+                      <span className="font-mono text-body-sm text-ink-400 block font-normal">
                         {stu.studentCode}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-slate-500">
+                    <td className="px-4 py-3.5 text-body-sm text-ink-500">
                       {stu.method === "STUDENT_CHECKIN" ? (
                         <Badge variant="info">Self Check-in</Badge>
                       ) : (
-                        <span className="text-slate-400">Teacher</span>
+                        <span className="text-ink-400">Teacher</span>
                       )}
                     </td>
                     <td className="px-4 py-3.5 text-right">
-                      <div className="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 gap-1">
+                      <div className="inline-flex rounded-control p-1 bg-surface-sunken border border-ink-200 gap-1">
                         <button
                           type="button"
                           onClick={() => updateStudentStatus(stu.studentId, AttendanceStatus.PRESENT)}
-                          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                          className={`px-3 py-1 rounded-base text-body-sm font-bold transition-all ${
                             stu.status === AttendanceStatus.PRESENT
-                              ? "bg-emerald-600 text-white shadow-xs"
-                              : "text-slate-600 hover:text-emerald-700"
+                              ? "bg-success-fg text-white shadow-raised"
+                              : "text-ink-500 hover:text-success-fg"
                           }`}
                         >
                           Present
@@ -282,10 +282,10 @@ export default function AdminAttendanceRosterPage() {
                         <button
                           type="button"
                           onClick={() => updateStudentStatus(stu.studentId, AttendanceStatus.LATE)}
-                          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                          className={`px-3 py-1 rounded-base text-body-sm font-bold transition-all ${
                             stu.status === AttendanceStatus.LATE
-                              ? "bg-amber-500 text-white shadow-xs"
-                              : "text-slate-600 hover:text-amber-700"
+                              ? "bg-warning-fg text-white shadow-raised"
+                              : "text-ink-500 hover:text-warning-fg"
                           }`}
                         >
                           Late
@@ -293,10 +293,10 @@ export default function AdminAttendanceRosterPage() {
                         <button
                           type="button"
                           onClick={() => updateStudentStatus(stu.studentId, AttendanceStatus.ABSENT)}
-                          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                          className={`px-3 py-1 rounded-base text-body-sm font-bold transition-all ${
                             stu.status === AttendanceStatus.ABSENT
-                              ? "bg-rose-600 text-white shadow-xs"
-                              : "text-slate-600 hover:text-rose-700"
+                              ? "bg-danger-fg text-white shadow-raised"
+                              : "text-ink-500 hover:text-danger-fg"
                           }`}
                         >
                           Absent

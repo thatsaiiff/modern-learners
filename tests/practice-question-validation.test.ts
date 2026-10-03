@@ -177,24 +177,37 @@ describe("B5 — supported question types", () => {
   });
 
   it("warns, but does not fail, for a type Practice cannot auto-grade", () => {
-    const result = validatePracticeQuestion({
+    // CHANGED: long_answer is now supported, so it produces NO warning. The one
+    // remaining deferred type is image_based, and that is what this test now
+    // exercises. The warn-don't-fail contract itself is unchanged; only the type
+    // used to demonstrate it moved.
+    const supported = validatePracticeQuestion({
       id: "Q-10",
       type: "long_answer",
       marks: 5,
       question: { text: "Explain in detail." },
     });
+    expect(supported.isValid).toBe(true);
+    expect(supported.warnings.map((w) => w.code)).not.toContain("DEFERRED_GRADING_TYPE");
 
-    // Importable today, so NOT an error — matching current importer behaviour.
-    expect(result.isValid).toBe(true);
-    expect(result.warnings.map((w) => w.code)).toEqual(["DEFERRED_GRADING_TYPE"]);
+    const deferred = validatePracticeQuestion({
+      id: "Q-11",
+      type: "image_based",
+      marks: 5,
+      question: { text: "Label the diagram." },
+    });
+
+    // Importable today, so NOT an error.
+    expect(deferred.isValid).toBe(true);
+    expect(deferred.warnings.map((w) => w.code)).toEqual(["DEFERRED_GRADING_TYPE"]);
   });
 
   it("knows exactly which types are deferred", () => {
-    expect([...PRACTICE_DEFERRED_GRADING_TYPES].sort()).toEqual([
-      "image_based",
-      "long_answer",
-      "short_answer",
-    ]);
+    // CHANGED: typed answers are now supported. fill_in_blank, long_answer and
+    // short_answer joined PRACTICE_AUTO_GRADED_QUESTION_TYPES, so `image_based`
+    // is the only remaining deferred type. It stays deferred because Practice has
+    // no image understanding and nothing would ever score it.
+    expect([...PRACTICE_DEFERRED_GRADING_TYPES].sort()).toEqual(["image_based"]);
     // Every importable type is either auto-graded or deferred — no gap.
     expect(PRACTICE_AUTO_GRADED_QUESTION_TYPES.length + PRACTICE_DEFERRED_GRADING_TYPES.length).toBe(
       PRACTICE_IMPORTABLE_QUESTION_TYPES.length
@@ -745,10 +758,23 @@ describe("B5 — question-set validation", () => {
 
   it("surfaces the deferred-grading warning through the set validator", () => {
     const result = validatePracticeQuestionSet([
-      { id: "Q", type: "long_answer", marks: 5, question: { text: "Explain" } },
+      { id: "Q", type: "image_based", marks: 5, question: { text: "Explain" } },
     ]);
     expect(result.isValid).toBe(true);
     expect(result.warnings.map((w) => w.code)).toContain("DEFERRED_GRADING_TYPE");
+  });
+
+  it("accepts a mixed typed paper with no deferred warning at all", () => {
+    // The realistic student case: an imported paper containing a blank and an
+    // essay alongside MCQs. Nothing here should raise a deferred warning.
+    const result = validatePracticeQuestionSet([
+      { id: "Q1", type: "mcq", marks: 1, question: { text: "Pick one" }, options: [{ id: "A", text: "a", correct: true }, { id: "B", text: "b", correct: false }] },
+      { id: "Q2", type: "fill_in_blank", marks: 1, question: { text: "Capital is ___" }, answer: "Delhi" },
+      { id: "Q3", type: "long_answer", marks: 5, question: { text: "Explain" } },
+    ]);
+    expect(result.isValid).toBe(true);
+    expect(result.warnings.map((w) => w.code)).not.toContain("DEFERRED_GRADING_TYPE");
+    expect(result.calculatedMarks).toBe(7);
   });
 
   it("ignores non-finite marks when calculating the total", () => {
@@ -778,11 +804,15 @@ describe("B5 — validator service surface", () => {
   });
 
   it("exposes the type vocabulary matching the importer", () => {
+    // fill_in_blank added: it is a first-class type in the shared importer
+    // vocabulary, so Practice must accept it too or the two importers disagree
+    // about what a valid paper is.
     expect([...PRACTICE_IMPORTABLE_QUESTION_TYPES]).toEqual([
       "mcq",
       "true_false",
       "multiple_correct",
       "numerical",
+      "fill_in_blank",
       "short_answer",
       "long_answer",
       "image_based",

@@ -27,6 +27,17 @@ export async function updateOfficialAttemptSelection(
   const [exam, results] = await Promise.all([
     db.exam.findUnique({
       where: { id: examId },
+      // The subjective-review gate resolves each question's snapshot with the
+      // same precedence official grading uses (exam question first, attempt
+      // snapshot as fallback), so the exam's own questions must be loaded here.
+      // Without them a long_answer question whose attempt snapshot omits `type`
+      // would fall out of the gate's subjective set and let an unreviewed result
+      // be selected as official.
+      select: {
+        id: true,
+        multiAttemptRule: true,
+        examQuestions: { select: { id: true, questionSnapshot: true } },
+      },
     }),
     db.result.findMany({
       where: { studentId, examId },
@@ -78,6 +89,7 @@ export async function updateOfficialAttemptSelection(
   const eligibleResults = activeResults.filter((r) =>
     isAttemptSubjectiveReviewComplete({
       attemptQuestions: r.attempt?.attemptQuestions ?? [],
+      examQuestions: exam.examQuestions,
       subjectiveSubmissions: r.attempt?.subjectiveSubmissions ?? [],
     })
   );

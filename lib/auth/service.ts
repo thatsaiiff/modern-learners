@@ -19,6 +19,23 @@ export async function authenticateAdmin(
         { email: trimmedIdentifier },
       ],
       isActive: true,
+      /*
+       * B6 — role allowlist AT THE QUERY.
+       *
+       * `UserRole` also contains STUDENT and PARENT, and the session mapping below
+       * collapses everything that is not ADMIN to TEACHER — which `getAdminSession`
+       * accepts. So without this filter, a `User` row holding STUDENT or PARENT
+       * would authenticate here and receive the whole admin surface.
+       *
+       * Currently LATENT: nothing in the codebase creates a STUDENT or PARENT
+       * `User` (students authenticate against the separate `Student` table via
+       * roll number + PIN, and no `prisma.user.create` exists). This is
+       * defence in depth, not a live exploit — but the allowlist belongs at the
+       * query rather than being implied by the mapping, and it cannot affect any
+       * valid account because ADMIN and TEACHER are exactly the two roles the
+       * mapping can produce.
+       */
+      role: { in: ["ADMIN", "TEACHER"] },
     },
   });
 

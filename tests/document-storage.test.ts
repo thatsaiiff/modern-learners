@@ -1,5 +1,15 @@
-import { describe, it, expect, vi } from "vitest";
-import { DocumentStorageService } from "@/lib/services/document-storage.service";
+import { describe, it, expect } from "vitest";
+import { DocumentStorageService, MAX_FILE_SIZE } from "@/lib/services/document-storage.service";
+
+/**
+ * AI-01F — Document Storage Foundation.
+ *
+ * BLOB-DURABLE STORAGE MIGRATION: storage is now a PRIVATE Vercel Blob store
+ * instead of local disk. These tests cover the parts of the boundary that are
+ * pure and therefore need no Blob mock: magic-byte validation, key generation,
+ * and the path-traversal guard. Upload/read/delete against a real store are
+ * covered in `tests/document-storage-blob.test.ts` with a mocked SDK.
+ */
 
 describe("AI-01F — Document Storage Foundation", () => {
   it("should validate magic bytes for supported types", async () => {
@@ -8,14 +18,76 @@ describe("AI-01F — Document Storage Foundation", () => {
     expect(res).toBe(true);
   });
 
+  it("should reject content whose magic bytes do not match the claimed type", () => {
+    // A JPEG signature presented as a PDF must fail: sniffing is the authority,
+    // not the client's declared type.
+    const jpegBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+    expect(DocumentStorageService.validateFile(jpegBytes, "application/pdf")).toBe(false);
+  });
+
+  it("should still enforce the size ceiling", () => {
+    const oversized = Buffer.alloc(MAX_FILE_SIZE + 1);
+    oversized.set([0xff, 0xd8, 0xff]);
+    expect(DocumentStorageService.validateFile(oversized, "image/jpeg")).toBe(false);
+  });
+
   it("should prevent path traversal attacks", () => {
     const maliciousKey = "../../../etc/passwd";
-    expect(() => DocumentStorageService.getDocumentPath(maliciousKey)).toThrow("potential traversal attempt");
+    expect(() => DocumentStorageService.getDocumentPath(maliciousKey)).toThrow(
+      "potential traversal attempt"
+    );
+  });
+
+  it("should prevent traversal disguised inside a valid-looking prefix", () => {
+    for (const key of [
+      "handwritten/../../etc/passwd",
+      "handwritten/stu-1/../../secrets",
+      "handwritten\\stu-1\\att-1\\file.jpg",
+      "/handwritten/stu-1/file.jpg",
+      "handwritten//stu-1/file.jpg",
+    ]) {
+      expect(() => DocumentStorageService.getDocumentPath(key), key).toThrow(
+        "potential traversal attempt"
+      );
+    }
+  });
+
+  it("should refuse a key that does not sit in the handwritten prefix", () => {
+    // A submission must never be able to address another store's object.
+    expect(() => DocumentStorageService.getDocumentPath("question-banks/exam-1/a.jpg")).toThrow(
+      "potential traversal attempt"
+    );
+  });
+
+  it("should accept a well-formed key unchanged", () => {
+    const key = "handwritten/stu-1/att-1/8f14e45f-ea9c-4b1a-9c2e-1f2a3b4c5d6e.jpg";
+    expect(DocumentStorageService.getDocumentPath(key)).toBe(key);
   });
 
   it("should generate opaque storage keys", () => {
-    const key = DocumentStorageService.generateStorageKey("stu-1", "att-1", "answer.pdf");
+    // The third argument is now the server-sniffed MIME type, NOT the client
+    // filename: no part of the key may be client-controlled.
+    const key = DocumentStorageService.generateStorageKey("stu-1", "att-1", "application/pdf");
     expect(key).toContain("stu-1/att-1/");
     expect(key).toMatch(/\.pdf$/);
+    expect(key.startsWith("handwritten/")).toBe(true);
+  });
+
+  it("should derive the extension from the MIME type, not the uploaded filename", () => {
+    const key = DocumentStorageService.generateStorageKey("stu-1", "att-1", "image/jpeg");
+    expect(key).toMatch(/\.jpg$/);
+  });
+
+  it("should generate a distinct UUID per document", () => {
+    const a = DocumentStorageService.generateStorageKey("stu-1", "att-1", "image/jpeg");
+    const b = DocumentStorageService.generateStorageKey("stu-1", "att-1", "image/jpeg");
+    expect(a).not.toBe(b);
+  });
+
+  it("should refuse to derive a key for an unsupported type", () => {
+    expect(() =>
+      // A type outside the sniffed allowlist must never become a storage key.
+      DocumentStorageService.generateStorageKey("stu-1", "att-1", "application/x-msdownload")
+    ).toThrow("Unsupported document type");
   });
 });

@@ -15,6 +15,11 @@ vi.mock("@/lib/prisma", () => ({
     aIEvaluation: { findUnique: vi.fn(), findFirst: vi.fn() },
     result: { findUnique: vi.fn() },
     examAttempt: { findMany: vi.fn() },
+    // Batched lookup of the exam's own question snapshots. The subjective-review
+    // gate resolves `type` with the same precedence official grading uses
+    // (exam question first, attempt snapshot as fallback), so both review-queue
+    // helpers must load these. Empty by default, which exercises the fallback.
+    examQuestion: { findMany: vi.fn() },
   },
 }));
 
@@ -104,6 +109,9 @@ beforeEach(() => {
   vi.mocked(prisma.aIEvaluation.findFirst).mockResolvedValue(null as never);
   vi.mocked(prisma.submissionMapping.findUnique).mockResolvedValue(null as never);
   vi.mocked(prisma.subjectiveSubmission.findUnique).mockResolvedValue(submission() as never);
+  // Default: the exam contributes no snapshots, so the gate falls back to the
+  // attempt snapshots every test in this file already supplies.
+  vi.mocked(prisma.examQuestion.findMany).mockResolvedValue([] as never);
 });
 
 describe("AI-01I B2 — bundle loading", () => {
@@ -417,6 +425,55 @@ describe("AI-01I B2 — admin-only review targets", () => {
 
     expect(await getResultReviewTargets("res-1")).toEqual([]);
   });
+
+  /**
+   * Regression: this queue used to re-check `aq.questionSnapshot` locally instead
+   * of using the shared gate predicate. A `long_answer` whose type lived only on
+   * the EXAM snapshot then vanished from the admin queue entirely, while the
+   * official-result gate refused to publish the result — leaving a permanently
+   * non-official result with nothing actionable in the review UI.
+   */
+  it("finds a long_answer declared only on the exam snapshot", async () => {
+    vi.mocked(prisma.result.findUnique).mockResolvedValue({
+      examId: "exam-1",
+      attempt: {
+        // The attempt snapshot carries NO top-level type.
+        attemptQuestions: [{ examQuestionId: "eq-sub1", questionSnapshot: { marks: 5 } }],
+        subjectiveSubmissions: [
+          { id: "sub-1", examQuestionId: "eq-sub1", teacherReviews: [] },
+        ],
+      },
+    } as never);
+    vi.mocked(prisma.examQuestion.findMany).mockResolvedValue([
+      { id: "eq-sub1", questionSnapshot: { type: "long_answer" } },
+    ] as never);
+
+    expect(await getResultReviewTargets("res-1")).toEqual([
+      { index: 1, submissionId: "sub-1", reviewed: false, action: null },
+    ]);
+  });
+
+  it("still counts a submission-only question as pending review", async () => {
+    // Second half of the gate's union: grading marks any question carrying a
+    // SubjectiveSubmission as subjective, so the queue must surface it even when
+    // no snapshot declares long_answer.
+    vi.mocked(prisma.result.findUnique).mockResolvedValue({
+      examId: "exam-1",
+      attempt: {
+        attemptQuestions: [{ examQuestionId: "eq-sub1", questionSnapshot: { type: "short_answer" } }],
+        subjectiveSubmissions: [
+          { id: "sub-1", examQuestionId: "eq-sub1", teacherReviews: [] },
+        ],
+      },
+    } as never);
+    vi.mocked(prisma.examQuestion.findMany).mockResolvedValue([
+      { id: "eq-sub1", questionSnapshot: { type: "short_answer" } },
+    ] as never);
+
+    expect(await getResultReviewTargets("res-1")).toEqual([
+      { index: 1, submissionId: "sub-1", reviewed: false, action: null },
+    ]);
+  });
 });
 
 describe("AI-01I B2 — pending review count", () => {
@@ -425,7 +482,10 @@ describe("AI-01I B2 — pending review count", () => {
     submissions: Array<{ attemptId: string; examQuestionId: string | null; reviewed: boolean }>
   ) {
     vi.mocked(prisma.examAttempt.findMany).mockResolvedValue([
-      { id: "att-1", attemptQuestions: questions },
+      // `examId` is required: the pending count resolves snapshot types from the
+      // exam's own questions first, exactly as official grading does, so it needs
+      // to know which exam each attempt belongs to.
+      { id: "att-1", examId: "exam-1", attemptQuestions: questions },
     ] as never);
     vi.mocked(prisma.subjectiveSubmission.findMany).mockResolvedValue(
       submissions.map((s) => ({
@@ -465,6 +525,29 @@ describe("AI-01I B2 — pending review count", () => {
 
   it("counts a long_answer with no submission as pending", async () => {
     mockCounts([{ examQuestionId: "eq-a", questionSnapshot: { type: "long_answer" } }], []);
+
+    expect((await getPendingSubjectiveReviewCounts(["att-1"])).get("att-1")).toBe(1);
+  });
+
+  it("counts a long_answer declared only on the exam snapshot as pending", async () => {
+    // Regression: this counter re-checked the attempt snapshot locally, so a
+    // question graded subjective via the exam snapshot showed 0 pending reviews
+    // in the admin queue while the result stayed permanently non-official.
+    mockCounts([{ examQuestionId: "eq-a", questionSnapshot: { marks: 5 } }], []);
+    vi.mocked(prisma.examQuestion.findMany).mockResolvedValue([
+      { id: "eq-a", questionSnapshot: { type: "long_answer" } },
+    ] as never);
+
+    expect((await getPendingSubjectiveReviewCounts(["att-1"])).get("att-1")).toBe(1);
+  });
+
+  it("counts an unreviewed submission as pending even when no snapshot says long_answer", async () => {
+    // Grading treats any question carrying a SubjectiveSubmission as subjective,
+    // so the pending count must include it.
+    mockCounts(
+      [{ examQuestionId: "eq-a", questionSnapshot: { type: "short_answer" } }],
+      [{ attemptId: "att-1", examQuestionId: "eq-a", reviewed: false }]
+    );
 
     expect((await getPendingSubjectiveReviewCounts(["att-1"])).get("att-1")).toBe(1);
   });

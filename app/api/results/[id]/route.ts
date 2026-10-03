@@ -8,6 +8,32 @@ import {
   restoreResult,
 } from "@/lib/services/grading.service";
 
+/**
+ * SECURITY (B6): collapse the result-existence oracle.
+ *
+ * `getResultDetails` throws `"Result not found."` for an unknown id and
+ * `"Unauthorized access to result."` for someone else's. Both were returned
+ * verbatim with a 400, so a signed-in student could tell the two apart and use
+ * that to confirm which result UUIDs are real — an enumeration oracle over other
+ * students' academic records.
+ *
+ * Both are now answered identically — 404 with one neutral message — so the
+ * response reveals nothing about whether the id exists. This matches how the
+ * Practice equivalents already behave (practice-attempt.service maps
+ * ATTEMPT_NOT_FOUND and FORBIDDEN to distinct codes, which is correct for a
+ * route that is already scoped to the caller's own records).
+ *
+ * An ADMIN is unaffected: `getResultDetails` short-circuits the ownership check
+ * for them, so a genuinely missing row is still reported as not-found, and any
+ * other error keeps its real message.
+ */
+const RESULT_MISSING = "Result not found.";
+const RESULT_FORBIDDEN = "Unauthorized access to result.";
+
+function isResultLookupDenial(message: string): boolean {
+  return message === RESULT_MISSING || message === RESULT_FORBIDDEN;
+}
+
 const resultActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("CORRECT"),
@@ -49,6 +75,15 @@ export async function GET(
     });
   } catch (error: unknown) {
     const err = error as Error;
+
+    if (isResultLookupDenial(err.message)) {
+      // Deliberately identical for "no such result" and "not your result".
+      return NextResponse.json(
+        { success: false, error: "Result not found." },
+        { status: 404 }
+      );
+    }
+
     console.error("GET /api/results/:id error:", err);
     return NextResponse.json(
       { success: false, error: err.message || "Failed to fetch result details" },

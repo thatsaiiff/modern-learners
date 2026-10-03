@@ -30,12 +30,18 @@ vi.mock("@/lib/auth/session", () => ({
 
 // The Step E service is stubbed so these tests prove the ROUTE is a thin
 // adapter. Step E's own behaviour is covered by tests/ai-01i-handwritten-evaluation.test.ts.
+vi.mock("@/lib/services/subjective-evaluation.service", () => ({
+  subjectiveEvaluationService: { evaluateSubmissionDirect: vi.fn() },
+}));
+
 vi.mock("@/lib/services/handwritten-evaluation.service", async () => {
   const actual = await vi.importActual<
     typeof import("@/lib/services/handwritten-evaluation.service")
   >("@/lib/services/handwritten-evaluation.service");
   return { ...actual, evaluateHandwrittenSubmissionDirect: vi.fn() };
 });
+
+import { subjectiveEvaluationService } from "@/lib/services/subjective-evaluation.service";
 
 import { POST as evaluateRoute } from "@/app/api/admin/submissions/[submissionId]/evaluate/route";
 
@@ -140,18 +146,97 @@ describe("AI-01I Step F — submission validation", () => {
     expect(evaluateHandwrittenSubmissionDirect).not.toHaveBeenCalled();
   });
 
-  it("F5: a typed submission is rejected and never evaluated as handwritten", async () => {
+  /**
+   * F5, inverted deliberately.
+   *
+   * This test used to assert that a TYPED_TEXT submission is rejected with 400
+   * NOT_HANDWRITTEN — which was correct while typed answers had no create path,
+   * because the typed evaluation engine was unreachable from any student action.
+   *
+   * Now that attempt submission creates a TYPED_TEXT submission, rejecting it
+   * would make the typed evaluation engine permanently dead code. The route
+   * dispatches on the PERSISTED submission format and must route a typed
+   * submission to the typed engine — and above all must never send a typed
+   * answer into the handwritten resolver, which would try to read documents that
+   * do not exist.
+   */
+  it("F5: a typed submission is routed to the TYPED engine, never the handwritten one", async () => {
     vi.mocked(prisma.subjectiveSubmission.findUnique).mockResolvedValue({
       id: SUB,
       submissionFormat: SubmissionFormat.TYPED_TEXT,
+    } as never);
+    vi.mocked(subjectiveEvaluationService.evaluateSubmissionDirect).mockResolvedValue({
+      id: "ae-typed",
+      submissionId: SUB,
+      jobId: "job-typed",
+      proposedMarks: 4,
+      maxMarks: 5,
+      confidence: 0.8,
+      promptVersion: "subjective-v1",
+      extractionId: null,
+      mappingId: null,
+    } as never);
+    vi.mocked(prisma.evaluationJob.findFirst).mockResolvedValue({
+      id: "job-typed",
+      status: "COMPLETED",
+      promptVersion: "subjective-v1",
+    } as never);
+
+    const res = await evaluateRoute(req(), params());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(subjectiveEvaluationService.evaluateSubmissionDirect).toHaveBeenCalledWith(SUB);
+    // The critical assertion: a typed answer never enters the handwritten path.
+    expect(evaluateHandwrittenSubmissionDirect).not.toHaveBeenCalled();
+    expect(body.evaluation.proposedMarks).toBe(4);
+    // A typed answer has no extraction and no mapping, by definition.
+    expect(body.evaluation.extractionId).toBeNull();
+    expect(body.evaluation.mappingId).toBeNull();
+  });
+
+  it("F5b: a submission with no answer source is rejected", async () => {
+    vi.mocked(prisma.subjectiveSubmission.findUnique).mockResolvedValue({
+      id: SUB,
+      submissionFormat: SubmissionFormat.HYBRID,
     } as never);
 
     const res = await evaluateRoute(req(), params());
     const body = await res.json();
 
     expect(res.status).toBe(400);
-    expect(body.code).toBe("NOT_HANDWRITTEN");
+    expect(body.code).toBe("NOT_EVALUABLE");
+    expect(subjectiveEvaluationService.evaluateSubmissionDirect).not.toHaveBeenCalled();
     expect(evaluateHandwrittenSubmissionDirect).not.toHaveBeenCalled();
+  });
+
+  it("F5c: a typed response never exposes provider internals or raw model output", async () => {
+    vi.mocked(prisma.subjectiveSubmission.findUnique).mockResolvedValue({
+      id: SUB,
+      submissionFormat: SubmissionFormat.TYPED_TEXT,
+    } as never);
+    vi.mocked(subjectiveEvaluationService.evaluateSubmissionDirect).mockResolvedValue({
+      id: "ae-typed",
+      submissionId: SUB,
+      jobId: null,
+      proposedMarks: 3,
+      maxMarks: 5,
+      confidence: 0.7,
+      promptVersion: "subjective-v1",
+      rawResponse: { secret: "chain of thought" },
+      modelName: "anthropic/claude",
+      tokenUsage: { totalTokens: 999 },
+    } as never);
+    vi.mocked(prisma.evaluationJob.findFirst).mockResolvedValue(null as never);
+
+    const res = await evaluateRoute(req(), params());
+    const text = JSON.stringify(await res.json());
+
+    expect(text).not.toContain("chain of thought");
+    expect(text).not.toContain("rawResponse");
+    expect(text).not.toContain("anthropic/claude");
+    expect(text).not.toContain("totalTokens");
   });
 
   it("F6: a blank submission id fails safely with 404 and no service call", async () => {
@@ -421,7 +506,7 @@ describe("AI-01I Step F — error semantics", () => {
     const body = await res.json();
 
     expect(res.status).toBe(500);
-    expect(body.error).toBe("Failed to evaluate handwritten submission");
+    expect(body.error).toBe("Failed to evaluate submission");
     expect(JSON.stringify(body)).not.toContain("hunter2");
     expect(JSON.stringify(body)).not.toContain("ECONNREFUSED");
     expect(body).not.toHaveProperty("stack");

@@ -48,6 +48,7 @@ export const PRACTICE_IMPORTABLE_QUESTION_TYPES = [
   "true_false",
   "multiple_correct",
   "numerical",
+  "fill_in_blank",
   "short_answer",
   "long_answer",
   "image_based",
@@ -71,6 +72,18 @@ export const PRACTICE_AUTO_GRADED_QUESTION_TYPES = [
   "true_false",
   "multiple_correct",
   "numerical",
+  // Typed short answer. Deterministic, exactly like the official type: graded by
+  // the shared grader on answerText, never by the AI.
+  "fill_in_blank",
+  // Typed long/short answer. Practice never runs the AI evaluator, so these are
+  // "auto-graded" only in the sense that Practice ACCEPTS a typed answer and
+  // records it. Marks come from the attempt snapshot's own key where one exists
+  // and are otherwise left for the student to self-assess in the result view.
+  // Deliberately NOT scored against a rubric in Practice: Practice is isolated
+  // from official grading, and introducing an AI path here would create a second
+  // evaluation surface with no review gate.
+  "long_answer",
+  "short_answer",
 ] as const;
 
 export type PracticeAutoGradedQuestionType =
@@ -129,6 +142,8 @@ export const PRACTICE_QUESTION_ISSUE = {
   ANSWER_VALUE_INVALID: "ANSWER_VALUE_INVALID",
   ANSWER_TOLERANCE_INVALID: "ANSWER_TOLERANCE_INVALID",
   ANSWER_UNIT_INVALID: "ANSWER_UNIT_INVALID",
+  /** A fill_in_blank with no usable accepted answer, or a malformed key. */
+  ANSWER_BLANK_KEY_INVALID: "ANSWER_BLANK_KEY_INVALID",
 } as const;
 
 export type PracticeQuestionIssueCode =
@@ -457,6 +472,61 @@ function validateOptions(
  * @param input   the question, possibly malformed
  * @param questionNumber 1-based position for messages; pass 1 for a single question
  */
+/**
+ * B4 — the `fill_in_blank` answer-key rule.
+ *
+ * A fill_in_blank was previously AUTHORABLE with no answer at all: the type
+ * passed the vocabulary check and no answer rule applied, so a student could save
+ * a blank question that the deterministic grader would then have to score as
+ * unanswered. That is the "stored but impossible to mark" failure mode, and it
+ * was reachable through the editor the moment this type was offered for authoring.
+ *
+ * SHAPES mirror `resolveFillInBlankKey` in fill-in-blank.service.ts exactly — a
+ * bare string, an array of strings, or `{ accepted: string | string[] }`. This is
+ * duplicated rather than imported on purpose: this module's header declares a
+ * PURITY CONTRACT with no runtime dependency on the grader (so it stays testable
+ * and so importing it cannot drag cheerio/Prisma in through the importer). The
+ * duplication is deliberate and must be changed in both places together.
+ */
+function validateBlankAnswer(
+  answer: unknown,
+  questionNumber: number,
+  questionId: string
+): PracticeQuestionIssue[] {
+  const candidates: string[] = [];
+
+  if (typeof answer === "string") {
+    candidates.push(answer);
+  } else if (Array.isArray(answer)) {
+    for (const entry of answer) if (typeof entry === "string") candidates.push(entry);
+  } else if (isPlainObject(answer)) {
+    const accepted = (answer as { accepted?: unknown }).accepted;
+    if (typeof accepted === "string") candidates.push(accepted);
+    else if (Array.isArray(accepted)) {
+      for (const entry of accepted) if (typeof entry === "string") candidates.push(entry);
+    }
+  }
+
+  // Whitespace-only entries are as useless as none at all: the grader filters
+  // them, so accepting them here would pass validation and then score as blank.
+  const usable = candidates.filter((c) => c.trim().length > 0);
+
+  if (usable.length === 0) {
+    return [
+      issue(
+        PRACTICE_QUESTION_ISSUE.ANSWER_BLANK_KEY_INVALID,
+        questionNumber,
+        questionId,
+        `Question #${questionNumber} (${questionId}): fill-in-the-blank question must provide at ` +
+          `least one accepted answer. A blank is marked by exact comparison, so without an ` +
+          `answer it can never be scored.`
+      ),
+    ];
+  }
+
+  return [];
+}
+
 export function validatePracticeQuestion(
   input: unknown,
   questionNumber: number = 1
@@ -597,6 +667,8 @@ export function validatePracticeQuestion(
     }
   } else if (type === "numerical") {
     errors.push(...validateNumericalAnswer(input.answer, questionNumber, questionId));
+  } else if (type === "fill_in_blank") {
+    errors.push(...validateBlankAnswer(input.answer, questionNumber, questionId));
   }
 
   return { isValid: errors.length === 0, errors, warnings };

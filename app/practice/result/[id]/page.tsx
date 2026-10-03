@@ -5,8 +5,6 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
-  Loader2,
-  AlertCircle,
   CheckCircle2,
   XCircle,
   MinusCircle,
@@ -16,6 +14,8 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { LoadingState } from "@/components/ui/loading-state";
+import { ErrorState } from "@/components/ui/error-state";
 
 interface ResultPayload {
   result: {
@@ -74,6 +74,8 @@ export default function PracticeResultPage() {
   const [data, setData] = useState<ResultPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** Bumped by the ErrorState retry; re-runs the effect. */
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
     if (!resultId) return;
@@ -102,27 +104,25 @@ export default function PracticeResultPage() {
     return () => {
       cancelled = true;
     };
-  }, [resultId]);
+    // `reloadNonce` is in the deps so a retry re-runs the fetch.
+  }, [resultId, reloadNonce]);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-16 gap-2 text-sm text-slate-500">
-        <Loader2 className="h-4 w-4 animate-spin" /> Loading result...
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <LoadingState label="Loading your practice result..." />
       </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div className="space-y-4">
-        <p className="flex items-start gap-2 text-sm text-rose-700 font-semibold">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-          {error}
-        </p>
-        <Link href="/practice">
-          <Button variant="outline">Back to My Practice</Button>
-        </Link>
-      </div>
+      <ErrorState
+        title="Could not load this result"
+        description={error || "The practice result could not be opened."}
+        onRetry={() => setReloadNonce((n) => n + 1)}
+        retryLabel="Retry"
+      />
     );
   }
 
@@ -134,28 +134,28 @@ export default function PracticeResultPage() {
     <div className="space-y-4 pb-6">
       <Link
         href="/practice"
-        className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-indigo-600"
+        className="inline-flex items-center gap-1.5 text-body-sm font-bold text-ink-500 hover:text-brand-600"
       >
         <ArrowLeft className="h-3.5 w-3.5" /> My Practice
       </Link>
 
       <header>
-        <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">Practice Result</h1>
-        <p className="text-xs sm:text-sm text-slate-500 mt-1 truncate">{paper.title}</p>
+        <h1 className="text-title sm:text-title-lg font-extrabold text-ink-900">Practice Result</h1>
+        <p className="text-body-sm sm:text-body text-ink-500 mt-1 truncate">{paper.title}</p>
       </header>
 
       {/* Score summary */}
       <Card>
         <CardContent className="p-5 flex flex-col items-center text-center space-y-3">
           <div>
-            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+            <p className="text-body-sm font-bold text-ink-500 uppercase tracking-wide">
               Your score
             </p>
-            <p className="text-4xl sm:text-5xl font-extrabold text-slate-900 tabular-nums mt-1">
+            <p className="text-display-lg sm:text-display-xl font-extrabold text-ink-900 tabular-nums mt-1">
               {result.rawMarks}
-              <span className="text-xl text-slate-400 font-bold"> / {result.maximumMarks}</span>
+              <span className="text-title text-ink-400 font-bold"> / {result.maximumMarks}</span>
             </p>
-            <p className="text-2xl font-extrabold text-indigo-600 tabular-nums mt-1">
+            <p className="text-title-lg font-extrabold text-brand-600 tabular-nums mt-1">
               {result.percentage.toFixed(1)}%
             </p>
           </div>
@@ -165,13 +165,13 @@ export default function PracticeResultPage() {
             <Badge variant="outline">{result.performanceLabel}</Badge>
           </div>
 
-          <p className="text-xs text-slate-500 font-semibold">
+          <p className="text-body-sm text-ink-500 font-semibold">
             {paper.practiceCode} • Attempt {attempt.attemptNumber} • {minutes}m {seconds}s
           </p>
 
           {/* Explicit reassurance that this is not an official grade. */}
-          <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 font-semibold bg-slate-100 px-2.5 py-1 rounded-lg">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+          <p className="inline-flex items-center gap-1.5 text-body-sm text-ink-500 font-semibold bg-surface-sunken px-2.5 py-1 rounded-base">
+            <ShieldCheck className="h-3.5 w-3.5 text-success-fg" />
             Practice only — this does not affect official results or rankings
           </p>
         </CardContent>
@@ -179,30 +179,30 @@ export default function PracticeResultPage() {
 
       {/* Breakdown */}
       <Card>
-        <CardHeader className="p-4 border-b border-slate-100">
-          <CardTitle className="text-sm font-bold text-slate-800">Breakdown</CardTitle>
+        <CardHeader className="p-4 border-b border-ink-100">
+          <CardTitle className="text-body font-bold text-ink-900">Breakdown</CardTitle>
         </CardHeader>
         <CardContent className="p-4 grid grid-cols-3 gap-2.5">
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-center">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 mx-auto" />
-            <p className="text-xl font-extrabold text-emerald-800 tabular-nums mt-1">
+          <div className="rounded-control bg-success-bg border border-success-border p-3 text-center">
+            <CheckCircle2 className="h-4 w-4 text-success-fg mx-auto" />
+            <p className="text-title font-extrabold text-success-fg tabular-nums mt-1">
               {result.correctCount}
             </p>
-            <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-wide">Correct</p>
+            <p className="text-label font-bold text-success-fg uppercase tracking-wide">Correct</p>
           </div>
-          <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-center">
-            <XCircle className="h-4 w-4 text-rose-600 mx-auto" />
-            <p className="text-xl font-extrabold text-rose-800 tabular-nums mt-1">
+          <div className="rounded-control bg-danger-bg border border-danger-border p-3 text-center">
+            <XCircle className="h-4 w-4 text-danger-fg mx-auto" />
+            <p className="text-title font-extrabold text-danger-fg tabular-nums mt-1">
               {result.wrongCount}
             </p>
-            <p className="text-[10px] font-bold text-rose-700 uppercase tracking-wide">Wrong</p>
+            <p className="text-label font-bold text-danger-fg uppercase tracking-wide">Wrong</p>
           </div>
-          <div className="rounded-xl bg-slate-100 border border-slate-200 p-3 text-center">
-            <MinusCircle className="h-4 w-4 text-slate-500 mx-auto" />
-            <p className="text-xl font-extrabold text-slate-700 tabular-nums mt-1">
+          <div className="rounded-control bg-surface-sunken border border-ink-200 p-3 text-center">
+            <MinusCircle className="h-4 w-4 text-ink-500 mx-auto" />
+            <p className="text-title font-extrabold text-ink-700 tabular-nums mt-1">
               {result.unansweredCount}
             </p>
-            <p className="text-[10px] font-bold text-slate-600 uppercase tracking-wide">Skipped</p>
+            <p className="text-label font-bold text-ink-500 uppercase tracking-wide">Skipped</p>
           </div>
         </CardContent>
       </Card>
@@ -212,13 +212,13 @@ export default function PracticeResultPage() {
           The authoritative answer key and rubric are intentionally not sent to
           the client at all, so they cannot be displayed here. */}
       <Card>
-        <CardHeader className="p-4 border-b border-slate-100 flex flex-row items-center gap-2">
-          <ClipboardList className="h-4 w-4 text-indigo-600" />
-          <CardTitle className="text-sm font-bold text-slate-800">Question Review</CardTitle>
+        <CardHeader className="p-4 border-b border-ink-100 flex flex-row items-center gap-2">
+          <ClipboardList className="h-4 w-4 text-brand-600" />
+          <CardTitle className="text-body font-bold text-ink-900">Question Review</CardTitle>
         </CardHeader>
         <CardContent className="p-4 space-y-2.5">
           {questions.length === 0 ? (
-            <p className="text-xs text-slate-500 text-center py-4">No questions recorded.</p>
+            <p className="text-body-sm text-ink-500 text-center py-4">No questions recorded.</p>
           ) : (
             questions.map((q) => {
               const state =
@@ -239,10 +239,10 @@ export default function PracticeResultPage() {
               return (
                 <div
                   key={q.questionIndex}
-                  className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2"
+                  className="rounded-control border border-ink-200 bg-surface-raised p-3.5 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-extrabold text-slate-800">
+                    <p className="text-body-sm font-extrabold text-ink-900">
                       Question {q.questionIndex}
                     </p>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -257,12 +257,12 @@ export default function PracticeResultPage() {
                   </div>
 
                   <div
-                    className="text-xs text-slate-700 leading-relaxed [&_p]:my-1 [&_b]:font-bold [&_ul]:list-disc [&_ul]:pl-4"
+                    className="text-body-sm text-ink-700 leading-relaxed [&_p]:my-1 [&_b]:font-bold [&_ul]:list-disc [&_ul]:pl-4"
                     dangerouslySetInnerHTML={{ __html: q.questionText }}
                   />
 
-                  <p className="text-[11px] text-slate-500 font-semibold">
-                    Your answer: <span className="text-slate-800">{answerText}</span>
+                  <p className="text-body-sm text-ink-500 font-semibold">
+                    Your answer: <span className="text-ink-900">{answerText}</span>
                   </p>
                 </div>
               );

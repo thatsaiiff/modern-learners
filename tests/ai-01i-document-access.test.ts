@@ -110,7 +110,13 @@ describe("AI-01I Step A — GET /api/documents/[id]/extraction authorization", (
     expect(body.extraction).toEqual(SER_FIXTURE);
   });
 
-  it("allows a teacher session to read any document", async () => {
+  it("DENIES a teacher session: the SER is not a lesser artifact than the original file", async () => {
+    // getAdminSession() admits TEACHER as well as ADMIN, so admission alone is not
+    // authorization. The standing rule is TEACHER: DENIED for handwritten
+    // documents, and this route must not be a way around it — a teacher's
+    // inability to fetch the original must not be defeated by fetching its
+    // verbatim transcription. Subject-teacher authorization is a future feature.
+    // Cross-route parity is asserted in ai-01i-document-authz-parity.test.ts.
     vi.mocked(getAdminSession).mockResolvedValue({
       userId: "teacher-1",
       role: "TEACHER",
@@ -122,7 +128,26 @@ describe("AI-01I Step A — GET /api/documents/[id]/extraction authorization", (
 
     const res = await extractionRoute(request(), params("doc-1"));
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body).not.toHaveProperty("extraction");
+  });
+
+  it("does not leak an internal error message on a failed lookup", async () => {
+    vi.mocked(getAdminSession).mockResolvedValue(adminSession());
+    vi.mocked(prisma.submissionDocument.findUnique).mockRejectedValue(
+      new Error("db connection lost to neon.tech:5432 as user=neondb_owner") as never
+    );
+
+    const res = await extractionRoute(request(), params("doc-1"));
+
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.success).toBe(false);
+    expect(body).not.toHaveProperty("extraction");
+    expect(body.error).toBe("Failed to load extraction");
+    expect(JSON.stringify(body)).not.toContain("neon.tech");
+    expect(JSON.stringify(body)).not.toContain("neondb_owner");
   });
 
   it("allows the owning student to read their own document", async () => {

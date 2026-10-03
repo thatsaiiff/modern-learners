@@ -32,6 +32,37 @@ export async function POST(
     if (!attempt) return NextResponse.json({ success: false, error: "Attempt not found" }, { status: 404 });
     if (attempt.studentId !== student.studentId) return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
 
+    /*
+     * B6 — a handwritten answer is an ANSWER, so it must obey the same two gates
+     * the typed path already enforces.
+     *
+     * Neither was checked here, while `saveAttemptAnswer` and the sibling
+     * `/process` route both refuse once an attempt is finalized:
+     *
+     *   - STATUS. `submitTeacherReview` can never re-open a decided review, so a
+     *     document uploaded AFTER an APPROVED/REJECTED review would leave the
+     *     official marks bound to evidence the student had already replaced. That
+     *     silently breaks the snapshot immutability the schema relies on.
+     *   - DEADLINE. Without it, `saveAttemptAnswer` would auto-submit on expiry,
+     *     but a paper answer could still be admitted afterwards and graded on a
+     *     later evaluation pass — extending the effective sitting time.
+     */
+    if (attempt.status !== "IN_PROGRESS") {
+      return NextResponse.json(
+        { success: false, error: "Cannot upload an answer: this attempt has already been finalized." },
+        { status: 409 }
+      );
+    }
+    if (new Date() > new Date(attempt.serverDeadline.getTime() + 15000)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Your exam time limit has expired. Your attempt cannot be modified.",
+        },
+        { status: 409 }
+      );
+    }
+
     // The examQuestionId must actually belong to THIS attempt. Without this check
     // a student could attach a document to any question on any exam.
     const attemptQuestion = await prisma.attemptQuestion.findFirst({
@@ -56,10 +87,17 @@ export async function POST(
     if (!detectedMime) return NextResponse.json({ success: false, error: "Unsupported document format" }, { status: 415 });
     if (!DocumentStorageService.validateFile(buffer, detectedMime)) return NextResponse.json({ success: false, error: "Invalid file content" }, { status: 415 });
 
-    const storageKey = DocumentStorageService.generateStorageKey(student.studentId, attemptId, file.name);
+    // BLOB-DURABLE STORAGE: the extension is derived from the server-sniffed MIME
+    // type, not from `file.name`, so no part of the storage key is
+    // client-controlled.
+    const storageKey = DocumentStorageService.generateStorageKey(
+      student.studentId,
+      attemptId,
+      detectedMime
+    );
     let doc;
     try {
-      await DocumentStorageService.saveDocument(buffer, storageKey);
+      await DocumentStorageService.saveDocument(buffer, storageKey, detectedMime);
       const preprocessed = await DocumentStorageService.preprocess(buffer, detectedMime, storageKey);
 
       // Create or reuse the SubjectiveSubmission for this attempt/question. The
@@ -100,6 +138,9 @@ export async function POST(
         entityId: doc.id,
       });
     } catch (err) {
+      // Roll back the uploaded object when persistence fails, so a database
+      // error never leaves an orphaned blob behind. Never reports success on a
+      // failed write, and never masks the original error.
       await DocumentStorageService.removeDocument(storageKey);
       throw err;
     }

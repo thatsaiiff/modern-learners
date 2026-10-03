@@ -62,7 +62,7 @@ export async function POST(
     // its local state with it, which is what stops the state going stale after an
     // add and sending a stale id permutation to the next reorder (B2).
     return NextResponse.json(
-      { success: true, question, questions: await getAuthoredQuestionViews(id) },
+      { success: true, question, questions: await getAuthoredQuestionViews(id, student.studentId) },
       { status: 201 }
     );
   } catch (error: unknown) {

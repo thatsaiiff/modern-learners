@@ -63,7 +63,7 @@ export async function PATCH(
     return NextResponse.json({
       success: true,
       question,
-      questions: await getAuthoredQuestionViews(id),
+      questions: await getAuthoredQuestionViews(id, student.studentId),
     });
   } catch (error: unknown) {
     if (error instanceof PracticeImportError) {
@@ -105,7 +105,7 @@ export async function DELETE(
     return NextResponse.json({
       success: true,
       ...result,
-      questions: await getAuthoredQuestionViews(id),
+      questions: await getAuthoredQuestionViews(id, student.studentId),
     });
   } catch (error: unknown) {
     if (error instanceof PracticeImportError) {

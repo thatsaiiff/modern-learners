@@ -5,7 +5,6 @@ import { MODEL_ROUTES } from "@/lib/ai/config";
 import { DocumentStorageService } from "@/lib/services/document-storage.service";
 import { buildVisionSystemPrompt, buildVisionUserPrompt, VISION_PROMPT_VERSION } from "@/lib/ai/evaluation/vision-prompts";
 import { structuredExtractionSchema } from "@/lib/ai/evaluation/ser-schema";
-import fs from "fs";
 
 export async function processVisionExtractionJob(submissionId: string) {
     const submission = await prisma.subjectiveSubmission.findUnique({
@@ -26,8 +25,13 @@ export async function processVisionExtractionJob(submissionId: string) {
     });
 
     try {
-        const filePath = DocumentStorageService.getDocumentPath(doc.storageKey);
-        const fileBuffer = await fs.promises.readFile(filePath);
+        // BLOB-DURABLE STORAGE: read the original through the storage boundary.
+        // Never build a filesystem path here — the object may live on another
+        // instance entirely.
+        const fileBuffer = await DocumentStorageService.readDocument(doc.storageKey);
+        if (!fileBuffer) {
+            throw new Error("Stored document could not be retrieved for extraction.");
+        }
         
         // Prepare pages (Sequential processing as defined)
         const pages = [];

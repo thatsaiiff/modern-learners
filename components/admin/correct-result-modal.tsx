@@ -108,43 +108,43 @@ export function CorrectResultModal({
       description={modalDescription}
     >
       {error && (
-        <div className="mb-4 rounded-xl bg-rose-50 border border-rose-200 p-3 flex items-start space-x-2 text-xs text-rose-800 font-medium">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-600" />
+        <div className="mb-4 rounded-control bg-danger-bg border border-danger-border p-3 flex items-start space-x-2 text-body-sm text-danger-fg font-medium">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-danger-fg" />
           <span>{error}</span>
         </div>
       )}
 
       {successMsg && (
-        <div className="mb-4 rounded-xl bg-emerald-50 border border-emerald-200 p-3 flex items-start space-x-2 text-xs text-emerald-800 font-medium">
-          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-600" />
+        <div className="mb-4 rounded-control bg-success-bg border border-success-border p-3 flex items-start space-x-2 text-body-sm text-success-fg font-medium">
+          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-success-fg" />
           <span>{successMsg}</span>
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Context Summary */}
-        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+        <div className="p-3.5 rounded-control bg-surface-sunken border border-ink-200 text-body-sm space-y-1.5">
           <div className="flex justify-between">
-            <span className="text-slate-500">Student:</span>
-            <strong className="text-slate-900 font-bold">{studentName}</strong>
+            <span className="text-ink-500">Student:</span>
+            <strong className="text-ink-900 font-bold">{studentName}</strong>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-500">Exam:</span>
-            <span className="text-slate-800 font-semibold">{examTitle}</span>
+            <span className="text-ink-500">Exam:</span>
+            <span className="text-ink-900 font-semibold">{examTitle}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-500">Current Score:</span>
-            <span className="font-mono font-bold text-indigo-700">
+            <span className="text-ink-500">Current Score:</span>
+            <span className="font-mono font-bold text-brand-700">
               {currentMarks} / {maximumMarks} ({((currentMarks / maximumMarks) * 100).toFixed(1)}%)
             </span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-500">Current Status:</span>
+            <span className="text-ink-500">Current Status:</span>
             <span
-              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+              className={`px-2 py-0.5 rounded text-label font-bold ${
                 currentStatus === "ACTIVE"
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-rose-100 text-rose-800"
+                  ? "bg-success-bg text-success-fg"
+                  : "bg-danger-bg text-danger-fg"
               }`}
             >
               {currentStatus}
@@ -155,7 +155,7 @@ export function CorrectResultModal({
         {/* Correction Marks Input */}
         {isCorrection && (
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+            <label className="block text-body-sm font-bold text-ink-700 uppercase tracking-wider">
               Corrected Official Marks (Out of {maximumMarks}) *
             </label>
             <input
@@ -165,11 +165,11 @@ export function CorrectResultModal({
               max={maximumMarks}
               value={rawMarks}
               onChange={(e) => setRawMarks(parseFloat(e.target.value) || 0)}
-              className="h-11 w-full rounded-xl border border-slate-300 px-3.5 font-mono text-sm font-bold text-slate-900 focus:border-indigo-600 focus:outline-none"
+              className="h-11 w-full rounded-control border border-ink-300 px-3.5 font-mono text-body font-bold text-ink-900 focus:border-brand-600 focus:outline-none"
               required
               disabled={isLoading}
             />
-            <p className="text-[11px] text-slate-500">
+            <p className="text-body-sm text-ink-500">
               New percentage will be:{" "}
               <strong>{((rawMarks / Math.max(1, maximumMarks)) * 100).toFixed(2)}%</strong>
             </p>
@@ -178,12 +178,12 @@ export function CorrectResultModal({
 
         {/* Void Warning */}
         {isVoid && (
-          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1">
+          <div className="p-3.5 rounded-control border border-danger-border bg-danger-bg text-body-sm text-danger-fg space-y-1">
             <div className="font-bold flex items-center">
-              <ShieldAlert className="h-4 w-4 mr-1 text-rose-600" />
+              <ShieldAlert className="h-4 w-4 mr-1 text-danger-fg" />
               Confirmation Notice
             </div>
-            <p className="text-[11px] text-rose-800">
+            <p className="text-body-sm text-danger-fg">
               Voiding will exclude this attempt from pass rates, leaderboards, and report cards. The attempt and historical answers remain completely auditable.
             </p>
           </div>
@@ -191,7 +191,7 @@ export function CorrectResultModal({
 
         {/* Mandatory Reason */}
         <div className="space-y-1.5">
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+          <label className="block text-body-sm font-bold text-ink-700 uppercase tracking-wider">
             Mandatory Justification Reason *
           </label>
           <textarea
@@ -205,14 +205,14 @@ export function CorrectResultModal({
             }
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 p-3 text-xs text-slate-900 focus:border-indigo-600 focus:outline-none"
+            className="w-full rounded-control border border-ink-300 p-3 text-body-sm text-ink-900 focus:border-brand-600 focus:outline-none"
             required
             disabled={isLoading}
           />
         </div>
 
         {/* Modal Actions */}
-        <div className="flex justify-end space-x-2 pt-4 border-t border-slate-100">
+        <div className="flex justify-end space-x-2 pt-4 border-t border-ink-100">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>
@@ -222,8 +222,8 @@ export function CorrectResultModal({
             disabled={isLoading || !reason.trim()}
             className={
               isVoid
-                ? "bg-rose-600 hover:bg-rose-700 font-bold"
-                : "bg-indigo-600 hover:bg-indigo-700 font-bold"
+                ? "bg-danger-fg hover:bg-danger-fg font-bold"
+                : "bg-brand-600 hover:bg-brand-700 font-bold"
             }
           >
             {isCorrection ? (

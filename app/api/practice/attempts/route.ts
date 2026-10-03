@@ -58,9 +58,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Both arguments are server-derived from the verified session. `classId` is
+    // what authorises a CLASS-shared paper; a client cannot influence it.
     const attempt = await startPracticeAttempt(
       parsed.data.paperId,
       student.studentId,
+      student.classId ?? null,
       req.headers.get("x-forwarded-for") || undefined
     );
 

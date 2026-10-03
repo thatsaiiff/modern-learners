@@ -2,42 +2,137 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Motion tokens. DESIGN.md section 8: functional and interruptible only —
+ * fast (120ms) for hover/focus/colour, base (180ms) for enter/exit, dropdowns,
+ * drawers and modals, and one ease-out curve.
+ *
+ * Exposed as custom properties so the reduced-motion override below can collapse
+ * every duration in the app to near-zero with a single rule, including
+ * Tailwind's own `animate-*` utilities, which are not otherwise reachable from
+ * a media query.
+ */
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --primary: #4338ca;
-  --primary-foreground: #ffffff;
-  --accent: #f59e0b;
-  --border: #e2e8f0;
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --ease-base: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Referenced by the `border-border`-style defaults below and by utilities
+     that need a raw token value. */
+  --brand-600: #4f46e5;
+  --ink-900: #0f172a;
+  --surface-page: #f8fafc;
+  --surface-raised: #ffffff;
+}
+
+html {
+  /* Anchor jumps and programmatic scrollIntoView must clear the sticky header,
+     otherwise a focused field or an in-page heading lands underneath it. */
+  scroll-padding-top: 4.5rem;
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Plus Jakarta Sans", "Inter", Oxygen, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
+  color: var(--ink-900);
+  background: var(--surface-page);
+  /* The font stack itself is supplied by next/font on <html> (see app/layout.tsx),
+     which resolves the variable at build time. This is the fallback chain. */
+  font-family: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Enforce tabular digits on numbers, timers, percentages, and marks */
+/*
+ * DESIGN.md section 8: prefers-reduced-motion is mandatory, and reduced motion
+ * is a supported mode rather than a degraded one.
+ *
+ * Durations and delays collapse to near-zero, so every transition and animation
+ * resolves immediately at its final value. All contract animations are
+ * opacity/transform pairs that terminate at the same visual state they begin
+ * from in this mode, so nothing is left half-applied.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 1ms;
+    --motion-base: 1ms;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * DESIGN.md section 10: keyboard focus is ALWAYS visible, on every focusable
+ * element, in the brand accent. An element is never focusable without a visible
+ * indicator.
+ *
+ * `:focus-visible` rather than `:focus`, so a pointer click does not leave a
+ * ring behind but keyboard navigation always does. `!important` is required to
+ * win against per-component `focus:outline-none` utilities in existing screens.
+ */
+:focus-visible {
+  outline: 2px solid var(--brand-600);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/*
+ * DESIGN.md section 10: a 44px minimum interactive target for every control a
+ * user must touch, at EVERY breakpoint.
+ *
+ * This is a floor, not a size. It applies at every width, because the previous
+ * 640px cap let desktop targets fall to ~34px, and it never shrinks a control
+ * that is already larger. `inline-btn` opts a genuinely inline control (a link
+ * inside a sentence, a chip in a paragraph) out of the floor.
+ */
+button:not(.inline-btn),
+a[role="button"]:not(.inline-btn),
+input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+select:not(.inline-btn),
+textarea:not(.inline-btn) {
+  min-height: 44px;
+}
+
+/* A checkbox, radio, or switch draws its own box, so the 44px floor is carried by
+   the label wrapping it rather than the control itself. */
+input[type="checkbox"],
+input[type="radio"] {
+  min-height: 0;
+  min-width: 0;
+}
+
+/*
+ * Tabular figures. Any number that updates in place, or that is compared in a
+ * column, must carry this so digits do not shift as the value changes.
+ */
 .tabular-nums,
 [data-tabular-nums="true"] {
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
   -moz-font-feature-settings: "tnum";
   -webkit-font-feature-settings: "tnum";
-  font-feature-settings: "tnum";
+  font-family: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
 }
 
-/* Touch targets optimization for mobile screens */
-@media (max-width: 640px) {
-  button:not(.inline-btn),
-  input:not([type="checkbox"]):not([type="radio"]),
-  select {
-    min-height: 44px;
-  }
+/* Screen-reader-only text. Visually hidden but available to assistive tech. */
+.sr-only-focusable:not(:focus):not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
 }
 
 /* Custom subtle scrollbar for cards & modal drawers */
@@ -56,7 +151,30 @@ body {
   background: #94a3b8;
 }
 
-/* Print Styles for Academic Report Cards */
+/*
+ * Print styles for academic report cards.
+ *
+ * Browser-native printing only. There is no server-side PDF generation anywhere in
+ * this repository, and none was added: `window.print()` plus the browser's own
+ * "Save as PDF" is the whole architecture.
+ *
+ * The page-break rules are the substantive part, because this document is
+ * routinely longer than one A4 page and previously had NO break control at all:
+ *
+ *   - A section or table row must not split. Without this a subject row can be
+ *     cut in half mid-number, which on a graded artifact reads as a transcription
+ *     error rather than as a page break.
+ *   - `thead` repeats on every printed page (`table-header-group`). Without it,
+ *     page 2 of the subject table is a column of unlabelled figures.
+ *   - Headings are not stranded at the foot of a page.
+ *
+ * COLOUR NOTE: browsers strip backgrounds and box-shadows in print unless
+ * `print-color-adjust: exact` is set. The card is therefore deliberately built so
+ * no row depends on a tinted header or a card shadow to be legible — each carries
+ * its own text weight and border — so the document survives either print
+ * behaviour. `print-color-adjust` was NOT forced on, because forcing full colour
+ * onto every printer is a worse outcome than losing a background tint.
+ */
 @media print {
   body {
     background: #ffffff !important;
@@ -67,5 +185,35 @@ body {
   }
   .print-only {
     display: block !important;
+  }
+  /* A printed artifact has no interactive targets and no focus ring. */
+  :focus-visible {
+    outline: none !important;
+  }
+
+  /* Keep a section whole instead of splitting it across a page boundary. */
+  .report-card-section,
+  .report-card-document tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Repeat column headers on every printed page. */
+  .report-card-document thead {
+    display: table-header-group;
+  }
+
+  /* Never strand a heading at the bottom of a page. */
+  .report-card-document h2,
+  .report-card-document h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  /* Avoid a lone orphaned row at the top of a page. */
+  .report-card-document td,
+  .report-card-document th {
+    orphans: 2;
+    widows: 2;
   }
 }

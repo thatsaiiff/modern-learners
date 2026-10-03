@@ -102,8 +102,8 @@ export default function StudentAttendancePage() {
   if (isLoading) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-3">
-        <div className="h-10 w-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-semibold text-slate-500">Loading attendance records...</p>
+        <div className="h-10 w-10 border-4 border-brand-600 border-t-transparent rounded-pill animate-spin" />
+        <p className="text-body-sm font-semibold text-ink-500">Loading attendance records...</p>
       </div>
     );
   }
@@ -125,63 +125,75 @@ export default function StudentAttendancePage() {
       <div>
         <Link
           href="/student"
-          className="inline-flex items-center text-xs font-semibold text-slate-600 hover:text-slate-900 transition mb-3"
+          className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition mb-3"
         >
           <ArrowLeft className="h-4 w-4 mr-1" />
           Back to Dashboard
         </Link>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center">
-              <CalendarCheck2 className="h-6 w-6 mr-2 text-indigo-600" />
+            <h2 className="text-title-lg font-extrabold text-ink-900 tracking-tight flex items-center">
+              <CalendarCheck2 className="h-6 w-6 mr-2 text-brand-600" />
               My Attendance Records
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            <p className="text-body-sm sm:text-body text-ink-500 mt-1">
               Tuition class presence log, student check-in and monthly attendance rates
             </p>
           </div>
         </div>
       </div>
 
-      {/* Live Check-In Banner */}
+      {/*
+        Live check-in. A status card rather than a gradient banner: the previous
+        treatment used a `teal-700` that is not in the contract's palette at all,
+        and a coloured wash behind text is decoration competing with the one
+        action on the card.
+      */}
       {activeCheckIn && (
-        <div className="rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-6 shadow-md shadow-emerald-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <span className="inline-block text-[11px] font-bold text-emerald-200 uppercase tracking-wider">
-              Live Attendance Window Open
-            </span>
-            <h3 className="text-xl font-bold">{activeCheckIn.title}</h3>
-            <p className="text-xs text-emerald-100 flex items-center">
-              <Clock className="h-3.5 w-3.5 mr-1" />
-              Check-in window open until {new Date(activeCheckIn.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-            </p>
-          </div>
+        <Card className="border-success-border">
+          <CardContent className="flex flex-col gap-4 bg-success-bg p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <Badge variant="success">Check-in open</Badge>
+              <h2 className="mt-1.5 text-title-sm font-bold text-success-fg">
+                {activeCheckIn.title}
+              </h2>
+              <p className="mt-1 flex items-center text-body-sm text-success-fg">
+                <Clock className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                Check-in window open until{" "}
+                <span className="ml-1 font-semibold tabular-nums">
+                  {new Date(activeCheckIn.endTime).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </p>
+            </div>
 
-          <div>
-            <Button
-              onClick={handleCheckIn}
-              isLoading={isCheckingIn}
-              disabled={isCheckingIn}
-              className="bg-white text-emerald-800 hover:bg-emerald-50 font-bold shadow-sm"
-            >
-              <CheckCircle2 className="h-4 w-4 mr-1.5 text-emerald-600" />
-              Check In to Class Now
-            </Button>
-          </div>
-        </div>
+            <div className="shrink-0">
+              <Button
+                onClick={handleCheckIn}
+                isLoading={isCheckingIn}
+                disabled={isCheckingIn}
+              >
+                <CheckCircle2 className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                Check in now
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* Check In Alerts */}
       {checkInMsg && (
-        <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 flex items-start space-x-2 text-xs text-emerald-800">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+        <div className="rounded-control bg-success-bg border border-success-border p-4 flex items-start space-x-2 text-body-sm text-success-fg">
+          <CheckCircle2 className="h-4 w-4 text-success-fg shrink-0 mt-0.5" />
           <span>{checkInMsg}</span>
         </div>
       )}
 
       {checkInError && (
-        <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 flex items-start space-x-2 text-xs text-rose-800">
-          <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+        <div className="rounded-control bg-danger-bg border border-danger-border p-4 flex items-start space-x-2 text-body-sm text-danger-fg">
+          <AlertCircle className="h-4 w-4 text-danger-fg shrink-0 mt-0.5" />
           <span>{checkInError}</span>
         </div>
       )}
@@ -190,81 +202,81 @@ export default function StudentAttendancePage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="p-4 pb-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-body-sm font-semibold text-ink-500 uppercase tracking-wider">
               Attendance Rate
             </span>
           </CardHeader>
           <CardContent className="p-4 pt-0">
             <div
-              className={`text-2xl sm:text-3xl font-black ${
+              className={`text-title-lg sm:text-display font-black ${
                 summary.attendancePercentage >= 80
-                  ? "text-emerald-600"
+                  ? "text-success-fg"
                   : summary.attendancePercentage >= 60
-                  ? "text-amber-600"
-                  : "text-rose-600"
+                  ? "text-warning-fg"
+                  : "text-danger-fg"
               }`}
             >
               {summary.attendancePercentage}%
             </div>
-            <p className="text-[11px] text-slate-400">Target: ≥75%</p>
+            <p className="text-body-sm text-ink-400">Target: ≥75%</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="p-4 pb-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-body-sm font-semibold text-ink-500 uppercase tracking-wider">
               Present
             </span>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <div className="text-2xl sm:text-3xl font-black text-emerald-600">
+            <div className="text-title-lg sm:text-display font-black text-success-fg">
               {summary.presentCount}
             </div>
-            <p className="text-[11px] text-slate-400">Classes attended</p>
+            <p className="text-body-sm text-ink-400">Classes attended</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="p-4 pb-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-body-sm font-semibold text-ink-500 uppercase tracking-wider">
               Late
             </span>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <div className="text-2xl sm:text-3xl font-black text-amber-600">
+            <div className="text-title-lg sm:text-display font-black text-warning-fg">
               {summary.lateCount}
             </div>
-            <p className="text-[11px] text-slate-400">Late arrivals</p>
+            <p className="text-body-sm text-ink-400">Late arrivals</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="p-4 pb-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-body-sm font-semibold text-ink-500 uppercase tracking-wider">
               Absent
             </span>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <div className="text-2xl sm:text-3xl font-black text-rose-600">
+            <div className="text-title-lg sm:text-display font-black text-danger-fg">
               {summary.absentCount}
             </div>
-            <p className="text-[11px] text-slate-400">Missed classes</p>
+            <p className="text-body-sm text-ink-400">Missed classes</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Attendance Log Table */}
       <Card>
-        <CardHeader className="p-4 border-b border-slate-100 flex flex-row items-center justify-between">
-          <CardTitle className="text-sm font-bold text-slate-800">
+        <CardHeader className="p-4 border-b border-ink-100 flex flex-row items-center justify-between">
+          <CardTitle className="text-body font-bold text-ink-900">
             Attendance Log ({records.length} sessions)
           </CardTitle>
           <Badge variant="info">{data?.studentInfo.className}</Badge>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm text-slate-600">
-              <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+            <table className="w-full text-left text-body-sm sm:text-body text-ink-500">
+              <thead className="bg-surface-sunken text-body-sm font-semibold text-ink-500 uppercase tracking-wider border-b border-ink-200">
                 <tr>
                   <th className="px-4 py-3.5">Session Title</th>
                   <th className="px-4 py-3.5">Date</th>
@@ -273,29 +285,45 @@ export default function StudentAttendancePage() {
                   <th className="px-4 py-3.5 text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-ink-100">
                 {records.length === 0 ? (
+                  /*
+                    A table row, not the `EmptyState` primitive: that renders a
+                    <div>, which is invalid inside a <tbody>. This is the same
+                    honest empty state in the only markup the context allows.
+                  */
                   <tr>
-                    <td colSpan={5} className="text-center py-10 text-slate-400 text-xs">
-                      No attendance sessions recorded yet.
+                    <td colSpan={5} className="py-10 text-center">
+                      <p className="text-body font-semibold text-ink-700">
+                        No attendance sessions recorded yet
+                      </p>
+                      <p className="mt-1 text-body-sm text-ink-500">
+                        When your tuition classes are marked, your attendance log appears here.
+                      </p>
                     </td>
                   </tr>
                 ) : (
                   records.map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-50/70 transition">
-                      <td className="px-4 py-3.5 font-bold text-slate-900">{r.sessionTitle}</td>
-                      <td className="px-4 py-3.5 text-xs text-slate-600">
+                    <tr
+                      key={r.id}
+                      className="transition-colors duration-fast ease-base hover:bg-surface-sunken"
+                    >
+                      <td className="px-4 py-3.5 font-bold text-ink-900">{r.sessionTitle}</td>
+                      <td className="px-4 py-3.5 text-body-sm tabular-nums text-ink-500">
                         {new Date(r.date).toLocaleDateString()}
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-500">
+                      <td className="px-4 py-3.5 text-body-sm text-ink-500">
                         {r.method === "STUDENT_CHECKIN" ? (
-                          <Badge variant="info">Self Check-in</Badge>
+                          <Badge variant="info">Self check-in</Badge>
                         ) : (
-                          <span className="text-slate-400">Teacher Marked</span>
+                          <span className="text-ink-400">Teacher marked</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-500">
-                        {new Date(r.markedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      <td className="px-4 py-3.5 text-body-sm tabular-nums text-ink-500">
+                        {new Date(r.markedAt).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                       </td>
                       <td className="px-4 py-3.5 text-right">
                         <Badge

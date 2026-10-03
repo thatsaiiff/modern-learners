@@ -5,8 +5,25 @@ import { saveAttemptAnswer } from "@/lib/services/exam-attempt.service";
 
 const saveAnswerSchema = z.object({
   questionId: z.string().min(1, "Question ID is required"),
-  selectedOptions: z.array(z.string()).optional(),
-  answerText: z.string().optional(),
+  /**
+   * B6 — bounded. `answerText` is capped at 10,000 characters, but
+   * `selectedOptions` was an unbounded array of unbounded strings, so a single
+   * request could store an arbitrarily large JSON blob per question per attempt.
+   * A real exam has well under 100 options in total, so these ceilings are far
+   * above anything legitimate while removing the unbounded write.
+   */
+  selectedOptions: z
+    .array(z.string().max(200, "Each selected option is too long"))
+    .max(64, "Too many selected options")
+    .optional(),
+  /**
+   * Bounded so a single answer cannot be used to bloat the table or the AI
+   * prompt. 10,000 characters is roughly 1,600 words — comfortably more than any
+   * exam essay, and about 2.5k tokens of prompt budget. Matches the Practice
+   * autosave contract's intent (that route caps at 4,000 for the shorter
+   * practice-style answers).
+   */
+  answerText: z.string().max(10_000, "Answer is too long (maximum 10,000 characters)").optional(),
   numericAnswer: z.number().optional().nullable(),
 });
 

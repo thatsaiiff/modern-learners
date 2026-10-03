@@ -248,6 +248,134 @@ describe("Prerequisite P — isAttemptSubjectiveReviewComplete (pure predicate)"
   });
 });
 
+/**
+ * Regression: the gate and the grader resolved snapshot types from DIFFERENT
+ * columns.
+ *
+ * Official grading reads a question's snapshot as
+ *   `examQuestion.questionSnapshot || attemptQuestion.questionSnapshot`
+ * (grading.service.ts), while the gate read only `attemptQuestion.questionSnapshot`.
+ * When the attempt snapshot carried no top-level `type` but the exam snapshot did,
+ * the gate's subjective set came back EMPTY, it returned TRUE, and a Result whose
+ * subjective question had been scored zero with no review was published
+ * `isOfficial: true`.
+ *
+ * These tests pin both halves of the fix: the gate must see the exam questions,
+ * and it must union the snapshot signal with the "has a submission" signal that
+ * grading itself uses to decide `isSubjective`.
+ */
+describe("Regression — subjective-review gate must agree with grading's snapshot resolution", () => {
+  const LONG_ANSWER_EXAM_Q = { id: "eq-sub", questionSnapshot: { type: "long_answer" } };
+
+  it("finds a long_answer that only the EXAM snapshot declares", () => {
+    const ids = getSubjectiveExamQuestionIds({
+      // The attempt snapshot is exactly the failure shape: present, but with no
+      // usable top-level `type`.
+      attemptQuestions: [{ examQuestionId: "eq-sub", questionSnapshot: { marks: 5 } }],
+      examQuestions: [LONG_ANSWER_EXAM_Q],
+      subjectiveSubmissions: [],
+    });
+    expect([...ids]).toEqual(["eq-sub"]);
+  });
+
+  it("is INCOMPLETE when the exam snapshot declares long_answer and the attempt snapshot does not", () => {
+    // This is the exact bug: previously TRUE (official), now FALSE (not official).
+    expect(
+      isAttemptSubjectiveReviewComplete({
+        attemptQuestions: [{ examQuestionId: "eq-sub", questionSnapshot: { marks: 5 } }],
+        examQuestions: [LONG_ANSWER_EXAM_Q],
+        subjectiveSubmissions: [{ examQuestionId: "eq-sub", teacherReviews: [] }],
+      })
+    ).toBe(false);
+  });
+
+  it("is INCOMPLETE when the exam snapshot declares long_answer and there is no submission at all", () => {
+    expect(
+      isAttemptSubjectiveReviewComplete({
+        attemptQuestions: [{ examQuestionId: "eq-sub", questionSnapshot: {} }],
+        examQuestions: [LONG_ANSWER_EXAM_Q],
+        subjectiveSubmissions: [],
+      })
+    ).toBe(false);
+  });
+
+  it("is COMPLETE only once that question carries a review", () => {
+    expect(
+      isAttemptSubjectiveReviewComplete({
+        attemptQuestions: [{ examQuestionId: "eq-sub", questionSnapshot: { marks: 5 } }],
+        examQuestions: [LONG_ANSWER_EXAM_Q],
+        subjectiveSubmissions: [{ examQuestionId: "eq-sub", teacherReviews: [{ id: "tr-1" }] }],
+      })
+    ).toBe(true);
+  });
+
+  it("treats a question as subjective when it HAS a submission, even if no snapshot says long_answer", () => {
+    // Second half of the union. Grading decides `isSubjective` from the mere
+    // existence of a SubjectiveSubmission, so the gate must demand a review for
+    // exactly the questions grading will grade subjectively.
+    const ids = getSubjectiveExamQuestionIds({
+      attemptQuestions: [{ examQuestionId: "eq-typed", questionSnapshot: { type: "long_answer" } }],
+      examQuestions: [{ id: "eq-typed", questionSnapshot: { type: "short_answer" } }],
+      subjectiveSubmissions: [{ examQuestionId: "eq-typed", teacherReviews: [] }],
+    });
+    expect([...ids]).toEqual(["eq-typed"]);
+    expect(
+      isAttemptSubjectiveReviewComplete({
+        attemptQuestions: [{ examQuestionId: "eq-typed", questionSnapshot: { type: "long_answer" } }],
+        examQuestions: [{ id: "eq-typed", questionSnapshot: { type: "short_answer" } }],
+        subjectiveSubmissions: [{ examQuestionId: "eq-typed", teacherReviews: [] }],
+      })
+    ).toBe(false);
+  });
+
+  it("gives the EXAM snapshot precedence over the attempt snapshot, matching grading", () => {
+    // grading.service.ts reads `examQuestion.questionSnapshot || aq.questionSnapshot`,
+    // so the exam's copy wins. Verified in both directions so the precedence
+    // cannot silently invert.
+    const asSubjective = getSubjectiveExamQuestionIds({
+      attemptQuestions: [{ examQuestionId: "eq-x", questionSnapshot: { type: "mcq" } }],
+      examQuestions: [{ id: "eq-x", questionSnapshot: { type: "long_answer" } }],
+      subjectiveSubmissions: [],
+    });
+    expect([...asSubjective]).toEqual(["eq-x"]);
+
+    const asObjective = getSubjectiveExamQuestionIds({
+      attemptQuestions: [{ examQuestionId: "eq-x", questionSnapshot: { type: "long_answer" } }],
+      examQuestions: [{ id: "eq-x", questionSnapshot: { type: "mcq" } }],
+      subjectiveSubmissions: [],
+    });
+    // The exam says objective and there is no submission, so nothing is pending.
+    expect([...asObjective]).toEqual([]);
+  });
+
+  it("still treats a purely objective attempt as complete", () => {
+    expect(
+      isAttemptSubjectiveReviewComplete({
+        attemptQuestions: [
+          { examQuestionId: "eq-mcq", questionSnapshot: { type: "mcq" } },
+          { examQuestionId: "eq-num", questionSnapshot: { type: "numerical" } },
+        ],
+        examQuestions: [
+          { id: "eq-mcq", questionSnapshot: { type: "mcq" } },
+          { id: "eq-num", questionSnapshot: { type: "numerical" } },
+        ],
+        subjectiveSubmissions: [],
+      })
+    ).toBe(true);
+  });
+
+  it("remains fail-closed when examQuestions is omitted entirely", () => {
+    // A caller that forgets to pass examQuestions must degrade to the old
+    // attempt-snapshot behaviour, never to a permissive one.
+    expect(
+      isAttemptSubjectiveReviewComplete({
+        attemptQuestions: [{ examQuestionId: "eq-sub", questionSnapshot: { type: "long_answer" } }],
+        subjectiveSubmissions: [{ examQuestionId: "eq-sub", teacherReviews: [] }],
+      })
+    ).toBe(false);
+  });
+});
+
 describe("Prerequisite P — evaluateAndCreateResult end-to-end official gate", () => {
   it("P1: single attempt with a PENDING subjective answer is NOT official (the regression)", async () => {
     db().examAttempt.findUnique.mockResolvedValue(makeAttempt("mixed"));

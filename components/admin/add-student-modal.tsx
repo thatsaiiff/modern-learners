@@ -80,7 +80,7 @@ export function AddStudentModal({ isOpen, onClose, onSuccess }: AddStudentModalP
       description="Create permanent student record and generate academic roll number."
     >
       {error && (
-        <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 p-3 flex items-start space-x-2 text-xs text-rose-700">
+        <div className="mb-4 rounded-base bg-danger-bg border border-danger-border p-3 flex items-start space-x-2 text-body-sm text-danger-fg">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
@@ -97,12 +97,12 @@ export function AddStudentModal({ isOpen, onClose, onSuccess }: AddStudentModalP
         />
 
         <div className="w-full space-y-1.5">
-          <label className="block text-sm font-medium text-slate-700">Class *</label>
+          <label className="block text-body font-medium text-ink-700">Class *</label>
           <select
             value={classNumber}
             onChange={(e) => setClassNumber(parseInt(e.target.value, 10))}
             disabled={isLoading}
-            className="flex h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            className="flex h-11 w-full rounded-base border border-ink-300 bg-surface-raised px-3.5 py-2 text-body text-ink-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
           >
             <option value={6}>Class 6</option>
             <option value={7}>Class 7</option>
@@ -114,13 +114,13 @@ export function AddStudentModal({ isOpen, onClose, onSuccess }: AddStudentModalP
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="block text-body font-medium text-ink-700">
               4-Digit PIN (Student Login) *
             </label>
             <button
               type="button"
               onClick={generateRandomPin}
-              className="text-xs text-indigo-600 hover:text-indigo-800 font-medium flex items-center"
+              className="text-body-sm text-brand-600 hover:text-brand-950 font-medium flex items-center"
             >
               <Sparkles className="h-3 w-3 mr-1" />
               Generate PIN
@@ -146,7 +146,7 @@ export function AddStudentModal({ isOpen, onClose, onSuccess }: AddStudentModalP
           disabled={isLoading}
         />
 
-        <div className="flex justify-end space-x-2 pt-4 border-t border-slate-100">
+        <div className="flex justify-end space-x-2 pt-4 border-t border-ink-100">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>

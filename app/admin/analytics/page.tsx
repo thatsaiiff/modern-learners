@@ -13,6 +13,8 @@ import {
   Percent,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LoadingState } from "@/components/ui/loading-state";
+import { ErrorState } from "@/components/ui/error-state";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StudentAttentionProfile } from "@/lib/services/analytics.service";
@@ -51,6 +53,17 @@ export default function AdminAnalyticsPage() {
   const [data, setData] = useState<AdminAnalyticsOverviewData | null>(null);
   const [attentionStudents, setAttentionStudents] = useState<StudentAttentionProfile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  /**
+   * Load failure, surfaced rather than swallowed.
+   *
+   * This previously did `console.error(...)`, leaving `data` null — and the page
+   * then rendered the zero-filled KPI fallback BELOW as if it were real. An admin
+   * would read "0 students, 0 exams, 0% pass rate" as a genuine finding rather
+   * than as a failed request, which is materially worse than an empty screen:
+   * a fabricated zero is actionable in a way a real number is.
+   */
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
     async function loadAnalytics() {
@@ -64,50 +77,65 @@ export default function AdminAnalyticsPage() {
         const ovData = await ovRes.json();
         const attData = await attRes.json();
 
-        if (ovData.success) setData(ovData.data);
+        if (!ovRes.ok || !ovData.success) {
+          throw new Error(ovData.error || "Could not load the analytics overview.");
+        }
+
+        setLoadError(null);
+        setData(ovData.data);
+        // The needs-attention list is supplementary: a failure here must not blank
+        // out the overview, which is the load-bearing part of this page.
         if (attData.success) setAttentionStudents(attData.students);
       } catch (err) {
-        console.error("Failed to load analytics:", err);
+        setLoadError(err instanceof Error ? err.message : "Could not load analytics.");
       } finally {
         setIsLoading(false);
       }
     }
     loadAnalytics();
-  }, []);
+  }, [reloadNonce]);
 
   if (isLoading) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-3">
-        <div className="h-10 w-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-semibold text-slate-500">Calculating academic analytics...</p>
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <LoadingState label="Calculating academic analytics..." />
       </div>
     );
   }
 
-  const kpis = data?.kpis || {
-    totalStudents: 0,
-    activeStudents: 0,
-    examsConducted: 0,
-    upcomingExams: 0,
-    testsThisMonth: 0,
-    averagePercentage: 0,
-    overallPassRate: 0,
-    outstandingStudentsCount: 0,
-    needsAttentionCount: 0,
-  };
-  const classBreakdown = data?.classBreakdown || [];
-  const subjectBreakdown = data?.subjectBreakdown || [];
+  // Refuse to render the zero-filled fallback as though it were data.
+  if (loadError || !data) {
+    return (
+      <ErrorState
+        title="Could not load analytics"
+        description={loadError || "The analytics overview did not return any data."}
+        onRetry={() => {
+          setIsLoading(true);
+          setReloadNonce((n) => n + 1);
+        }}
+        retryLabel="Retry"
+      />
+    );
+  }
+
+  // `data` is guaranteed non-null by the error branch above, so these are read
+  // directly. A `data?.kpis || { ...zeros }` fallback would reintroduce the exact
+  // trap that was just removed: a future edit that reorders the guards would
+  // quietly render zeros as real findings again.
+  const kpis = data.kpis;
+  const classBreakdown = data.classBreakdown;
+  const subjectBreakdown = data.subjectBreakdown;
 
   return (
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center">
-            <BarChart3 className="h-6 w-6 mr-2 text-indigo-600" />
+          <h2 className="text-title-lg font-extrabold text-ink-900 tracking-tight flex items-center">
+            <BarChart3 className="h-6 w-6 mr-2 text-brand-600" />
             Performance Analytics & Intelligence
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+          <p className="text-body-sm sm:text-body text-ink-500 mt-1">
             Authoritative metrics aggregated across official examinations, subjects, topics and classes
           </p>
         </div>
@@ -117,61 +145,61 @@ export default function AdminAnalyticsPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="p-5 pb-1 flex flex-row items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-body-sm font-semibold text-ink-500 uppercase tracking-wider">
               Batch Average
             </span>
-            <Percent className="h-4 w-4 text-indigo-600" />
+            <Percent className="h-4 w-4 text-brand-600" />
           </CardHeader>
           <CardContent className="p-5 pt-0">
-            <div className="text-3xl font-extrabold text-slate-900">
+            <div className="text-display font-extrabold text-ink-900">
               {kpis.averagePercentage ? `${kpis.averagePercentage}%` : "—"}
             </div>
-            <p className="text-xs text-slate-400 mt-1">Official test average</p>
+            <p className="text-body-sm text-ink-400 mt-1">Official test average</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="p-5 pb-1 flex flex-row items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-body-sm font-semibold text-ink-500 uppercase tracking-wider">
               Overall Pass Rate
             </span>
-            <TrendingUp className="h-4 w-4 text-emerald-600" />
+            <TrendingUp className="h-4 w-4 text-success-fg" />
           </CardHeader>
           <CardContent className="p-5 pt-0">
-            <div className="text-3xl font-extrabold text-emerald-600">
+            <div className="text-display font-extrabold text-success-fg">
               {kpis.overallPassRate ? `${kpis.overallPassRate}%` : "—"}
             </div>
-            <p className="text-xs text-slate-400 mt-1">Threshold: ≥80%</p>
+            <p className="text-body-sm text-ink-400 mt-1">Threshold: ≥80%</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="p-5 pb-1 flex flex-row items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-body-sm font-semibold text-ink-500 uppercase tracking-wider">
               Outstanding (≥95%)
             </span>
-            <Sparkles className="h-4 w-4 text-amber-500" />
+            <Sparkles className="h-4 w-4 text-warning-fg" />
           </CardHeader>
           <CardContent className="p-5 pt-0">
-            <div className="text-3xl font-extrabold text-amber-600">
+            <div className="text-display font-extrabold text-warning-fg">
               {kpis.outstandingStudentsCount || 0}
             </div>
-            <p className="text-xs text-slate-400 mt-1">OP / Outstanding tests</p>
+            <p className="text-body-sm text-ink-400 mt-1">OP / Outstanding tests</p>
           </CardContent>
         </Card>
 
-        <Card className={attentionStudents.length > 0 ? "border-amber-300 bg-amber-50/20" : ""}>
+        <Card className={attentionStudents.length > 0 ? "border-warning-border bg-warning-bg/20" : ""}>
           <CardHeader className="p-5 pb-1 flex flex-row items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-body-sm font-semibold text-ink-500 uppercase tracking-wider">
               Needs Attention
             </span>
-            <AlertTriangle className="h-4 w-4 text-amber-600" />
+            <AlertTriangle className="h-4 w-4 text-warning-fg" />
           </CardHeader>
           <CardContent className="p-5 pt-0">
-            <div className="text-3xl font-extrabold text-amber-600">
+            <div className="text-display font-extrabold text-warning-fg">
               {attentionStudents.length}
             </div>
-            <p className="text-xs text-slate-400 mt-1">Rule-triggered alerts</p>
+            <p className="text-body-sm text-ink-400 mt-1">Rule-triggered alerts</p>
           </CardContent>
         </Card>
       </div>
@@ -179,56 +207,56 @@ export default function AdminAnalyticsPage() {
       {/* Needs Attention Section */}
       <div id="attention" className="space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold text-slate-900 flex items-center">
-            <AlertTriangle className="h-5 w-5 mr-2 text-amber-600" />
+          <h3 className="text-title-sm font-bold text-ink-900 flex items-center">
+            <AlertTriangle className="h-5 w-5 mr-2 text-warning-fg" />
             Students Requiring Academic Attention ({attentionStudents.length})
           </h3>
-          <span className="text-xs text-slate-500">Transparent Rule-Based Signals</span>
+          <span className="text-body-sm text-ink-500">Transparent Rule-Based Signals</span>
         </div>
 
         {attentionStudents.length === 0 ? (
-          <Card className="p-8 text-center bg-emerald-50/40 border-emerald-200 text-slate-600">
-            <Sparkles className="h-8 w-8 mx-auto text-emerald-600 mb-2" />
-            <p className="font-bold text-sm text-slate-800">No Attention Alerts Triggered</p>
-            <p className="text-xs text-slate-500 mt-0.5">
+          <Card className="p-8 text-center bg-success-bg/40 border-success-border text-ink-500">
+            <Sparkles className="h-8 w-8 mx-auto text-success-fg mb-2" />
+            <p className="font-bold text-body text-ink-900">No Attention Alerts Triggered</p>
+            <p className="text-body-sm text-ink-500 mt-0.5">
               All active students are performing above the configured intervention thresholds.
             </p>
           </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {attentionStudents.map((stu) => (
-              <Card key={stu.studentId} className="border-amber-200 shadow-xs hover:border-amber-300 transition">
-                <CardHeader className="p-4 pb-2 border-b border-amber-100 flex flex-row items-center justify-between">
+              <Card key={stu.studentId} className="border-warning-border shadow-raised hover:border-warning-border transition">
+                <CardHeader className="p-4 pb-2 border-b border-warning-border flex flex-row items-center justify-between">
                   <div>
                     <div className="flex items-center space-x-2">
-                      <h4 className="font-bold text-sm text-slate-900">{stu.name}</h4>
+                      <h4 className="font-bold text-body text-ink-900">{stu.name}</h4>
                       <Badge variant="info">Class {stu.classNumber}</Badge>
                     </div>
-                    <span className="text-[11px] font-mono text-slate-500">
+                    <span className="text-body-sm font-mono text-ink-500">
                       Roll: {stu.rollNumber} • {stu.studentCode}
                     </span>
                   </div>
                   <Link href={`/admin/students/${stu.studentId}`}>
-                    <Button size="sm" variant="outline" className="text-xs h-8 px-2.5">
+                    <Button size="sm" variant="outline" className="text-body-sm h-8 px-2.5">
                       Profile <ArrowRight className="h-3 w-3 ml-1" />
                     </Button>
                   </Link>
                 </CardHeader>
                 <CardContent className="p-4 space-y-2.5">
-                  <div className="text-xs font-semibold text-slate-600">
-                    Average: <strong className="text-slate-900">{stu.averagePercentage}%</strong> • Pass Rate:{" "}
-                    <strong className="text-slate-900">{stu.passRate}%</strong> ({stu.testsCount} tests)
+                  <div className="text-body-sm font-semibold text-ink-500">
+                    Average: <strong className="text-ink-900">{stu.averagePercentage}%</strong> • Pass Rate:{" "}
+                    <strong className="text-ink-900">{stu.passRate}%</strong> ({stu.testsCount} tests)
                   </div>
                   <div className="space-y-1.5 pt-1">
                     {stu.triggers.map((trig, idx: number) => (
                       <div
                         key={idx}
-                        className="p-2 rounded-lg bg-amber-50/80 border border-amber-200 text-[11px] text-amber-950 flex items-start space-x-2"
+                        className="p-2 rounded-base bg-warning-bg/80 border border-warning-border text-body-sm text-warning-fg flex items-start space-x-2"
                       >
-                        <span className="h-1.5 w-1.5 rounded-full bg-amber-600 shrink-0 mt-1.5" />
+                        <span className="h-1.5 w-1.5 rounded-pill bg-warning-fg shrink-0 mt-1.5" />
                         <div>
                           <strong className="block leading-tight">{trig.title}</strong>
-                          <span className="text-slate-600 leading-tight">{trig.detail}</span>
+                          <span className="text-ink-500 leading-tight">{trig.detail}</span>
                         </div>
                       </div>
                     ))}
@@ -244,67 +272,74 @@ export default function AdminAnalyticsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Class Performance Table */}
         <Card>
-          <CardHeader className="p-5 border-b border-slate-100 flex flex-row items-center justify-between">
-            <CardTitle className="text-base font-bold flex items-center">
-              <Users className="h-4 w-4 mr-2 text-indigo-600" />
+          <CardHeader className="p-5 border-b border-ink-100 flex flex-row items-center justify-between">
+            <CardTitle className="text-body-md font-bold flex items-center">
+              <Users className="h-4 w-4 mr-2 text-brand-600" />
               Class-wise Academic Performance
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            <table className="w-full text-left text-xs sm:text-sm text-slate-600">
-              <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+            {/*
+             * Scroll container. This was the only admin table without one,
+             * so at 360px the overflow applied to the whole page rather than
+             * the table — pushing the sidebar off-screen and breaking layout.
+             */}
+            <div className="overflow-x-auto">
+            <table className="w-full text-left text-body-sm sm:text-body text-ink-500">
+              <thead className="bg-surface-sunken text-body-sm font-semibold text-ink-500 uppercase tracking-wider border-b border-ink-200">
                 <tr>
-                  <th className="px-4 py-3">Class</th>
-                  <th className="px-4 py-3">Students</th>
-                  <th className="px-4 py-3">Tests</th>
-                  <th className="px-4 py-3">Average %</th>
-                  <th className="px-4 py-3">Pass Rate</th>
+                  <th scope="col" className="px-4 py-3">Class</th>
+                  <th scope="col" className="px-4 py-3">Students</th>
+                  <th scope="col" className="px-4 py-3">Tests</th>
+                  <th scope="col" className="px-4 py-3">Average %</th>
+                  <th scope="col" className="px-4 py-3">Pass Rate</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-ink-100">
                 {classBreakdown.map((cls) => (
-                  <tr key={cls.classNumber} className="hover:bg-slate-50 transition">
-                    <td className="px-4 py-3.5 font-bold text-slate-900">{cls.className}</td>
-                    <td className="px-4 py-3.5 font-medium text-slate-700">{cls.studentsCount}</td>
-                    <td className="px-4 py-3.5 font-medium text-slate-700">{cls.testsCount}</td>
-                    <td className="px-4 py-3.5 font-bold text-indigo-600">
+                  <tr key={cls.classNumber} className="hover:bg-surface-sunken transition">
+                    <td className="px-4 py-3.5 font-bold text-ink-900">{cls.className}</td>
+                    <td className="px-4 py-3.5 font-medium text-ink-700">{cls.studentsCount}</td>
+                    <td className="px-4 py-3.5 font-medium text-ink-700">{cls.testsCount}</td>
+                    <td className="px-4 py-3.5 font-bold text-brand-600">
                       {cls.averagePercentage !== null ? `${cls.averagePercentage}%` : "—"}
                     </td>
-                    <td className="px-4 py-3.5 font-semibold text-slate-800">
+                    <td className="px-4 py-3.5 font-semibold text-ink-900">
                       {cls.passRate !== null ? `${cls.passRate}%` : "—"}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
           </CardContent>
         </Card>
 
         {/* Subject Performance Breakdown */}
         <Card>
-          <CardHeader className="p-5 border-b border-slate-100 flex flex-row items-center justify-between">
-            <CardTitle className="text-base font-bold flex items-center">
-              <BookOpen className="h-4 w-4 mr-2 text-indigo-600" />
+          <CardHeader className="p-5 border-b border-ink-100 flex flex-row items-center justify-between">
+            <CardTitle className="text-body-md font-bold flex items-center">
+              <BookOpen className="h-4 w-4 mr-2 text-brand-600" />
               Subject Performance Heatmap
             </CardTitle>
           </CardHeader>
           <CardContent className="p-5 space-y-4">
             {subjectBreakdown.map((sub) => (
-              <div key={sub.code} className="space-y-1.5 text-xs">
+              <div key={sub.code} className="space-y-1.5 text-body-sm">
                 <div className="flex justify-between items-center">
-                  <span className="font-bold text-slate-900">{sub.name}</span>
-                  <div className="space-x-3 text-slate-600">
+                  <span className="font-bold text-ink-900">{sub.name}</span>
+                  <div className="space-x-3 text-ink-500">
                     <span>
-                      Avg: <strong className="text-indigo-600">{sub.averagePercentage ? `${sub.averagePercentage}%` : "—"}</strong>
+                      Avg: <strong className="text-brand-600">{sub.averagePercentage ? `${sub.averagePercentage}%` : "—"}</strong>
                     </span>
                     <span>
-                      Pass: <strong className="text-emerald-600">{sub.passRate ? `${sub.passRate}%` : "—"}</strong>
+                      Pass: <strong className="text-success-fg">{sub.passRate ? `${sub.passRate}%` : "—"}</strong>
                     </span>
                   </div>
                 </div>
-                <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-2 w-full bg-surface-sunken rounded-pill overflow-hidden">
                   <div
-                    className="h-full bg-indigo-600 rounded-full transition-all"
+                    className="h-full bg-brand-600 rounded-pill transition-all"
                     style={{ width: `${sub.averagePercentage || 0}%` }}
                   />
                 </div>

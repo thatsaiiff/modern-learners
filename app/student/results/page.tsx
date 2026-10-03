@@ -51,46 +51,46 @@ export default function StudentResultsListPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center">
-          <Award className="h-6 w-6 mr-2 text-indigo-600" />
+        <h2 className="text-title-lg font-extrabold text-ink-900 tracking-tight flex items-center">
+          <Award className="h-6 w-6 mr-2 text-brand-600" />
           My Examination Results
         </h2>
-        <p className="text-xs sm:text-sm text-slate-500 mt-1">
+        <p className="text-body-sm sm:text-body text-ink-500 mt-1">
           Historical scores, official grades, performance breakdowns and question review
         </p>
       </div>
 
       <Card>
-        <CardHeader className="p-4 border-b border-slate-100">
-          <CardTitle className="text-sm font-bold text-slate-800">
+        <CardHeader className="p-4 border-b border-ink-100">
+          <CardTitle className="text-body font-bold text-ink-900">
             Total Results: {results.length}
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {isLoading ? (
-            <p className="text-center py-10 text-xs text-slate-400">Loading results...</p>
+            <p className="text-center py-10 text-body-sm text-ink-400">Loading results...</p>
           ) : results.length === 0 ? (
-            <div className="text-center py-12 text-slate-500">
-              <BookOpen className="h-8 w-8 mx-auto text-slate-300 mb-2" />
-              <p className="font-semibold text-sm text-slate-700">No examination results yet</p>
-              <p className="text-xs text-slate-400 mt-0.5">
+            <div className="text-center py-12 text-ink-500">
+              <BookOpen className="h-8 w-8 mx-auto text-ink-300 mb-2" />
+              <p className="font-semibold text-body text-ink-700">No examination results yet</p>
+              <p className="text-body-sm text-ink-400 mt-0.5">
                 Completed exam results will be listed here immediately after submission.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-ink-100">
               {results.map((r) => (
                 <div
                   key={r.id}
-                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 transition"
+                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-sunken/70 transition"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center space-x-2">
-                      <h4 className="font-bold text-sm sm:text-base text-slate-900">
+                      <h4 className="font-bold text-body sm:text-body-md text-ink-900">
                         {r.examTitle}
                       </h4>
                       {r.status === "VOIDED" ? (
-                        <Badge variant="outline" className="text-rose-700 border-rose-300 bg-rose-50">
+                        <Badge variant="outline" className="text-danger-fg border-danger-border bg-danger-bg">
                           VOIDED / EXCLUDED
                         </Badge>
                       ) : (
@@ -100,29 +100,29 @@ export default function StudentResultsListPage() {
                       )}
                       {r.isOfficial && r.status !== "VOIDED" && <Badge variant="info">Official Result</Badge>}
                     </div>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-body-sm text-ink-500">
                       {r.subjectName} • {r.className}
                       {r.chapterName && ` • Chapter: ${r.chapterName}`} • Attempt #{r.attemptNumber}
                     </p>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-body-sm text-ink-400">
                       Submitted on {new Date(r.submittedAt).toLocaleString()}
                     </p>
                   </div>
 
                   <div className="flex items-center space-x-4 self-end sm:self-center">
                     <div className="text-right">
-                      <div className="text-xl sm:text-2xl font-black text-slate-900">
+                      <div className="text-title sm:text-title-lg font-black text-ink-900">
                         {r.rawMarks} / {r.maximumMarks}
                       </div>
-                      <span className="text-xs font-bold text-indigo-600 block">
+                      <span className="text-body-sm font-bold text-brand-600 block">
                         {r.percentage}% • {r.grade}
                       </span>
                     </div>
 
                     <Link href={`/student/results/${r.id}`}>
-                      <button
+                      <button aria-label="View Detailed Analysis & Question Review"
                         title="View Detailed Analysis & Question Review"
-                        className="p-2 rounded-xl bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition"
+                        className="p-2 rounded-control bg-brand-50 text-brand-600 hover:bg-brand-100 transition"
                       >
                         <Eye className="h-5 w-5" />
                       </button>

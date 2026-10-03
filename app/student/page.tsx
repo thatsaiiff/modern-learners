@@ -1,11 +1,32 @@
 import { getStudentSession } from "@/lib/auth/session";
 import { getStudentAssignedExams } from "@/lib/services/exam-assignment.service";
 import Link from "next/link";
-import { BookOpen, Award, Clock, PlayCircle, RotateCcw, Sparkles } from "lucide-react";
+import { BookOpen, Award, Clock, PlayCircle, RotateCcw } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 
+/**
+ * Student dashboard.
+ *
+ * HIERARCHY, not a wall of metrics. The screen answers three questions in order:
+ * what must I do now, what did I do recently, and where am I standing. DESIGN.md
+ * section 1 warns against a generic dashboard, so:
+ *
+ *   - The actionable section (open examinations) leads and owns the only
+ *     `primary` action on the page.
+ *   - Counts are a compact summary strip, not four equal cards. Four identical
+ *     cards give all four equal weight, which is exactly the flattening that
+ *     makes dashboards unreadable.
+ *   - There is no gradient hero. DESIGN.md section 2.1 reserves strong colour for
+ *     action and emphasis; a decorative banner competes with the exam CTA it
+ *     sits above.
+ *
+ * Nothing here changes what data is fetched or what is displayed as a fact —
+ * see the note on the attendance summary, which reports no figure at all rather
+ * than a fabricated one.
+ */
 export default async function StudentDashboardPage() {
   const session = await getStudentSession();
 
@@ -13,234 +34,222 @@ export default async function StudentDashboardPage() {
     ? await getStudentAssignedExams(session.studentId)
     : { available: [], upcoming: [], completed: [], expired: [] };
 
+  const openCount = assignedData.available.length;
+
   return (
     <div className="space-y-6">
-      {/* Welcome Banner */}
-      <div className="rounded-2xl sm:rounded-3xl bg-gradient-to-r from-indigo-700 via-indigo-800 to-indigo-950 text-white p-5 sm:p-7 shadow-md shadow-indigo-950/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-semibold text-indigo-100 backdrop-blur-xs">
-            <Sparkles className="h-3 w-3 text-amber-300" />
-            <span>Academic Portal • 2026–27</span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-black tracking-tight">
-            Welcome back, {session?.name}!
-          </h2>
-          <p className="text-xs text-indigo-200/90 font-medium">
-            Class {session?.classNumber} • Roll:{" "}
-            <span className="font-mono font-bold text-white tabular-nums">{session?.rollNumber}</span> • ID:{" "}
-            <span className="font-mono text-white/90 tabular-nums">{session?.studentCode}</span>
+      {/* ── Header: who you are and where you stand ───────────────────────── */}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-label font-semibold uppercase tracking-wider text-ink-500">
+            {session?.classNumber ? `Class ${session.classNumber}` : "Student"}
+          </p>
+          <h1 className="mt-0.5 text-title-lg font-extrabold tracking-tight text-ink-900 sm:text-display">
+            {session?.name}
+          </h1>
+          <p className="mt-1 text-body-sm text-ink-500">
+            Roll <span className="tabular-nums font-semibold text-ink-700">{session?.rollNumber}</span>
+            {session?.studentCode && (
+              <>
+                {" · "}
+                ID <span className="tabular-nums font-semibold text-ink-700">{session.studentCode}</span>
+              </>
+            )}
           </p>
         </div>
 
-        <div className="flex items-center space-x-3 self-start sm:self-auto bg-black/20 p-3 sm:p-4 rounded-2xl backdrop-blur-xs text-xs">
-          <div>
-            <span className="text-[10px] text-indigo-200 uppercase font-bold tracking-wider block">
-              Tests Ready
-            </span>
-            <span className="text-2xl font-black text-white tabular-nums">
-              {assignedData.available.length}
-            </span>
-          </div>
-          <div className="h-8 w-px bg-white/20" />
-          <div>
-            <span className="text-[10px] text-indigo-200 uppercase font-bold tracking-wider block">
-              Completed
-            </span>
-            <span className="text-2xl font-black text-white tabular-nums">
-              {assignedData.completed.length}
-            </span>
-          </div>
-        </div>
-      </div>
+        {/*
+          Summary strip. A single bordered row of figures rather than four cards:
+          these four numbers are secondary, and a card each would promote them to
+          the same visual weight as the primary action above.
 
-      {/* Quick Summary KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <Card>
-          <CardHeader className="p-4 pb-1">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Available Tests
-            </span>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-2xl sm:text-3xl font-black text-indigo-600 tabular-nums">
-              {assignedData.available.length}
+          Deliberately NOT reporting an attendance figure. There is no attendance
+          data in `getStudentAssignedExams`, and this screen previously rendered a
+          hardcoded "100%". A fabricated statistic on an academic record is worse
+          than an absent one, so attendance is offered as a destination instead.
+        */}
+        <dl className="flex shrink-0 divide-x divide-ink-200 rounded-panel border border-ink-200 bg-surface-raised">
+          {[
+            { label: "Open", value: assignedData.available.length, href: undefined },
+            { label: "Upcoming", value: assignedData.upcoming.length, href: undefined },
+            { label: "Completed", value: assignedData.completed.length, href: "#completed" },
+          ].map((s) => (
+            <div key={s.label} className="px-4 py-2.5 text-center">
+              <dt className="text-label font-semibold uppercase tracking-wider text-ink-500">
+                {s.label}
+              </dt>
+              <dd className="text-title font-extrabold tabular-nums text-ink-900">{s.value}</dd>
             </div>
-            <p className="text-[11px] text-slate-400 mt-0.5">Ready to attempt</p>
-          </CardContent>
-        </Card>
+          ))}
+        </dl>
+      </header>
 
-        <Card>
-          <CardHeader className="p-4 pb-1">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Completed
-            </span>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 tabular-nums">
-              {assignedData.completed.length}
-            </div>
-            <p className="text-[11px] text-slate-400 mt-0.5">Submitted tests</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="p-4 pb-1">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Upcoming
-            </span>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 tabular-nums">
-              {assignedData.upcoming.length}
-            </div>
-            <p className="text-[11px] text-slate-400 mt-0.5">Scheduled soon</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="p-4 pb-1">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Attendance
-            </span>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-2xl sm:text-3xl font-black text-emerald-600 tabular-nums">100%</div>
-            <p className="text-[11px] text-slate-400 mt-0.5">Present rate</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Available Examinations Section */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-extrabold text-slate-900 flex items-center">
-            <BookOpen className="h-4 w-4 mr-2 text-indigo-600" />
-            Available Examinations ({assignedData.available.length})
-          </h3>
-          <Badge variant="info">Class {session?.classNumber}</Badge>
+      {/* ── Primary: what needs doing now ──────────────────────────────────── */}
+      <section aria-labelledby="open-exams" className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2
+            id="open-exams"
+            className="flex items-center text-title-sm font-extrabold text-ink-900"
+          >
+            <BookOpen className="mr-2 h-4 w-4 text-brand-600" aria-hidden="true" />
+            Open Examinations
+            {openCount > 0 && (
+              <span className="ml-2 text-body-sm font-semibold tabular-nums text-ink-500">
+                {openCount}
+              </span>
+            )}
+          </h2>
+          {session?.classNumber && <Badge variant="outline">Class {session.classNumber}</Badge>}
         </div>
 
-        {assignedData.available.length === 0 ? (
+        {openCount === 0 ? (
           <Card>
-            <CardContent className="p-8 text-center text-slate-500">
-              <Clock className="h-8 w-8 mx-auto text-slate-300 mb-2" />
-              <p className="font-bold text-sm text-slate-700">No active examinations available right now</p>
-              <p className="text-xs text-slate-400 mt-0.5 max-w-sm mx-auto">
-                When your teacher assigns an active test for your class, it will appear here with instructions and timer.
-              </p>
+            <CardContent className="p-0">
+              <EmptyState
+                icon={<Clock className="h-6 w-6 text-ink-300" aria-hidden="true" />}
+                title="No open examinations"
+                description="When your teacher assigns a test for your class it appears here with its instructions and timer. In the meantime you can build practice papers at your own pace."
+                action={
+                  <Link href="/practice">
+                    <Button variant="outline">Go to Practice</Button>
+                  </Link>
+                }
+              />
             </CardContent>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {assignedData.available.map((exam) => (
-              <Card
-                key={exam.examId}
-                className="border-indigo-100 hover:border-indigo-300 transition-all flex flex-col justify-between shadow-sm"
-              >
-                <CardHeader className="p-5 pb-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="inline-block text-[11px] font-bold text-indigo-600 uppercase tracking-wider mb-1">
-                        {exam.subjectName} {exam.chapterName ? `• ${exam.chapterName}` : ""}
-                      </span>
-                      <h4 className="text-base font-bold text-slate-900 leading-snug">{exam.title}</h4>
-                    </div>
-                    {exam.isEligible === false ? (
-                      <Badge variant="warning">Not Eligible</Badge>
-                    ) : exam.activeAttemptId ? (
-                      <Badge variant="warning">In Progress</Badge>
-                    ) : (
-                      <Badge variant="success">Open</Badge>
-                    )}
-                  </div>
-                </CardHeader>
-                <CardContent className="p-5 pt-0 space-y-4">
-                  <div className="flex flex-wrap gap-3 text-xs text-slate-500 font-medium tabular-nums">
-                    <span className="flex items-center">
-                      <Clock className="h-3.5 w-3.5 mr-1 text-slate-400" />
-                      {exam.durationMinutes} mins
-                    </span>
-                    <span>•</span>
-                    <span>{exam.totalQuestions} Questions</span>
-                    <span>•</span>
-                    <span>{exam.totalMarks} Marks</span>
-                  </div>
+          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {assignedData.available.map((exam) => {
+              const isIneligible = exam.isEligible === false;
 
-                  {exam.isEligible === false ? (
-                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
-                      <p className="font-bold flex items-center">
-                        <span className="h-1.5 w-1.5 rounded-full bg-amber-600 mr-1.5 shrink-0" />
-                        You are not eligible to attempt this assessment.
-                      </p>
-                      <p className="text-slate-700 pl-3 leading-relaxed">
-                        Reason: <strong>{exam.ineligibilityReason || "Not eligible for this assessment."}</strong>
-                      </p>
-                      <p className="text-[11px] text-slate-400 pl-3">
-                        If you believe this is an error, please contact Saif Sir.
-                      </p>
-                    </div>
-                  ) : exam.instructions ? (
-                    <p className="text-xs text-slate-600 line-clamp-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                      {exam.instructions}
-                    </p>
-                  ) : null}
+              return (
+                <li key={exam.examId}>
+                  <Card className="flex h-full flex-col">
+                    <CardHeader className="p-4 pb-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-label font-bold uppercase tracking-wider text-brand-700">
+                            {exam.subjectName}
+                            {exam.chapterName ? ` · ${exam.chapterName}` : ""}
+                          </p>
+                          <h3 className="mt-1 text-body font-bold leading-snug text-ink-900">
+                            {exam.title}
+                          </h3>
+                        </div>
+                        {isIneligible ? (
+                          <Badge variant="warning">Not eligible</Badge>
+                        ) : exam.activeAttemptId ? (
+                          <Badge variant="warning">In progress</Badge>
+                        ) : (
+                          <Badge variant="success">Open</Badge>
+                        )}
+                      </div>
+                    </CardHeader>
 
-                  <div className="pt-1">
-                    {exam.isEligible === false ? (
-                      <Button disabled className="w-full bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed min-h-[44px]">
-                        Not Eligible to Start
-                      </Button>
-                    ) : (
-                      <Link href={`/student/exams/${exam.examId}`}>
-                        <Button className="w-full bg-indigo-600 hover:bg-indigo-700 min-h-[44px]">
-                          {exam.activeAttemptId ? (
-                            <>
-                              <RotateCcw className="h-4 w-4 mr-2" />
-                              Resume Exam Attempt
-                            </>
-                          ) : (
-                            <>
-                              <PlayCircle className="h-4 w-4 mr-2" />
-                              Start Examination
-                            </>
-                          )}
-                        </Button>
-                      </Link>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                    <CardContent className="flex flex-1 flex-col gap-3 p-4 pt-2">
+                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm font-semibold tabular-nums text-ink-500">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="mr-0.5 h-3.5 w-3.5" aria-hidden="true" />
+                          {exam.durationMinutes} min
+                        </span>
+                        <span>{exam.totalQuestions} questions</span>
+                        <span>{exam.totalMarks} marks</span>
+                      </p>
+
+                      {/*
+                        Status presentation: warning background, warning
+                        foreground, warning border. Text on a status surface never
+                        uses an ink colour (DESIGN.md section 3), so the reason
+                        line is set in warning-fg too.
+                      */}
+                      {isIneligible ? (
+                        <div className="space-y-1 rounded-control border border-warning-border bg-warning-bg p-3">
+                          <p className="text-body-sm font-bold text-warning-fg">
+                            You are not eligible to attempt this assessment.
+                          </p>
+                          <p className="text-body-sm leading-relaxed text-warning-fg">
+                            Reason:{" "}
+                            <strong>
+                              {exam.ineligibilityReason || "Not eligible for this assessment."}
+                            </strong>
+                          </p>
+                          <p className="text-body-sm text-warning-fg">
+                            If you believe this is an error, please contact Saif Sir.
+                          </p>
+                        </div>
+                      ) : (
+                        exam.instructions && (
+                          <p className="line-clamp-3 rounded-control border border-ink-100 bg-surface-sunken p-3 text-body-sm text-ink-700">
+                            {exam.instructions}
+                          </p>
+                        )
+                      )}
+
+                      {/* Exactly one primary action per region (section 9). */}
+                      <div className="mt-auto pt-1">
+                        {isIneligible ? (
+                          <Button disabled className="w-full">
+                            Not eligible to start
+                          </Button>
+                        ) : (
+                          <Link href={`/student/exams/${exam.examId}`} className="block">
+                            <Button className="w-full">
+                              {exam.activeAttemptId ? (
+                                <>
+                                  <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                                  Resume exam
+                                </>
+                              ) : (
+                                <>
+                                  <PlayCircle className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                                  Start exam
+                                </>
+                              )}
+                            </Button>
+                          </Link>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
         )}
-      </div>
+      </section>
 
-      {/* Completed Examinations Section */}
+      {/* ── Recent: what you have already done ─────────────────────────────── */}
       {assignedData.completed.length > 0 && (
-        <div className="space-y-3" id="results">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-extrabold text-slate-900 flex items-center">
-              <Award className="h-4 w-4 mr-2 text-amber-500" />
-              Completed Examinations ({assignedData.completed.length})
-            </h3>
-          </div>
+        <section aria-labelledby="completed-exams" className="space-y-3" id="completed">
+          <h2
+            id="completed-exams"
+            className="flex items-center text-title-sm font-extrabold text-ink-900"
+          >
+            <Award className="mr-2 h-4 w-4 text-brand-600" aria-hidden="true" />
+            Completed Examinations
+            <span className="ml-2 text-body-sm font-semibold tabular-nums text-ink-500">
+              {assignedData.completed.length}
+            </span>
+          </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {assignedData.completed.map((exam) => (
-              <Card key={exam.examId}>
-                <CardContent className="p-4 flex items-center justify-between">
-                  <div>
-                    <h4 className="font-bold text-sm text-slate-900">{exam.title}</h4>
-                    <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                      {exam.subjectName} • {exam.totalMarks} Marks
-                    </p>
-                  </div>
-                  <Badge variant="success">Submitted</Badge>
-                </CardContent>
-              </Card>
+              <li key={exam.examId}>
+                <Card>
+                  <CardContent className="flex items-center justify-between gap-3 p-4">
+                    <div className="min-w-0">
+                      <p className="truncate text-body-sm font-bold text-ink-900">{exam.title}</p>
+                      <p className="mt-0.5 text-body-sm tabular-nums text-ink-500">
+                        {exam.subjectName} · {exam.totalMarks} marks
+                      </p>
+                    </div>
+                    <Badge variant="success">Submitted</Badge>
+                  </CardContent>
+                </Card>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </section>
       )}
     </div>
   );

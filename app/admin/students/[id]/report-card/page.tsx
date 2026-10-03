@@ -5,11 +5,13 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { Modal } from "@/components/ui/modal";
 import { PrintableReportCard } from "@/components/report/printable-report-card";
 import { ReportCardData } from "@/lib/services/report.service";
 
 export default function AdminStudentReportCardPage() {
+  const toast = useToast();
   const params = useParams();
   const studentId = params.id as string;
 
@@ -64,7 +66,9 @@ export default function AdminStudentReportCardPage() {
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        alert(data.error || "Failed to save remarks.");
+        // A remark the user typed is not lost on failure, so this is a toast and
+        // not a modal: the modal stays open with the text still in it.
+        toast.error("Could not save remarks", data.error || "Please try again.");
         setIsSavingRemark(false);
         return;
       }
@@ -76,7 +80,7 @@ export default function AdminStudentReportCardPage() {
         loadReportCard();
       }, 1000);
     } catch {
-      alert("Network error.");
+      toast.error("Network error", "Your remark is still here — try again.");
       setIsSavingRemark(false);
     }
   };
@@ -84,17 +88,17 @@ export default function AdminStudentReportCardPage() {
   if (isLoading) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-3">
-        <div className="h-10 w-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-semibold text-slate-500">Generating report card...</p>
+        <div className="h-10 w-10 border-4 border-brand-600 border-t-transparent rounded-pill animate-spin" />
+        <p className="text-body-sm font-semibold text-ink-500">Generating report card...</p>
       </div>
     );
   }
 
   if (errorMsg || !reportData) {
     return (
-      <div className="max-w-md mx-auto my-12 p-6 bg-white rounded-2xl border border-rose-200 text-center space-y-4">
-        <h3 className="font-bold text-base text-slate-900">Report Card Unavailable</h3>
-        <p className="text-xs text-slate-500">{errorMsg}</p>
+      <div className="max-w-md mx-auto my-12 p-6 bg-surface-raised rounded-panel border border-danger-border text-center space-y-4">
+        <h3 className="font-bold text-body-md text-ink-900">Report Card Unavailable</h3>
+        <p className="text-body-sm text-ink-500">{errorMsg}</p>
         <Link href={`/admin/students/${studentId}`}>
           <Button size="sm" variant="outline">
             Back to Student Profile
@@ -109,7 +113,7 @@ export default function AdminStudentReportCardPage() {
       <div className="no-print">
         <Link
           href={`/admin/students/${studentId}`}
-          className="inline-flex items-center text-xs font-semibold text-slate-600 hover:text-slate-900 transition mb-3"
+          className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition mb-3"
         >
           <ArrowLeft className="h-4 w-4 mr-1" />
           Back to Student Profile
@@ -131,14 +135,14 @@ export default function AdminStudentReportCardPage() {
       >
         <form onSubmit={handleSaveRemark} className="space-y-4">
           {remarkSuccess && (
-            <div className="p-3 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-medium flex items-center">
-              <CheckCircle2 className="h-4 w-4 mr-1.5 text-emerald-600" />
+            <div className="p-3 rounded-control bg-success-bg text-success-fg text-body-sm font-medium flex items-center">
+              <CheckCircle2 className="h-4 w-4 mr-1.5 text-success-fg" />
               {remarkSuccess}
             </div>
           )}
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-body-sm font-semibold text-ink-700">
               Teacher Qualitative Remarks & Guidance *
             </label>
             <textarea
@@ -146,7 +150,7 @@ export default function AdminStudentReportCardPage() {
               value={remarkText}
               onChange={(e) => setRemarkText(e.target.value)}
               placeholder="e.g. Demonstrates strong conceptual understanding in Physics and Chemistry numericals. Encourage regular practice in Biology diagrams..."
-              className="w-full rounded-xl border border-slate-300 p-3 text-xs text-slate-900 focus:border-indigo-600 focus:outline-none"
+              className="w-full rounded-control border border-ink-300 p-3 text-body-sm text-ink-900 focus:border-brand-600 focus:outline-none"
               required
             />
           </div>

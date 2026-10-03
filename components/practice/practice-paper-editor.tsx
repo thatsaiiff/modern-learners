@@ -15,10 +15,15 @@ import {
   CheckCircle2,
   AlertCircle,
   ChevronUp,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Modal } from "@/components/ui/modal";
 import {
   TYPES,
   emptyQuestion,
@@ -27,9 +32,16 @@ import {
   moveQuestion,
   reconcileQuestions,
   isOptionType,
+  isBlankType,
+  isSubjectiveType,
+  isKnownType,
+  isAuthorableType,
+  readAcceptedAnswerRows,
+  withAcceptedAnswer,
+  addAcceptedAnswer,
+  removeAcceptedAnswer,
   setSingleCorrect,
   toggleCorrect,
-  withNumericalValue,
   type Draft,
 } from "./editor-state";
 
@@ -97,6 +109,10 @@ export function PracticePaperEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  /** Question awaiting delete confirmation. Null when the dialog is closed. */
+  const [pendingRemoval, setPendingRemoval] = useState<AuthoredQuestion | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const archived = paper.status !== "ACTIVE";
 
@@ -166,8 +182,17 @@ export function PracticePaperEditor({
     }
   };
 
+  /**
+   * Remove, behind a Modal confirmation.
+   *
+   * This was a `window.confirm`, a blocking browser dialog. DESIGN.md section 9.1
+   * treats those as an error/reporting channel to be removed, and practically it
+   * cannot be styled, carries no focus management, and interrupts on mobile with a
+   * dialog the app has no control over. The copy is preserved exactly, because the
+   * reassurance that existing attempts keep their own copy is the part a student
+   * needs before agreeing.
+   */
   const remove = async (id: string) => {
-    if (!window.confirm("Remove this question? Existing attempts keep their own copy.")) return;
     const data = await call(`/api/practice/papers/${paper.id}/questions/${id}`, "DELETE");
     if (data) {
       // B2: the server list already excludes the removed question and carries
@@ -201,62 +226,89 @@ export function PracticePaperEditor({
     }
   };
 
+  /**
+   * B4 — switching type clears what the new type cannot hold, so the draft never
+   * carries options into a blank or a written answer. Mirrors the same rule the
+   * wizard applies, so the two authoring paths behave identically.
+   */
+  const applyType = (current: Draft, next: string): Draft => {
+    const base: Draft = { ...current, type: next };
+    if (!isOptionType(next)) base.options = [];
+    if (!isBlankType(next)) base.answer = null;
+    if (isBlankType(next)) base.answer = [];
+    return base;
+  };
+
   const renderFields = () => (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Type</label>
-          <select
-            value={draft.type}
-            onChange={(e) => setDraft({ ...draft, type: e.target.value })}
-            className="w-full h-11 rounded-xl border border-slate-300 px-2 text-sm bg-white"
+          <label className="block text-body-sm font-bold text-ink-500 mb-1">Type</label>
+          <Select
+            value={isAuthorableType(draft.type) ? draft.type : ""}
+            onChange={(e) => {
+              if (!isAuthorableType(e.target.value)) return;
+              setDraft(applyType(draft, e.target.value));
+            }}
+            aria-label="Question type"
           >
+            {/*
+              A legacy type is shown as a disabled option rather than silently
+              absent, so opening an old paper explains WHY its type cannot be
+              changed instead of appearing to have no selection.
+            */}
+            {!isAuthorableType(draft.type) && (
+              <option value="" disabled>
+                {draft.type.replace(/_/g, " ")} (existing)
+              </option>
+            )}
             {TYPES.map((t) => (
               <option key={t} value={t}>
-                {t.replace("_", " ")}
+                {t.replace(/_/g, " ")}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Marks</label>
-          <input
+          <label className="block text-body-sm font-bold text-ink-500 mb-1">Marks</label>
+          <Input
             type="number"
             step="0.5"
             min="0"
             value={draft.marks}
             onChange={(e) => setDraft({ ...draft, marks: Number(e.target.value) })}
-            className="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm"
+            aria-label="Marks"
           />
         </div>
       </div>
 
       <div>
-        <label className="block text-xs font-bold text-slate-600 mb-1">Question</label>
-        <textarea
+        <label className="block text-body-sm font-bold text-ink-500 mb-1">Question</label>
+        <Textarea
           rows={2}
           value={draft.text}
           onChange={(e) => setDraft({ ...draft, text: e.target.value })}
-          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          aria-label="Question text"
         />
       </div>
 
       {isOptionType(draft.type) && (
         <div className="space-y-2">
-          <p className="text-xs font-bold text-slate-600">Options</p>
+          <p className="text-body-sm font-bold text-ink-500">Options</p>
           {draft.options.map((o, i) => (
             <div key={o.id} className="flex items-center gap-2">
-              <span className="w-6 text-xs font-bold text-slate-400">{o.id}</span>
-              <input
+              <span className="w-6 text-body-sm font-bold text-ink-400">{o.id}</span>
+              <Input
                 value={o.text}
+                aria-label={`Option ${o.id} text`}
                 onChange={(e) => {
                   const opts = [...draft.options];
                   opts[i] = { ...opts[i], text: e.target.value };
                   setDraft({ ...draft, options: opts });
                 }}
-                className="flex-1 h-10 rounded-lg border border-slate-300 px-2 text-sm"
+                size="sm"
               />
-              <label className="flex items-center gap-1 text-[11px] font-bold text-slate-600">
+              <label className="flex items-center gap-1 text-body-sm font-bold text-ink-500">
                 {/*
                   B6.2 (C5): a `multiple_correct` question needs a CHECKBOX so a
                   second correct option can be selected at all. `mcq` keeps the
@@ -304,42 +356,94 @@ export function PracticePaperEditor({
         </div>
       )}
 
-      {draft.type === "true_false" && (
-        <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Answer</label>
-          <select
-            value={draft.answer === true || draft.answer === "true" ? "true" : "false"}
-            onChange={(e) => setDraft({ ...draft, answer: e.target.value === "true" })}
-            className="w-full h-11 rounded-xl border border-slate-300 px-2 text-sm bg-white"
-          >
-            <option value="true">True</option>
-            <option value="false">False</option>
-          </select>
+      {/*
+        FILL IN THE BLANK — accepted answers.
+
+        Deterministic by construction: the shared blank grader compares the
+        normalised student answer against this set exactly. There is no fuzzy
+        matching and no hidden normalisation, so what is listed here is the whole
+        of what is accepted.
+      */}
+      {isBlankType(draft.type) && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-body-sm font-bold text-ink-700">Accepted answers</p>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(addAcceptedAnswer(draft))}>
+              <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+              Add alternative
+            </Button>
+          </div>
+
+          {readAcceptedAnswerRows(draft.answer).filter((a) => a.trim()).length === 0 && (
+            <p className="text-body-sm font-semibold text-danger-fg">
+              A blank needs at least one accepted answer, or it can never be marked.
+            </p>
+          )}
+
+          <ul className="space-y-1.5">
+            {readAcceptedAnswerRows(draft.answer).map((a, ai) => (
+              <li key={ai} className="flex items-center gap-1.5">
+                <Input
+                  value={a}
+                  aria-label={`Accepted answer ${ai + 1}`}
+                  onChange={(e) => setDraft(withAcceptedAnswer(draft, ai, e.target.value))}
+                  placeholder="An answer this blank accepts"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove accepted answer ${ai + 1}`}
+                  onClick={() => setDraft(removeAcceptedAnswer(draft, ai))}
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+
+          <p className="text-body-sm text-ink-500">
+            Marking is exact: the student&apos;s answer is compared against this list after
+            trimming and ignoring capitalisation and surrounding punctuation. Anything not
+            listed here is marked wrong.
+          </p>
         </div>
       )}
 
-      {draft.type === "numerical" && (
-        <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Answer value</label>
-          <input
-            type="number"
-            step="any"
-            value={
-              typeof draft.answer === "object" && draft.answer !== null
-                ? String((draft.answer as { value?: number }).value ?? "")
-                : ""
-            }
-            onChange={(e) =>
-              // B6.2 (C4): change ONLY the value. The previous handler rebuilt
-              // the answer as `{ value, tolerance: 0 }`, silently destroying a
-              // non-zero tolerance on every keystroke.
-              setDraft({
-                ...draft,
-                answer: withNumericalValue(draft.answer, Number(e.target.value)),
-              })
-            }
-            className="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm"
-          />
+      {/*
+        SHORT / LONG ANSWER — configuration only.
+
+        There is deliberately no answer control. Practice accepts a typed answer
+        and records it, but it never runs the AI evaluator, so there is no key to
+        configure here and none is stored. Saying so is better than showing an
+        empty box that implies otherwise.
+      */}
+      {isSubjectiveType(draft.type) && (
+        <div className="rounded-control border border-brand-100 bg-brand-50 p-3">
+          <p className="text-body-sm font-semibold text-brand-950">Written answer</p>
+          <p className="mt-1 text-body-sm text-brand-950">
+            The student types their answer. Practice records it and leaves the scoring to you in
+            the result view — it is not marked against a rubric, and it never affects your
+            official results.
+          </p>
+        </div>
+      )}
+
+      {/*
+        A legacy type. Its answer is NOT editable here (the controls for it were
+        withdrawn in B6.2), but `toPayload` round-trips the stored answer
+        unchanged, so saving an unrelated field cannot destroy it.
+      */}
+      {!isAuthorableType(draft.type) && isKnownType(draft.type) && (
+        <div className="rounded-control border border-ink-200 bg-surface-sunken p-3">
+          <p className="text-body-sm font-semibold text-ink-700">
+            {draft.type.replace(/_/g, " ")} — existing question
+          </p>
+          <p className="mt-1 text-body-sm text-ink-500">
+            This type is kept for papers created before typed questions existed. Its answer is
+            preserved exactly and it remains attemptable; only the type picker offers the
+            current set.
+          </p>
         </div>
       )}
     </div>
@@ -348,7 +452,7 @@ export function PracticePaperEditor({
   return (
     <div className="space-y-4 pb-10">
       <div className="flex items-center justify-between gap-2">
-        <Link href="/practice" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600">
+        <Link href="/practice" className="inline-flex items-center gap-1.5 text-body-sm font-bold text-ink-500">
           <ArrowLeft className="h-3.5 w-3.5" /> My Practice
         </Link>
         <Button variant="outline" size="sm" onClick={() => void duplicate()} disabled={busy}>
@@ -357,15 +461,15 @@ export function PracticePaperEditor({
       </div>
 
       <header>
-        <h1 className="text-lg font-extrabold text-slate-900 truncate">{paper.title}</h1>
-        <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
+        <h1 className="text-title-sm font-extrabold text-ink-900 truncate">{paper.title}</h1>
+        <p className="text-body-sm text-ink-500 font-semibold mt-0.5">
           {paper.practiceCode} • {questions.length} question{questions.length === 1 ? "" : "s"}
         </p>
       </header>
 
       {archived && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5">
-          <p className="flex items-start gap-2 text-xs font-semibold text-amber-800">
+        <div className="rounded-control border border-warning-border bg-warning-bg p-3.5">
+          <p className="flex items-start gap-2 text-body-sm font-semibold text-warning-fg">
             <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
             This paper is archived. It can be read, but not changed or attempted.
           </p>
@@ -373,13 +477,13 @@ export function PracticePaperEditor({
       )}
 
       {error && (
-        <p className="flex items-start gap-2 text-xs font-semibold text-rose-700">
+        <p className="flex items-start gap-2 text-body-sm font-semibold text-danger-fg">
           <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
           {error}
         </p>
       )}
       {notice && (
-        <p className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
+        <p className="flex items-center gap-2 text-body-sm font-semibold text-success-fg">
           <CheckCircle2 className="h-3.5 w-3.5" />
           {notice}
         </p>
@@ -387,8 +491,8 @@ export function PracticePaperEditor({
 
       {adding && (
         <Card>
-          <CardHeader className="p-3 border-b border-slate-100">
-            <CardTitle className="text-sm font-bold">New question</CardTitle>
+          <CardHeader className="p-3 border-b border-ink-100">
+            <CardTitle className="text-body font-bold">New question</CardTitle>
           </CardHeader>
           <CardContent className="p-3 space-y-3">
             {renderFields()}
@@ -411,11 +515,11 @@ export function PracticePaperEditor({
           const opts = q.authored.options ?? [];
           return (
             <Card key={q.id}>
-              <CardHeader className="p-3 border-b border-slate-100">
+              <CardHeader className="p-3 border-b border-ink-100">
                 <div className="flex items-start justify-between gap-2">
-                  <CardTitle className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    <span className="text-indigo-600">Q{i + 1}</span>
-                    <span className="text-[10px] uppercase text-slate-400">
+                  <CardTitle className="text-body-sm font-bold text-ink-900 flex items-center gap-1.5">
+                    <span className="text-brand-600">Q{i + 1}</span>
+                    <span className="text-label uppercase text-ink-400">
                       {String(q.authored.type ?? "")}
                     </span>
                     <Badge variant="outline">{q.marks}m</Badge>
@@ -457,9 +561,9 @@ export function PracticePaperEditor({
                       size="icon"
                       aria-label="Remove question"
                       disabled={busy || archived}
-                      onClick={() => void remove(q.id)}
+                      onClick={() => setPendingRemoval(q)}
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                      <Trash2 className="h-3.5 w-3.5 text-danger-fg" />
                     </Button>
                   </div>
                 </div>
@@ -480,13 +584,13 @@ export function PracticePaperEditor({
                 ) : (
                   <>
                     <p
-                      className="text-xs text-slate-700 [&_p]:my-1"
+                      className="text-body-sm text-ink-700 [&_p]:my-1"
                       dangerouslySetInnerHTML={{ __html: text }}
                     />
                     {opts.length > 0 && (
                       <ul className="space-y-0.5">
                         {opts.map((o) => (
-                          <li key={o.id} className="text-[11px] text-slate-500">
+                          <li key={o.id} className="text-body-sm text-ink-500">
                             <span className="font-bold">{o.id}</span> {o.text}
                           </li>
                         ))}
@@ -507,10 +611,56 @@ export function PracticePaperEditor({
       )}
 
       {busy && (
-        <p className="flex items-center justify-center gap-2 text-xs text-slate-500">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving...
+        <p className="flex items-center justify-center gap-2 text-body-sm text-ink-500">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Saving...
         </p>
       )}
+
+      <Modal
+        isOpen={pendingRemoval !== null}
+        onClose={() => (confirmBusy ? undefined : setPendingRemoval(null))}
+        title="Remove this question?"
+        description="This removes it from the paper."
+      >
+        <div className="space-y-4">
+          <p className="text-body text-ink-700">
+            Any attempts already started keep their own copy of this question, so their answers are
+            unaffected.
+          </p>
+          {pendingRemoval && (
+            <p
+              className="rounded-control border border-ink-200 bg-surface-sunken p-3 text-body-sm text-ink-700"
+              dangerouslySetInnerHTML={{ __html: pendingRemoval.authored.question?.text ?? "" }}
+            />
+          )}
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              disabled={confirmBusy}
+              onClick={() => setPendingRemoval(null)}
+            >
+              Keep question
+            </Button>
+            <Button
+              variant="danger"
+              isLoading={confirmBusy}
+              disabled={confirmBusy}
+              onClick={async () => {
+                if (!pendingRemoval) return;
+                setConfirmBusy(true);
+                try {
+                  await remove(pendingRemoval.id);
+                  setPendingRemoval(null);
+                } finally {
+                  setConfirmBusy(false);
+                }
+              }}
+            >
+              Remove question
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

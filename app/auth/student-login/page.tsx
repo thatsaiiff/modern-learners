@@ -56,29 +56,29 @@ export default function StudentLoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4 sm:p-6">
+    <div className="min-h-screen bg-surface-sunken flex flex-col justify-between p-4 sm:p-6">
       <div className="max-w-md w-full mx-auto pt-6 sm:pt-12">
         <Link
           href="/"
-          className="inline-flex items-center text-xs font-semibold text-slate-600 hover:text-slate-900 mb-6 transition"
+          className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 mb-6 transition"
         >
           <ArrowLeft className="h-4 w-4 mr-1" />
           Back to Home
         </Link>
 
-        <div className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-elevated">
+        <div className="rounded-panel sm:rounded-panel border border-ink-200/80 bg-surface-raised p-6 sm:p-8 shadow-elevated">
           <div className="text-center mb-6">
-            <div className="h-12 w-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-bold shadow-md shadow-indigo-600/20 mx-auto mb-3">
+            <div className="h-12 w-12 rounded-panel bg-brand-600 text-white flex items-center justify-center font-bold shadow-raised mx-auto mb-3">
               <GraduationCap className="h-7 w-7" />
             </div>
-            <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">Student Portal</h1>
-            <p className="text-xs text-slate-500 mt-1">
+            <h1 className="text-title font-extrabold text-ink-900 tracking-tight">Student Portal</h1>
+            <p className="text-body-sm text-ink-500 mt-1">
               Enter your Academic Roll Number and 4-digit PIN to access exams
             </p>
           </div>
 
           {error && (
-            <div className="mb-5 rounded-xl bg-rose-50 border border-rose-200 p-3.5 flex items-start space-x-2.5 text-xs text-rose-700 font-medium">
+            <div className="mb-5 rounded-control bg-danger-bg border border-danger-border p-3.5 flex items-start space-x-2.5 text-body-sm text-danger-fg font-medium">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
@@ -111,7 +111,7 @@ export default function StudentLoginPage() {
                 autoComplete="current-password"
                 required
               />
-              <p className="text-[11px] text-slate-400 mt-1.5 flex items-center font-medium">
+              <p className="text-body-sm text-ink-400 mt-1.5 flex items-center font-medium">
                 <KeyRound className="h-3 w-3 mr-1 inline shrink-0" />
                 Contact Saif Sir if you forgot your 4-digit PIN
               </p>
@@ -119,7 +119,7 @@ export default function StudentLoginPage() {
 
             <Button
               type="submit"
-              className="w-full mt-2 h-12 text-sm font-bold bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-600/20"
+              className="w-full mt-2 h-12 text-body font-bold bg-brand-600 hover:bg-brand-700 shadow-raised"
               isLoading={isLoading}
               disabled={isLoading || !rollNumber || pin.length !== 4}
             >
@@ -129,7 +129,7 @@ export default function StudentLoginPage() {
         </div>
       </div>
 
-      <div className="text-center text-xs text-slate-400 py-4">
+      <div className="text-center text-body-sm text-ink-400 py-4">
         Modern Learners — Saif Classes
       </div>
     </div>

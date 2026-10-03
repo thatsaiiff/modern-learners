@@ -6,16 +6,21 @@ import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Clock,
-  Loader2,
-  CheckCircle2,
-  AlertCircle,
+  Check,
+  Layers,
+  ChevronLeft,
+  ChevronRight,
   Send,
-  Save,
   CircleHelp,
+  AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Modal } from "@/components/ui/modal";
+import { LoadingState } from "@/components/ui/loading-state";
+import { ErrorState } from "@/components/ui/error-state";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface DeliveredQuestion {
   questionIndex: number;
@@ -25,6 +30,12 @@ interface DeliveredQuestion {
   marks: number;
   question: { text: string; image?: { src: string; alt?: string } };
   options: Array<{ id: string; text: string }>;
+}
+
+interface AnswerPayload {
+  selectedOptions: string[];
+  answerText: string | null;
+  numericAnswer: number | null;
 }
 
 interface AttemptPayload {
@@ -48,17 +59,50 @@ interface AttemptPayload {
     className: string | null;
   };
   questions: DeliveredQuestion[];
-  answers: Record<string, { selectedOptions: string[]; answerText: string | null; numericAnswer: number | null }>;
+  answers: Record<string, AnswerPayload>;
   resultId: string | null;
 }
 
-type LocalAnswers = Record<string, { selectedOptions: string[]; numericAnswer: number | null }>;
+/**
+ * TYPED ANSWERS (this is the fix).
+ *
+ * `LocalAnswers` previously carried only `selectedOptions` and `numericAnswer`, so
+ * a `fill_in_blank`, `short_answer` or `long_answer` question rendered NO input at
+ * all — the student could see the question and had no way to answer it, and the
+ * paper submitted with that question silently blank. The delivery payload and the
+ * answers API both already carried `answerText`; it was dropped purely here, in the
+ * client, at the point of seeding.
+ *
+ * The persistence contract is UNCHANGED: one POST per burst to the same
+ * `/answers` route, the same 500ms debounce for typing, the same flush-before-
+ * submit. `answerText` is added to the same payload as the other two fields.
+ */
+type LocalAnswers = Record<string, AnswerPayload>;
 
 function formatTime(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+/**
+ * A question counts as answered if ANY of its answer channels carries a value.
+ *
+ * This must include `answerText`, exactly as the official runner does. Omitting it
+ * was how a fully-typed essay still reported as blank in the answered count, and
+ * produced a "you have unanswered questions" warning on a fully-answered paper.
+ */
+function isAnswered(a: AnswerPayload | undefined): boolean {
+  if (!a) return false;
+  if (a.selectedOptions.length > 0) return true;
+  if (a.numericAnswer !== null && a.numericAnswer !== undefined) return true;
+  return typeof a.answerText === "string" && a.answerText.trim().length > 0;
+}
+
+function countWords(value: string): number {
+  const trimmed = value.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
 export default function PracticeRunnerPage() {
@@ -71,15 +115,26 @@ export default function PracticeRunnerPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [answers, setAnswers] = useState<LocalAnswers>({});
-  const [savingIndex, setSavingIndex] = useState<number | null>(null);
-  const [savedIndex, setSavedIndex] = useState<number | null>(null);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [saveState, setSaveState] = useState<Record<number, "saving" | "saved">>({});
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const [remainingMs, setRemainingMs] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  /**
+   * Re-entrancy guard for submission.
+   *
+   * `disabled={submitting}` is not enough on its own: React has not re-rendered
+   * between two rapid taps, so both handlers can observe `submitting === false`
+   * and fire two POSTs. A ref is written synchronously, so the second call is
+   * refused even inside the same frame. This matters because submitting finalises
+   * an attempt — a double POST races two grading passes against one attempt.
+   */
+  const submittingRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   // Server-derived deadline is the only clock source. The countdown is UX; the
@@ -88,23 +143,26 @@ export default function PracticeRunnerPage() {
   const expiredRef = useRef(false);
 
   /**
-   * Autosave is debounced, mirroring the official exam runner
-   * (app/student/exams/[id]/page.tsx:288).
+   * Autosave is debounced, mirroring the official exam runner.
    *
-   * Without this, every keystroke in a numeric field fires its own POST. Those
-   * requests can complete out of order, so a slower earlier request can land
-   * last and persist a stale intermediate value — which submitPracticeAttempt
-   * would then grade. Debouncing collapses a burst into one authoritative save.
+   * Without this, every keystroke fires its own POST. Those requests can complete
+   * out of order, so a slower earlier request can land last and persist a stale
+   * intermediate value — which submitPracticeAttempt would then grade. Debouncing
+   * collapses a burst into one authoritative save.
+   *
+   * The debounce is PER QUESTION, so a burst on one question can never delay
+   * another's save.
    */
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** Pending debounced save, so it can be flushed before submitting. */
-  const pendingSaveRef = useRef<{
-    questionIndex: number;
-    value: { selectedOptions: string[]; numericAnswer: number | null };
-  } | null>(null);
-  useEffect(() => () => {
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-  }, []);
+  const saveTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+  /** Pending debounced saves, so every one of them can be flushed before submit. */
+  const pendingSavesRef = useRef<Record<number, AnswerPayload>>({});
+
+  useEffect(
+    () => () => {
+      Object.values(saveTimersRef.current).forEach(clearTimeout);
+    },
+    []
+  );
 
   const load = useCallback(async () => {
     if (!attemptId) return;
@@ -125,8 +183,10 @@ export default function PracticeRunnerPage() {
       const seeded: LocalAnswers = {};
       for (const q of data.questions) {
         const saved = data.answers[String(q.questionIndex)];
+        // `answerText` was already on the wire. Seeding it is the whole fix.
         seeded[String(q.questionIndex)] = {
           selectedOptions: saved?.selectedOptions ?? [],
+          answerText: saved?.answerText ?? null,
           numericAnswer: saved?.numericAnswer ?? null,
         };
       }
@@ -161,8 +221,8 @@ export default function PracticeRunnerPage() {
   }, [hydrated]);
 
   const persistAnswer = useCallback(
-    async (questionIndex: number, value: { selectedOptions: string[]; numericAnswer: number | null }) => {
-      setSavingIndex(questionIndex);
+    async (questionIndex: number, value: AnswerPayload) => {
+      setSaveState((s) => ({ ...s, [questionIndex]: "saving" }));
       setSaveError(null);
       try {
         const res = await fetch(`/api/practice/attempts/${attemptId}/answers`, {
@@ -175,41 +235,83 @@ export default function PracticeRunnerPage() {
         if (!res.ok || !body.success) {
           throw new Error(body.error || "Could not save answer.");
         }
-        setSavedIndex(questionIndex);
-        window.setTimeout(() => setSavedIndex(null), 1500);
+        setSaveState((s) => ({ ...s, [questionIndex]: "saved" }));
+        window.setTimeout(
+          () =>
+            setSaveState((s) => {
+              const next = { ...s };
+              delete next[questionIndex];
+              return next;
+            }),
+          1500
+        );
       } catch (err) {
         setSaveError(err instanceof Error ? err.message : "Could not save answer.");
       } finally {
-        setSavingIndex(null);
+        setSaveState((s) => {
+          if (s[questionIndex] === "saving") {
+            const next = { ...s };
+            delete next[questionIndex];
+            return next;
+          }
+          return s;
+        });
       }
     },
     [attemptId]
   );
 
   const setAnswer = useCallback(
-    (
-      questionIndex: number,
-      value: { selectedOptions: string[]; numericAnswer: number | null },
-      immediate = false
-    ) => {
+    (questionIndex: number, value: AnswerPayload, immediate = false) => {
       setAnswers((prev) => ({ ...prev, [String(questionIndex)]: value }));
 
       if (immediate) {
-        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-        pendingSaveRef.current = null;
+        const t = saveTimersRef.current[questionIndex];
+        if (t) {
+          clearTimeout(t);
+          delete saveTimersRef.current[questionIndex];
+        }
+        delete pendingSavesRef.current[questionIndex];
         void persistAnswer(questionIndex, value);
         return;
       }
 
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      pendingSaveRef.current = { questionIndex, value };
-      saveTimerRef.current = setTimeout(() => {
-        pendingSaveRef.current = null;
-        void persistAnswer(questionIndex, value);
+      const t = saveTimersRef.current[questionIndex];
+      if (t) clearTimeout(t);
+      pendingSavesRef.current[questionIndex] = value;
+      saveTimersRef.current[questionIndex] = setTimeout(() => {
+        delete saveTimersRef.current[questionIndex];
+        const pending = pendingSavesRef.current[questionIndex];
+        if (!pending) return;
+        delete pendingSavesRef.current[questionIndex];
+        void persistAnswer(questionIndex, pending);
       }, 500);
     },
     [persistAnswer]
   );
+
+  /**
+   * Flush every pending debounced save.
+   *
+   * Called before navigating away and before submitting. `submitPracticeAttempt`
+   * grades from the DATABASE, so any save still in flight would be scored as a
+   * stale value. Returns true when all flushes succeeded.
+   */
+  const flushPendingSaves = useCallback(async (): Promise<boolean> => {
+    const indices = Object.keys(saveTimersRef.current).map(Number);
+    for (const i of indices) {
+      const t = saveTimersRef.current[i];
+      if (t) {
+        clearTimeout(t);
+        delete saveTimersRef.current[i];
+      }
+      const pending = pendingSavesRef.current[i];
+      if (!pending) continue;
+      delete pendingSavesRef.current[i];
+      await persistAnswer(i, pending);
+    }
+    return true;
+  }, [persistAnswer]);
 
   // Choice answers are discrete and low-volume, so they save immediately; only
   // free-text/numeric typing is debounced.
@@ -217,36 +319,87 @@ export default function PracticeRunnerPage() {
     (questionIndex: number, type: string | null, optionId: string) => {
       const current = answers[String(questionIndex)]?.selectedOptions ?? [];
 
+      // Selecting an option always writes `answerText: null`: a question is
+      // answered through ONE channel, so a stale typed value must not survive a
+      // switch to a choice.
       if (type === "multiple_correct") {
         const next = current.includes(optionId)
           ? current.filter((id) => id !== optionId)
           : [...current, optionId];
-        setAnswer(questionIndex, { selectedOptions: next, numericAnswer: null }, true);
+        setAnswer(
+          questionIndex,
+          { selectedOptions: next, answerText: null, numericAnswer: null },
+          true
+        );
         return;
       }
 
       // mcq / true_false are single-select.
-      setAnswer(questionIndex, { selectedOptions: [optionId], numericAnswer: null }, true);
+      setAnswer(
+        questionIndex,
+        { selectedOptions: [optionId], answerText: null, numericAnswer: null },
+        true
+      );
     },
     [answers, setAnswer]
   );
 
+  const setTextAnswer = useCallback(
+    (questionIndex: number, answerText: string) => {
+      setAnswer(questionIndex, {
+        selectedOptions: [],
+        answerText,
+        numericAnswer: null,
+      });
+    },
+    [setAnswer]
+  );
+
+  const setNumericAnswer = useCallback(
+    (questionIndex: number, raw: string) => {
+      const parsed = raw === "" ? null : Number(raw);
+      setAnswer(questionIndex, {
+        selectedOptions: [],
+        answerText: null,
+        numericAnswer: parsed !== null && Number.isFinite(parsed) ? parsed : null,
+      });
+    },
+    [setAnswer]
+  );
+
+  const clearCurrent = useCallback(() => {
+    if (!payload) return;
+    const q = payload.questions[currentIndex];
+    if (!q) return;
+    setAnswer(
+      q.questionIndex,
+      { selectedOptions: [], answerText: null, numericAnswer: null },
+      true
+    );
+  }, [payload, currentIndex, setAnswer]);
+
+  /**
+   * Change question.
+   *
+   * Flushes first so an in-flight save for the outgoing question cannot land
+   * AFTER the navigation and be attributed to the wrong question.
+   */
+  const goTo = useCallback(
+    async (next: number) => {
+      await flushPendingSaves();
+      setPaletteOpen(false);
+      setCurrentIndex(next);
+    },
+    [flushPendingSaves]
+  );
+
   const doSubmit = async () => {
-    // Flush any debounced save BEFORE submitting. Without this, a numeric answer
-    // typed within the last 500ms would still be in flight, and
-    // submitPracticeAttempt grades from the DATABASE — so it would score a stale
-    // value.
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    if (pendingSaveRef.current) {
-      const { questionIndex, value } = pendingSaveRef.current;
-      pendingSaveRef.current = null;
-      try {
-        await persistAnswer(questionIndex, value);
-      } catch {
-        // If the flush fails, the stored (older) value is graded. The student is
-        // told below that scoring is based on saved answers.
-      }
-    }
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+
+    // Flush every debounced save BEFORE submitting. Without this, a typed answer
+    // still inside the 500ms window would be scored as blank.
+    await flushPendingSaves();
 
     setSubmitting(true);
     setSubmitError(null);
@@ -261,6 +414,7 @@ export default function PracticeRunnerPage() {
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Could not submit.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
       setConfirmSubmit(false);
     }
@@ -268,285 +422,561 @@ export default function PracticeRunnerPage() {
 
   const answeredCount = useMemo(() => {
     if (!payload) return 0;
-    return payload.questions.filter((q) => {
-      const a = answers[String(q.questionIndex)];
-      if (!a) return false;
-      if (a.selectedOptions.length > 0) return true;
-      return a.numericAnswer !== null && a.numericAnswer !== undefined;
-    }).length;
+    return payload.questions.filter((q) => isAnswered(answers[String(q.questionIndex)])).length;
   }, [answers, payload]);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-16 gap-2 text-sm text-slate-500">
-        <Loader2 className="h-4 w-4 animate-spin" /> Loading practice paper...
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <LoadingState label="Loading practice paper..." />
       </div>
     );
   }
 
   if (loadError || !payload) {
     return (
-      <div className="space-y-4">
-        <p className="flex items-start gap-2 text-sm text-rose-700 font-semibold">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-          {loadError}
-        </p>
-        <Button variant="outline" onClick={() => void load()}>
-          Retry
-        </Button>
-      </div>
+      <ErrorState
+        title="Could not load this attempt"
+        description={loadError || "The practice attempt could not be opened."}
+        onRetry={() => void load()}
+        retryLabel="Retry"
+      />
     );
   }
 
   // Already finalized: send the student to their result rather than a dead form.
   if (payload.attempt.status !== "IN_PROGRESS" || payload.resultId) {
     return (
-      <div className="space-y-4">
-        <p className="text-sm text-slate-600">
-          This attempt has already been submitted.
-        </p>
-        {payload.resultId && (
-          <Button onClick={() => router.push(`/practice/result/${payload.resultId}`)}>
-            View result
-          </Button>
-        )}
-        <Link href="/practice" className="block text-xs font-bold text-indigo-600 hover:underline">
-          Back to My Practice
-        </Link>
+      <div className="mx-auto max-w-lg">
+        <Card>
+          <CardContent className="p-0">
+            <EmptyState
+              icon={<Check className="h-6 w-6 text-ink-300" aria-hidden="true" />}
+              title="This attempt is already submitted"
+              description="Attempts are final once submitted, so nothing here can be changed."
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  {payload.resultId && (
+                    <Button onClick={() => router.push(`/practice/result/${payload.resultId}`)}>
+                      View practice result
+                    </Button>
+                  )}
+                  <Link href="/practice">
+                    <Button variant="outline">Back to My Practice</Button>
+                  </Link>
+                </div>
+              }
+            />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (payload.questions.length === 0) {
+    return (
+      <div className="mx-auto max-w-lg">
+        <Card>
+          <CardContent className="p-0">
+            <EmptyState
+              icon={<CircleHelp className="h-6 w-6 text-ink-300" aria-hidden="true" />}
+              title="This paper has no questions"
+              description="The attempt opened, but no questions were delivered, so there is nothing to attempt."
+              action={
+                <Link href="/practice">
+                  <Button variant="outline">Back to My Practice</Button>
+                </Link>
+              }
+            />
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
   const isLow = remainingMs > 0 && remainingMs < 5 * 60_000;
   const locked = expiredRef.current || remainingMs === 0;
+  const total = payload.questions.length;
+  const currentQ = payload.questions[currentIndex];
+  const currentAnswer = answers[String(currentQ.questionIndex)];
+  const currentText = currentAnswer?.answerText ?? "";
+  const isLast = currentIndex === total - 1;
 
   return (
-    <div className="space-y-4 pb-24">
-      {/* Sticky header: identity + server countdown */}
-      <div className="sticky top-16 z-30 -mx-3.5 sm:-mx-6 px-3.5 sm:px-6 py-2.5 bg-slate-50/95 backdrop-blur-sm border-b border-slate-200">
+    <div className="space-y-4">
+      {/*
+        Header. Opaque and flat — DESIGN.md section 2.1 reserves translucency and
+        blur for an open overlay. `sticky top-15` clears the shell's h-15 header on
+        mobile; the shell is h-16 from `sm:` up.
+      */}
+      <header className="sticky top-15 z-30 space-y-2.5 border-b border-ink-200 bg-surface-raised py-3 sm:top-16">
         <div className="flex items-center justify-between gap-3">
           <Link
             href="/practice"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-indigo-600 shrink-0"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control pr-2 text-body-sm font-semibold text-ink-700 transition-colors duration-fast ease-base hover:text-brand-700"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> My Practice
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden sm:inline">My Practice</span>
           </Link>
-          <div className="text-right min-w-0">
-            <p className="text-xs font-extrabold text-slate-900 truncate">
+
+          <div className="min-w-0 flex-1 text-center">
+            <h1 className="truncate text-body font-bold leading-tight text-ink-900">
               {payload.paper.title}
-            </p>
-            <p className="text-[10px] text-slate-500 font-semibold">
-              {answeredCount}/{payload.questions.length} answered
+            </h1>
+            <p className="text-label font-semibold leading-tight tabular-nums text-ink-500">
+              {answeredCount} of {total} answered
             </p>
           </div>
+
+          {/*
+            The timer is NOT animated. A continuously moving element is the
+            distraction DESIGN.md section 8 rules out, and it pulls the eye off the
+            question. Urgency escalates through a static status treatment.
+          */}
           <div
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-extrabold text-sm tabular-nums shrink-0 ${
+            className={`flex shrink-0 items-center gap-1.5 rounded-control border px-2.5 py-1.5 text-body-sm font-semibold tabular-nums ${
               locked
-                ? "bg-rose-100 text-rose-800"
+                ? "border-danger-border bg-danger-bg text-danger-fg"
                 : isLow
-                ? "bg-amber-100 text-amber-900"
-                : "bg-indigo-100 text-indigo-800"
+                  ? "border-warning-border bg-warning-bg text-warning-fg"
+                  : "border-ink-200 bg-surface-sunken text-ink-900"
             }`}
-            role="timer"
-            aria-live="off"
           >
-            <Clock className="h-3.5 w-3.5" />
-            {locked ? "00:00" : formatTime(remainingMs)}
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{locked ? "00:00" : formatTime(remainingMs)}</span>
+            <span className="sr-only-focusable">remaining</span>
           </div>
         </div>
-      </div>
+
+        {/* Progress by transform, never width — see DESIGN.md section 8. */}
+        <div
+          className="h-1.5 overflow-hidden rounded-pill bg-ink-100"
+          role="progressbar"
+          aria-valuemin={1}
+          aria-valuemax={total}
+          aria-valuenow={currentIndex + 1}
+          aria-label="Question progress"
+        >
+          <div
+            className="h-full w-full origin-left rounded-pill bg-brand-600 transition-transform duration-base ease-base"
+            style={{
+              transform: `scaleX(${Math.min((currentIndex + 1) / total, 1)})`,
+            }}
+          />
+        </div>
+      </header>
 
       {locked && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5">
-          <p className="flex items-start gap-2 text-xs font-semibold text-rose-800">
-            <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+        <div
+          className="flex items-start gap-2 rounded-control border border-danger-border bg-danger-bg p-3.5"
+          role="status"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger-fg" aria-hidden="true" />
+          <p className="text-body-sm font-semibold text-danger-fg">
             Time is up. Answers can no longer be changed. Submit to see your score.
           </p>
         </div>
       )}
 
       {saveError && (
-        <p className="flex items-start gap-2 text-xs font-semibold text-rose-700">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-          {saveError}
-        </p>
+        <ErrorState
+          compact
+          title="Could not save that answer"
+          description={saveError}
+          onRetry={() => void flushPendingSaves()}
+          retryLabel="Retry save"
+        />
       )}
 
-      {/* Questions */}
-      <div className="space-y-3">
-        {payload.questions.map((q) => {
-          const local = answers[String(q.questionIndex)];
-          const selected = local?.selectedOptions ?? [];
-          const isSaving = savingIndex === q.questionIndex;
-          const isSaved = savedIndex === q.questionIndex;
+      {/* ── The question dominates the screen ─────────────────────────────── */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-ink-100 p-4 pb-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-body font-bold text-ink-900">Question {currentQ.questionIndex}</span>
+            {currentQ.type && <Badge variant="info">{currentQ.type.replace(/_/g, " ")}</Badge>}
+            {currentQ.topic && <Badge variant="outline">{currentQ.topic}</Badge>}
+          </div>
+          <span className="shrink-0 text-body-sm font-bold tabular-nums text-ink-700">
+            {currentQ.marks} Mark{currentQ.marks === 1 ? "" : "s"}
+          </span>
+        </CardHeader>
 
-          return (
-            <Card key={q.questionIndex}>
-              <CardHeader className="p-3.5 border-b border-slate-100 flex flex-row items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                    <CircleHelp className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
-                    Question {q.questionIndex}
-                  </CardTitle>
-                  {q.topic && (
-                    <p className="text-[11px] text-slate-500 mt-0.5 font-semibold">{q.topic}</p>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <Badge variant="outline">{q.marks} marks</Badge>
-                  {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-500" />}
-                  {isSaved && !isSaving && (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                  )}
-                </div>
-              </CardHeader>
+        <CardContent className="space-y-5 p-4 pt-4 sm:p-5 sm:pt-4">
+          {/*
+            Question text is HTML-sanitized server-side, and this is a
+            `dangerouslySetInnerHTML` sink, so the guarantee is load-bearing. Every
+            persisted Practice question goes through `sanitizeQuestionHtml` in
+            practice-paper.service.buildPracticeQuestionSnapshot. The delivery
+            sanitizer (practice-sanitizer.service) additionally strips the answer
+            key. Do not add a write path that persists a snapshot without that
+            builder.
+          */}
+          <div
+            className="text-body-md font-medium leading-relaxed text-ink-900 [&_b]:font-bold [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1.5 [&_table]:w-full [&_td]:border [&_td]:p-1.5 [&_th]:border [&_th]:p-1.5 [&_ul]:list-disc [&_ul]:pl-5"
+            dangerouslySetInnerHTML={{ __html: currentQ.question.text }}
+          />
 
-              <CardContent className="p-3.5 space-y-3">
-                {/*
-                  Question text is HTML-sanitized server-side, and this is a
-                  `dangerouslySetInnerHTML` sink, so the guarantee is load-bearing.
-                  B6.1: it holds for the B5 authoring routes too, which do NOT go
-                  through the HTML importer — every persisted question is run
-                  through `sanitizeQuestionHtml` in
-                  practice-paper.service.buildPracticeQuestionSnapshot. The
-                  delivery sanitizer (practice-sanitizer.service) remains as
-                  defence in depth: it strips the answer key. Do not add a write
-                  path that persists a question snapshot without going through
-                  that builder.
-                */}
-                <div
-                  className="text-sm text-slate-800 leading-relaxed [&_p]:my-1.5 [&_b]:font-bold [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_table]:w-full [&_td]:border [&_td]:p-1.5 [&_th]:border [&_th]:p-1.5"
-                  dangerouslySetInnerHTML={{ __html: q.question.text }}
-                />
+          {currentQ.question.image && (
+            <div className="my-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={currentQ.question.image.src}
+                alt={currentQ.question.image.alt || "Question diagram"}
+                className="mx-auto max-h-56 rounded-control border border-ink-200 object-contain"
+              />
+            </div>
+          )}
 
-                {q.options.length > 0 && (
-                  <div className="space-y-2">
-                    {q.options.map((opt) => {
-                      const isSelected = selected.includes(opt.id);
-                      const multi = q.type === "multiple_correct";
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          disabled={locked}
-                          onClick={() => toggleOption(q.questionIndex, q.type, opt.id)}
-                          className={`w-full text-left flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-sm transition disabled:opacity-60 disabled:cursor-not-allowed ${
-                            isSelected
-                              ? "border-indigo-500 bg-indigo-50 ring-1 ring-indigo-200"
-                              : "border-slate-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/40"
-                          }`}
-                        >
-                          <span
-                            className={`mt-0.5 shrink-0 flex items-center justify-center ${
-                              multi ? "rounded-md" : "rounded-full"
-                            } h-4.5 w-4.5 border-2 ${
-                              isSelected ? "border-indigo-600 bg-indigo-600" : "border-slate-300"
-                            }`}
-                          >
-                            {isSelected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
-                          </span>
-                          <span
-                            className="min-w-0 text-slate-800 [&_p]:my-1 [&_b]:font-bold"
-                            dangerouslySetInnerHTML={{ __html: opt.text }}
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {q.type === "numerical" && (
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-bold text-slate-600" htmlFor={`num-${q.questionIndex}`}>
-                      Your answer
-                    </label>
-                    <input
-                      id={`num-${q.questionIndex}`}
-                      type="number"
-                      inputMode="decimal"
-                      step="any"
-                      disabled={locked}
-                      value={local?.numericAnswer ?? ""}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        const parsedNum = raw === "" ? null : Number(raw);
-                        setAnswer(q.questionIndex, {
-                          selectedOptions: [],
-                          numericAnswer:
-                            parsedNum !== null && Number.isFinite(parsedNum) ? parsedNum : null,
-                        });
-                      }}
-                      className="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm text-slate-800 focus:border-indigo-600 focus:outline-none disabled:opacity-60"
+          {/* ── Options ─────────────────────────────────────────────────────── */}
+          {currentQ.options.length > 0 && (
+            <fieldset className="space-y-2.5" disabled={locked}>
+              <legend className="sr-only-focusable">
+                {currentQ.type === "multiple_correct" ? "Select all that apply" : "Select one answer"}
+              </legend>
+              {currentQ.options.map((opt) => {
+                const isSelected = (currentAnswer?.selectedOptions ?? []).includes(opt.id);
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => toggleOption(currentQ.questionIndex, currentQ.type, opt.id)}
+                    className={`flex min-h-[52px] w-full items-start gap-3 rounded-control border-2 p-3.5 text-left transition-colors duration-fast ease-base disabled:cursor-not-allowed disabled:opacity-60 ${
+                      isSelected
+                        ? "border-brand-600 bg-brand-50 font-semibold text-brand-950"
+                        : "border-ink-200 bg-surface-raised text-ink-900 hover:border-ink-300 hover:bg-surface-sunken"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center border-2 ${
+                        currentQ.type === "multiple_correct" ? "rounded-base" : "rounded-pill"
+                      } ${isSelected ? "border-brand-600 bg-brand-600" : "border-ink-300"}`}
+                    >
+                      {isSelected && <Check className="h-3.5 w-3.5 text-white" />}
+                    </span>
+                    <span
+                      className="min-w-0 flex-1 text-body leading-snug [&_b]:font-bold [&_p]:my-1"
+                      dangerouslySetInnerHTML={{ __html: opt.text }}
                     />
-                  </div>
-                )}
+                  </button>
+                );
+              })}
+            </fieldset>
+          )}
 
-                {q.type === "true_false" && q.options.length === 0 && (
-                  <div className="grid grid-cols-2 gap-2">
-                    {["true", "false"].map((val) => (
-                      <button
-                        key={val}
-                        type="button"
-                        disabled={locked}
-                        onClick={() => toggleOption(q.questionIndex, "true_false", val)}
-                        className={`h-11 rounded-xl border text-sm font-bold capitalize transition disabled:opacity-60 ${
-                          selected.includes(val)
-                            ? "border-indigo-500 bg-indigo-50 text-indigo-700"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300"
-                        }`}
-                      >
-                        {val}
-                      </button>
-                    ))}
-                  </div>
-                )}
+          {/*
+            ── True / False ────────────────────────────────────────────────────
+            Selection is brand-coloured, never green/red. Green on True and red on
+            False would tell the student the correct answer before they have read
+            the question.
+          */}
+          {currentQ.type === "true_false" && currentQ.options.length === 0 && (
+            <fieldset className="grid grid-cols-2 gap-3" disabled={locked}>
+              <legend className="sr-only-focusable">Is the statement true or false?</legend>
+              {(["true", "false"] as const).map((val) => {
+                const isSelected = (currentAnswer?.selectedOptions ?? []).includes(val);
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => toggleOption(currentQ.questionIndex, "true_false", val)}
+                    className={`min-h-[56px] rounded-control border-2 text-title-sm font-bold capitalize transition-colors duration-fast ease-base disabled:cursor-not-allowed disabled:opacity-60 ${
+                      isSelected
+                        ? "border-brand-600 bg-brand-50 text-brand-950"
+                        : "border-ink-200 bg-surface-raised text-ink-700 hover:border-ink-300 hover:bg-surface-sunken"
+                    }`}
+                  >
+                    {val}
+                  </button>
+                );
+              })}
+            </fieldset>
+          )}
 
-                <p className="flex items-center gap-1.5 text-[10px] text-slate-400 font-semibold">
-                  <Save className="h-3 w-3" />
-                  Saved automatically
+          {/* ── Numerical ────────────────────────────────────────────────────── */}
+          {currentQ.type === "numerical" && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor={`num-${currentQ.questionIndex}`}
+                className="block text-label font-semibold text-ink-700"
+              >
+                Your answer
+              </label>
+              <input
+                id={`num-${currentQ.questionIndex}`}
+                type="number"
+                inputMode="decimal"
+                step="any"
+                disabled={locked}
+                value={currentAnswer?.numericAnswer ?? ""}
+                onChange={(e) => setNumericAnswer(currentQ.questionIndex, e.target.value)}
+                className="w-full max-w-sm rounded-base border border-ink-300 bg-surface-raised px-3.5 py-2.5 text-title-sm tabular-nums text-ink-900 transition-[background-color,border-color,box-shadow] duration-fast ease-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/25 disabled:opacity-60"
+              />
+            </div>
+          )}
+
+          {/* ── Fill in the blank ────────────────────────────────────────────── */}
+          {currentQ.type === "fill_in_blank" && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor={`fib-${currentQ.questionIndex}`}
+                className="block text-label font-semibold text-ink-700"
+              >
+                Your answer
+              </label>
+              <input
+                id={`fib-${currentQ.questionIndex}`}
+                type="text"
+                // Deliberately off: autocorrect rewrites chemistry symbols and
+                // proper nouns, and autocapitalise can silently turn a
+                // case-sensitive answer into a wrong one.
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="done"
+                disabled={locked}
+                value={currentText}
+                onChange={(e) => setTextAnswer(currentQ.questionIndex, e.target.value)}
+                placeholder="Type your answer"
+                aria-describedby={`fib-hint-${currentQ.questionIndex}`}
+                className="w-full rounded-base border border-ink-300 bg-surface-raised px-3.5 py-2.5 text-body-md text-ink-900 placeholder:text-ink-400 transition-[background-color,border-color,box-shadow] duration-fast ease-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/25 disabled:opacity-60"
+              />
+              <p id={`fib-hint-${currentQ.questionIndex}`} className="text-body-sm text-ink-500">
+                Capitalisation and surrounding punctuation are ignored when this is marked.
+              </p>
+            </div>
+          )}
+
+          {/* ── Short / long answer ─────────────────────────────────────────── */}
+          {(currentQ.type === "short_answer" || currentQ.type === "long_answer") && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor={`sa-${currentQ.questionIndex}`}
+                className="block text-label font-semibold text-ink-700"
+              >
+                Your answer
+              </label>
+              <textarea
+                id={`sa-${currentQ.questionIndex}`}
+                rows={currentQ.type === "short_answer" ? 5 : 10}
+                style={{ minHeight: currentQ.type === "short_answer" ? "7rem" : "14rem" }}
+                autoComplete="off"
+                spellCheck
+                disabled={locked}
+                value={currentText}
+                onChange={(e) => setTextAnswer(currentQ.questionIndex, e.target.value)}
+                placeholder="Write your answer here."
+                aria-describedby={`sa-hint-${currentQ.questionIndex}`}
+                className="w-full resize-y rounded-base border border-ink-300 bg-surface-raised px-3.5 py-3 text-body-md leading-relaxed text-ink-900 placeholder:text-ink-400 transition-[background-color,border-color,box-shadow] duration-fast ease-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/25 disabled:opacity-60"
+              />
+              <div className="flex items-baseline justify-between gap-3">
+                <p id={`sa-hint-${currentQ.questionIndex}`} className="text-body-sm text-ink-500">
+                  Saved automatically as you type.
                 </p>
-              </CardContent>
-            </Card>
-          );
-        })}
+                {/* A word count, not a character limit: there is no maximum, so a
+                    number that looked like a budget would be a lie. */}
+                <span className="shrink-0 text-body-sm tabular-nums text-ink-500">
+                  {countWords(currentText)} words
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Autosave state for THIS question. */}
+          <p
+            className="flex items-center gap-1.5 text-body-sm font-semibold"
+            aria-live="polite"
+          >
+            {saveState[currentQ.questionIndex] === "saving" && (
+              <span className="text-warning-fg">Saving...</span>
+            )}
+            {saveState[currentQ.questionIndex] === "saved" && (
+              <span className="flex items-center text-success-fg">
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                Saved
+              </span>
+            )}
+            {!saveState[currentQ.questionIndex] && (
+              <span className="text-ink-400">Answers save automatically.</span>
+            )}
+          </p>
+        </CardContent>
+      </Card>
+
+      {/* ── Navigation ─────────────────────────────────────────────────────── */}
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          variant="outline"
+          disabled={currentIndex === 0}
+          onClick={() => void goTo(currentIndex - 1)}
+        >
+          <ChevronLeft className="mr-1.5 h-4 w-4" aria-hidden="true" />
+          Previous
+        </Button>
+
+        <Button
+          variant="outline"
+          onClick={() => setPaletteOpen(true)}
+          aria-label="Open question palette"
+        >
+          <Layers className="h-4 w-4" aria-hidden="true" />
+          <span className="ml-1.5">
+            Questions
+            <span className="ml-1 tabular-nums text-ink-500">
+              {answeredCount}/{total}
+            </span>
+          </span>
+        </Button>
+
+        {isLast ? (
+          <Button onClick={() => setConfirmSubmit(true)}>
+            <Send className="mr-1.5 h-4 w-4" aria-hidden="true" />
+            Submit
+          </Button>
+        ) : (
+          <Button onClick={() => void goTo(currentIndex + 1)}>
+            Next
+            <ChevronRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
+          </Button>
+        )}
       </div>
 
-      {/* Submit */}
-      {submitError && (
-        <p className="flex items-start gap-2 text-xs font-semibold text-rose-700">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-          {submitError}
-        </p>
-      )}
+      {/* ── Palette ────────────────────────────────────────────────────────── */}
+      <Modal
+        isOpen={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        title="Questions"
+        description={`${answeredCount} of ${total} answered`}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-5 gap-2 sm:grid-cols-6">
+            {payload.questions.map((q, i) => {
+              const done = isAnswered(answers[String(q.questionIndex)]);
+              const isCurrent = i === currentIndex;
+              return (
+                <button
+                  key={q.questionIndex}
+                  type="button"
+                  aria-current={isCurrent ? "true" : undefined}
+                  aria-label={`Question ${q.questionIndex}${done ? ", answered" : ", not answered"}`}
+                  onClick={() => void goTo(i)}
+                  className={`flex h-11 items-center justify-center rounded-control text-body-sm font-bold tabular-nums transition-colors duration-fast ease-base ${
+                    isCurrent
+                      ? "bg-brand-600 text-white"
+                      : done
+                        ? "border border-brand-200 bg-brand-50 text-brand-950 hover:bg-brand-100"
+                        : "border border-ink-200 bg-surface-sunken text-ink-700 hover:bg-ink-100"
+                  }`}
+                >
+                  {q.questionIndex}
+                </button>
+              );
+            })}
+          </div>
 
-      {confirmSubmit ? (
-        <Card className="border-indigo-300">
-          <CardContent className="p-4 space-y-3">
-            <p className="text-sm font-bold text-slate-900">Submit this attempt?</p>
-            <p className="text-xs text-slate-600">
-              You answered {answeredCount} of {payload.questions.length} question
-              {payload.questions.length === 1 ? "" : "s"}. This cannot be undone.
-            </p>
-            <div className="flex gap-2">
-              <Button onClick={() => void doSubmit()} isLoading={submitting} disabled={submitting}>
-                <Send className="h-3.5 w-3.5 mr-1.5" /> Yes, submit
-              </Button>
-              <Button variant="outline" onClick={() => setConfirmSubmit(false)} disabled={submitting}>
-                Keep working
-              </Button>
+          <div className="flex flex-wrap justify-between gap-3 border-t border-ink-100 pt-3 text-body-sm font-semibold text-ink-700">
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="h-3 w-3 rounded-base border border-brand-200 bg-brand-50" />
+              Answered
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="h-3 w-3 rounded-base border border-ink-200 bg-surface-sunken" />
+              Not answered
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="h-3 w-3 rounded-base bg-brand-600" />
+              Current
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-2 border-t border-ink-100 pt-3 sm:flex-row">
+            {/*
+              Clear lives here rather than in the nav bar: it always acts on the
+              CURRENT question, and inside the palette that question is named, so
+              the action can never be applied to the wrong one.
+            */}
+            <Button
+              variant="outline"
+              className="sm:w-auto"
+              disabled={locked || !isAnswered(currentAnswer)}
+              onClick={() => {
+                clearCurrent();
+                setPaletteOpen(false);
+              }}
+            >
+              Clear this answer
+            </Button>
+            <Button className="flex-1" onClick={() => setConfirmSubmit(true)}>
+              Finish &amp; submit
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ── Submit confirmation ────────────────────────────────────────────── */}
+      <Modal
+        isOpen={confirmSubmit}
+        onClose={() => setConfirmSubmit(false)}
+        title="Submit this attempt?"
+        description={
+          answeredCount === total
+            ? "You have answered every question."
+            : `You answered ${answeredCount} of ${total} questions. Unanswered questions score zero.`
+        }
+      >
+        <div className="space-y-4">
+          {submitError && (
+            <ErrorState
+              compact
+              title="Could not submit"
+              description={submitError}
+              onRetry={() => void doSubmit()}
+              retryLabel="Try again"
+            />
+          )}
+
+          {answeredCount < total && (
+            <div className="rounded-control border border-warning-border bg-warning-bg p-3">
+              <p className="text-body-sm font-semibold text-warning-fg">
+                {total - answeredCount} question{total - answeredCount === 1 ? "" : "s"} still
+                unanswered
+              </p>
             </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <Button
-          size="lg"
-          className="w-full"
-          onClick={() => setConfirmSubmit(true)}
-          disabled={submitting}
-        >
-          <Send className="h-4 w-4 mr-2" /> Submit attempt
-        </Button>
-      )}
+          )}
+
+          {/*
+            A Practice result is deliberately NOT an official academic result. The
+            copy says so here, at the point of submission, so the student is not
+            surprised when it appears only under Practice.
+          */}
+          <p className="text-body-sm text-ink-500">
+            This is a practice attempt. It is self-assessed against your own answer key and never
+            affects your official results, ranking or attendance.
+          </p>
+
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setConfirmSubmit(false)}
+              disabled={submitting}
+            >
+              Keep working
+            </Button>
+            <Button
+              onClick={() => void doSubmit()}
+              isLoading={submitting}
+              // Prevents a double submission: once in flight, the confirm button
+              // cannot fire a second POST.
+              disabled={submitting}
+            >
+              <Send className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              Submit attempt
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

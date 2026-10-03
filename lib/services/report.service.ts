@@ -418,10 +418,22 @@ export async function generateCsvExport(
   if (type === "results") {
     const results = await prisma.result.findMany({
       where: {
-        isOfficial: true,
+        /*
+         * B6 — use the shared eligibility clause instead of a hand-rolled
+         * `isOfficial: true`. Every other metric read (analytics, leaderboard,
+         * report card, student overview) goes through this clause, which ALSO
+         * requires `status: ACTIVE`. The export omitted that, so a VOIDED result
+         * would be excluded on screen but present in the CSV.
+         *
+         * Currently latent — `voidResult` sets `status` and `isOfficial` together —
+         * but it is a live divergence from the single contract, and an export that
+         * disagrees with the screen it was exported from is worse than a crash.
+         */
+        ...getEligibleResultWhereClause(
+          filters.studentId ? { studentId: filters.studentId } : undefined
+        ),
         ...(filters.classNumber ? { exam: { class: { classNumber: filters.classNumber } } } : {}),
         ...(filters.subjectCode ? { exam: { subject: { code: filters.subjectCode.toUpperCase() } } } : {}),
-        ...(filters.studentId ? { studentId: filters.studentId } : {}),
       },
       include: {
         student: {

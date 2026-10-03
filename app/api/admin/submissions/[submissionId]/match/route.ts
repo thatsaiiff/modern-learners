@@ -21,7 +21,34 @@ export async function POST(
       { ipAddress: req.headers.get("x-forwarded-for") }
     );
 
-    return NextResponse.json({ success: true, mapping });
+    /*
+     * B6 — an AMBIGUOUS mapping is not a successful match.
+     *
+     * When the AI gateway is unavailable the service deliberately persists
+     * `MappingStatus.AMBIGUOUS` and fails CLOSED (AMBIGUOUS blocks evaluation and
+     * blocks review, so no marks can leak from it). That part was correct — but the
+     * route reported `success: true`, so the UI showed a completed match for work
+     * that never happened, and a teacher could believe the answer had been matched
+     * to a question when it had not.
+     *
+     * The mapping is still returned (it is real, persisted state the reviewer needs
+     * to see), but `success` now reflects what actually happened.
+     */
+    const ambiguous = mapping?.mappingStatus === "AMBIGUOUS";
+    return NextResponse.json(
+      {
+        success: !ambiguous,
+        mapping,
+        ...(ambiguous
+          ? {
+              error:
+                "The AI match was unavailable, so this submission was left ambiguous and " +
+                "requires manual assignment before it can be reviewed.",
+            }
+          : {}),
+      },
+      { status: ambiguous ? 202 : 200 }
+    );
   } catch (err) {
     if (err instanceof QuestionMatchingError) {
       const status = err.code === "SUBMISSION_NOT_FOUND" ? 404 : 400;

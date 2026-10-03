@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { MappingStatus, Prisma, SubmissionFormat } from "@prisma/client";
 import { evaluateReviewability } from "@/lib/services/teacher-review.service";
+import { getSubjectiveExamQuestionIds } from "@/lib/services/result-eligibility.service";
 
 /**
  * AI-01I B2 — admin subjective review bundle.
@@ -282,12 +283,16 @@ export interface ResultReviewTarget {
  *
  * `index` is aligned to the `displayOrder: "asc"` question order used by
  * getResultDetails so the admin view can zip the two without exposing ids.
- * The subjective-question test mirrors the canonical long_answer snapshot check.
+ *
+ * Subjectivity is resolved by the SHARED `getSubjectiveExamQuestionIds` gate
+ * predicate, never by a local re-check, so this queue and the official-result
+ * gate can never disagree about which questions need review.
  */
 export async function getResultReviewTargets(resultId: string): Promise<ResultReviewTarget[]> {
   const result = await prisma.result.findUnique({
     where: { id: resultId },
     select: {
+      examId: true,
       attempt: {
         select: {
           attemptQuestions: {
@@ -307,7 +312,19 @@ export async function getResultReviewTargets(resultId: string): Promise<ResultRe
   });
 
   const attempt = result?.attempt;
-  if (!attempt) return [];
+  if (!attempt || !result) return [];
+
+  // Subjectivity is resolved by the SHARED predicate, not a local re-check of the
+  // attempt snapshot, so this queue agrees with the official-result gate. Reading
+  // `aq.questionSnapshot` directly here previously let a long_answer whose exam
+  // snapshot carries the type disappear from the admin queue entirely, leaving a
+  // permanently non-official result with nothing to review in the UI.
+  const examQuestions = await loadExamQuestionSnapshots([result.examId]);
+  const subjectiveIds = getSubjectiveExamQuestionIds({
+    attemptQuestions: attempt.attemptQuestions,
+    examQuestions,
+    subjectiveSubmissions: attempt.subjectiveSubmissions,
+  });
 
   const submissionByExamQuestionId = new Map(
     attempt.subjectiveSubmissions
@@ -317,7 +334,7 @@ export async function getResultReviewTargets(resultId: string): Promise<ResultRe
 
   const targets: ResultReviewTarget[] = [];
   attempt.attemptQuestions.forEach((aq, idx) => {
-    if (extractQuestionType(aq.questionSnapshot) !== "long_answer") return;
+    if (!subjectiveIds.has(aq.examQuestionId)) return;
     const submission = submissionByExamQuestionId.get(aq.examQuestionId);
     if (!submission) return;
     targets.push({
@@ -329,6 +346,24 @@ export async function getResultReviewTargets(resultId: string): Promise<ResultRe
   });
 
   return targets;
+}
+
+/**
+ * Loads `{ id, questionSnapshot }` for every question of every given exam, in one
+ * batched query, so the subjective-review predicate can resolve snapshot types
+ * with the same precedence official grading uses.
+ */
+async function loadExamQuestionSnapshots(
+  examIds: Array<string | null | undefined>
+): Promise<Array<{ id: string; questionSnapshot: unknown }>> {
+  const unique = [...new Set(examIds.filter((id): id is string => typeof id === "string" && id.length > 0))];
+  if (unique.length === 0) return [];
+
+  const rows = await prisma.examQuestion.findMany({
+    where: { examId: { in: unique } },
+    select: { id: true, questionSnapshot: true },
+  });
+  return rows;
 }
 
 /**
@@ -353,6 +388,7 @@ export async function getPendingSubjectiveReviewCounts(
       where: { id: { in: attemptIds } },
       select: {
         id: true,
+        examId: true,
         attemptQuestions: { select: { examQuestionId: true, questionSnapshot: true } },
       },
     }),
@@ -367,20 +403,37 @@ export async function getPendingSubjectiveReviewCounts(
   ]);
 
   const reviewedByAttempt = new Map<string, Set<string>>();
+const submissionsByAttempt = new Map<string, Array<{ examQuestionId: string | null }>>();
   for (const submission of submissions) {
     if (!submission.examQuestionId) continue;
+    const list = submissionsByAttempt.get(submission.attemptId) ?? [];
+    list.push({ examQuestionId: submission.examQuestionId });
+    submissionsByAttempt.set(submission.attemptId, list);
     if (submission.teacherReviews.length === 0) continue;
     const set = reviewedByAttempt.get(submission.attemptId) ?? new Set<string>();
     set.add(submission.examQuestionId);
     reviewedByAttempt.set(submission.attemptId, set);
   }
 
+  // Same shared predicate as the official-result gate, and the same exam-snapshot
+  // resolution, so a question cannot be pending-for-grading yet absent from this
+  // queue. The attempt's own submissions are passed through because the gate's
+  // subjective set is the union of "declared long_answer" and "carries a
+  // submission" — the latter is what grading itself uses. Batched: one extra
+  // query for the whole page, never N+1.
+  const examIds = attempts.map((a) => a.examId);
+  const examQuestions = await loadExamQuestionSnapshots(examIds);
+
   for (const attempt of attempts) {
     const reviewed = reviewedByAttempt.get(attempt.id) ?? new Set<string>();
+    const subjectiveIds = getSubjectiveExamQuestionIds({
+      attemptQuestions: attempt.attemptQuestions,
+      examQuestions,
+      subjectiveSubmissions: submissionsByAttempt.get(attempt.id) ?? [],
+    });
     let pending = 0;
-    for (const aq of attempt.attemptQuestions) {
-      if (extractQuestionType(aq.questionSnapshot) !== "long_answer") continue;
-      if (!reviewed.has(aq.examQuestionId)) pending += 1;
+    for (const id of subjectiveIds) {
+      if (!reviewed.has(id)) pending += 1;
     }
     counts.set(attempt.id, pending);
   }

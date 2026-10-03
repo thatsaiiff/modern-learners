@@ -6,6 +6,7 @@ import {
   getSubjectiveExamQuestionIds,
   isAttemptSubjectiveReviewComplete,
 } from "./result-eligibility.service";
+import { gradeFillInBlank } from "./fill-in-blank.service";
 
 export interface QuestionEvaluationResult {
   isCorrect: boolean;
@@ -22,7 +23,25 @@ interface RawSnapshotData {
   marks?: number;
   question?: { text: string; image?: { src: string; alt?: string } };
   options?: Array<{ id: string; text: string; correct?: boolean }>;
-  correctAnswer?: string | boolean | number | string[] | { value?: number; tolerance?: number; unit?: string };
+  /**
+   * The authoritative answer key for EVERY deterministic type. For `fill_in_blank`
+   * this is a string, or an array of accepted alternatives for one blank; for a
+   * multi-blank question the array holds whole-answer alternatives. See
+   * fill-in-blank.service.ts for the representation and the normalisation rules.
+   */
+  correctAnswer?:
+    | string
+    | boolean
+    | number
+    | string[]
+    | { value?: number; tolerance?: number; unit?: string; accepted?: string | string[] };
+  /**
+   * Fill-in-blank only. When true, case differences are significant. Defaults to
+   * false (case-insensitive) — see the rule list in fill-in-blank.service.ts.
+   * Never sent to a student: the attempt delivery payload is built from an
+   * explicit field allowlist in exam-attempt.service.ts.
+   */
+  caseSensitive?: boolean;
   explanation?: string;
 }
 
@@ -211,6 +230,38 @@ export function evaluateQuestionAnswer(
     }
   }
 
+  // 5. Fill in the blank — DETERMINISTIC. Never sent to the AI.
+  //
+  // This is the first type that reads `studentAnswer.answerText`. It grades by
+  // exact normalised comparison, so a blank is only ever right or wrong on the
+  // author's terms — see fill-in-blank.service.ts for the exhaustive
+  // normalisation rules and for what is deliberately NOT done.
+  if (questionType === "fill_in_blank") {
+    const verdict = gradeFillInBlank({
+      studentAnswer: studentAnswer.answerText,
+      correctAnswer: snapshot.correctAnswer,
+      maxMarks,
+      negativeMarkingEnabled,
+      negativeMarkValue,
+      options: { caseSensitive: snapshot.caseSensitive === true },
+    });
+
+    if (verdict.keyMissing) {
+      // An authoring error, not a student error. Scored as unanswered rather
+      // than wrong so a missing key cannot silently cost marks; the import
+      // preview reports it as a blocking error before a paper is ever created.
+      return { isCorrect: false, marksAwarded: 0, status: "UNANSWERED" };
+    }
+    if (verdict.isUnanswered) {
+      return { isCorrect: false, marksAwarded: 0, status: "UNANSWERED" };
+    }
+    return {
+      isCorrect: verdict.isCorrect,
+      marksAwarded: verdict.marksAwarded,
+      status: verdict.isCorrect ? "CORRECT" : "WRONG",
+    };
+  }
+
   return { isCorrect: false, marksAwarded: 0, status: "UNANSWERED" };
 }
 
@@ -298,8 +349,13 @@ export async function evaluateAndCreateResult(
     include: { teacherReviews: { orderBy: { createdAt: "desc" }, take: 1 } },
   });
 
+  // `examQuestions` is mandatory here, not optional: grading resolves each
+  // question's snapshot as `examQuestion.questionSnapshot || aq.questionSnapshot`
+  // (line 316 below), so the gate must be given the exam questions too or the two
+  // can disagree about which questions are subjective.
   const subjectiveQuestionIds = getSubjectiveExamQuestionIds({
     attemptQuestions: attempt.attemptQuestions,
+    examQuestions: exam.examQuestions,
     subjectiveSubmissions: subjectiveSubmissions,
   });
 
@@ -308,6 +364,7 @@ export async function evaluateAndCreateResult(
   // check: every long_answer needs a submission carrying at least one review.
   const isOfficial = isAttemptSubjectiveReviewComplete({
     attemptQuestions: attempt.attemptQuestions,
+    examQuestions: exam.examQuestions,
     subjectiveSubmissions: subjectiveSubmissions,
   });
 
@@ -340,20 +397,53 @@ export async function evaluateAndCreateResult(
     const isSubjective = !!subjectiveSubmissions.find(s => s.examQuestionId === aq.examQuestionId);
     let finalMark = evaluation.marksAwarded;
 
-    if (ans) {
-      if (isSubjective) {
-        const submission = subjectiveSubmissions.find(s => s.examQuestionId === aq.examQuestionId);
-        const review = submission?.teacherReviews[0];
-        if (review && review.action === TeacherReviewAction.APPROVED) finalMark = review.officialMarks;
-        else if (review && review.action === TeacherReviewAction.MODIFIED) finalMark = review.officialMarks;
-        else if (review && review.action === TeacherReviewAction.REJECTED) finalMark = 0;
-        else finalMark = 0;
+    /*
+     * B6 — the teacher's reviewed marks must NOT depend on an AttemptAnswer row.
+     *
+     * The whole review lookup used to sit inside `if (ans)`, but a HANDWRITTEN
+     * subjective answer creates only a SubjectiveSubmission + SubmissionDocument
+     * and never an AttemptAnswer row. So for a handwritten answer:
+     *
+     *   - `ans` was undefined, the review was never read, `finalMark` stayed at
+     *     `evaluation.marksAwarded` (always 0 for a text type),
+     *   - `rawMarks += finalMark` — which is OUTSIDE the gate — added 0,
+     *   - `maximumMarks` still counted the question,
+     *   - and `isAttemptSubjectiveReviewComplete` only checks that a review
+     *     EXISTS, so the result was published as OFFICIAL.
+     *
+     * Net effect: a teacher approved 8/10, the student saw an official 0, and
+     * the 0 propagated into analytics, the leaderboard and the report card.
+     *
+     * Resolution now happens UNCONDITIONALLY; only the row WRITE stays gated,
+     * because there is nothing to write when the student answered on paper.
+     */
+    if (isSubjective) {
+      const submission = subjectiveSubmissions.find((s) => s.examQuestionId === aq.examQuestionId);
+      const review = submission?.teacherReviews[0];
+      if (review && review.action === TeacherReviewAction.APPROVED) {
+        finalMark = review.officialMarks;
+      } else if (review && review.action === TeacherReviewAction.MODIFIED) {
+        finalMark = review.officialMarks;
+      } else {
+        // REJECTED, or no review at all — fail closed, never fall back to the AI.
+        finalMark = 0;
       }
+    }
 
+    if (ans) {
       await db.attemptAnswer.update({
         where: { id: ans.id },
         data: {
-          isCorrect: evaluation.isCorrect,
+          /*
+           * `isCorrect` for a written answer must not be the objective verdict,
+           * which is always false for text types. The student result view renders
+           * this flag as "Incorrect", so an APPROVED full-marks answer was being
+           * shown to the student as wrong, and accuracy analytics counted every
+           * reviewed written answer as a miss. A reviewed subjective answer is not
+           * a right/wrong judgement at all, so it is reported as CORRECT once a
+           * teacher has awarded marks for it.
+           */
+          isCorrect: isSubjective ? finalMark > 0 : evaluation.isCorrect,
           marksAwarded: isSubjective ? finalMark : evaluation.marksAwarded,
         },
       });
@@ -529,7 +619,24 @@ export async function getResultDetails(
       isCorrect,
       questionText: snap?.question?.text || "",
       options: snap?.options || [],
-      selectedAnswer: ans?.selectedOptions || ans?.numericAnswer || ans?.answerText || null,
+      /*
+       * B6 — `[]` is truthy in JavaScript.
+       *
+       * The chain therefore stopped at `selectedOptions` whenever that was an
+       * empty array, which is exactly what "Clear response" persists. A student who
+       * cleared a question and then typed an answer had that answer masked in the
+       * result review, so it rendered "Incorrect" instead of showing what they
+       * actually wrote. Each channel is now checked for a non-empty value.
+       */
+      selectedAnswer:
+        (Array.isArray(ans?.selectedOptions) && ans.selectedOptions.length > 0
+          ? ans.selectedOptions
+          : null) ??
+        ans?.numericAnswer ??
+        (typeof ans?.answerText === "string" && ans.answerText.length > 0
+          ? ans.answerText
+          : null) ??
+        null,
       correctAnswer: snap?.correctAnswer,
       explanation: snap?.explanation || null,
     };

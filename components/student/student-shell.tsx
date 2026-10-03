@@ -2,133 +2,221 @@
 
 import React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   GraduationCap,
+  LogOut,
   BookOpen,
   Award,
-  LogOut,
   BarChart3,
   Printer,
   Trophy,
   CalendarCheck2,
   NotebookPen,
+  ClipboardList,
 } from "lucide-react";
 import { StudentSessionPayload } from "@/lib/auth/types";
+import {
+  STUDENT_NAV,
+  navForSurface,
+  resolveActiveNavKey,
+  type NavItem,
+} from "@/components/navigation/manifest";
+import { useToast } from "@/components/ui/toast";
 
 interface StudentShellProps {
   session: StudentSessionPayload;
   children: React.ReactNode;
 }
 
+/** Icon names are declared in the manifest so that module stays React-free. */
+const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  BookOpen,
+  Award,
+  BarChart3,
+  Printer,
+  Trophy,
+  CalendarCheck2,
+  NotebookPen,
+  ClipboardList,
+};
+
 export function StudentShell({ session, children }: StudentShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const toast = useToast();
 
-  const navLinks = [
-    { label: "Performance", href: "/student/performance", icon: BarChart3 },
-    { label: "Results", href: "/student/results", icon: Award },
-    { label: "Leaderboard", href: "/student/leaderboard", icon: Trophy },
-    { label: "Report Card", href: "/student/report-card", icon: Printer },
-    // B3 — Practice. Fully isolated from official results/leaderboard: the
-    // nav item points at /practice, which never reads Result or ExamAttempt.
-    { label: "My Practice", href: "/practice", icon: NotebookPen },
-  ];
+  // ONE manifest, TWO presentations. DESIGN.md section 11 requires that a
+  // destination reachable on one breakpoint is reachable on the other, or is
+  // deliberately excluded in the manifest itself — which is where the
+  // `surfaces` field on each item lives.
+  //
+  // Seven destinations do not fit a 360px tab bar without truncating labels, and
+  // the dashboard links only to exam attempts, so dropping the overflow would
+  // orphan it. It therefore lives in a scrollable row under the header instead of
+  // being deleted.
+  const desktopLinks = navForSurface(STUDENT_NAV, "desktop");
+  const mobileTabs = navForSurface(STUDENT_NAV, "mobile");
+  const mobileOverflow = navForSurface(STUDENT_NAV, "mobile-bar");
 
-  const mobileTabs = [
-    { label: "Exams", href: "/student", icon: BookOpen },
-    { label: "Analytics", href: "/student/performance", icon: BarChart3 },
-    { label: "Practice", href: "/practice", icon: NotebookPen },
-    { label: "Results", href: "/student/results", icon: Award },
-    { label: "Ranking", href: "/student/leaderboard", icon: Trophy },
-    { label: "Attendance", href: "/student/attendance", icon: CalendarCheck2 },
-  ];
+  // Resolved ONCE against the whole manifest. Every surface below compares against
+  // this key, so the tab bar, the overflow row and the desktop bar cannot disagree
+  // about which destination is current.
+  const activeKey = resolveActiveNavKey(pathname, STUDENT_NAV);
+
+  const renderIcon = (item: NavItem) => {
+    const Icon = ICONS[item.icon as string];
+    return Icon ? <Icon className="h-4 w-4" /> : null;
+  };
+
+  /**
+   * Logout is a client handler rather than a bare `<form action="/api/auth/logout">
+   * POST.
+   *
+   * The native form was a full page POST to a route that answers with JSON, so the
+   * browser navigated to `/api/auth/logout` and rendered
+   * `{"success":true,...}` as a white page — the user was logged out and left
+   * staring at a raw data document. This navigates deliberately and confirms the
+   * result, which is what DESIGN.md section 9.1 asks of a completed action.
+   */
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      toast.success("Signed out");
+      router.push("/auth/student-login");
+      router.refresh();
+    } catch {
+      toast.error("Could not sign out", "Please try again.");
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col pb-20 sm:pb-8">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
-        <div className="max-w-5xl mx-auto px-3.5 sm:px-6 h-15 sm:h-16 flex items-center justify-between gap-2">
-          {/* Student Identity Brand Cluster */}
+    <div className="flex min-h-screen flex-col bg-surface-page pb-20 sm:pb-0">
+      {/* Header. Opaque and flat — DESIGN.md section 2.1 reserves translucency and
+          blur for an open overlay, and section 1 targets low-end devices. */}
+      <header className="sticky top-0 z-40 border-b border-ink-200 bg-surface-raised">
+        <div className="mx-auto flex h-15 max-w-5xl items-center justify-between gap-2 px-3.5 sm:h-16 sm:px-6">
           <Link
             href="/student"
-            className="flex items-center space-x-2.5 sm:space-x-3 min-w-0 hover:opacity-90 transition"
+            className="flex min-w-0 items-center gap-2.5 transition-opacity duration-fast ease-base hover:opacity-90 sm:gap-3"
           >
-            <div className="h-9 w-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold shadow-sm shrink-0">
-              <GraduationCap className="h-5 w-5" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-600 text-white">
+              <GraduationCap className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center space-x-1.5">
-                <span className="font-extrabold text-xs sm:text-sm text-slate-900 leading-tight truncate max-w-[140px] xs:max-w-[190px] sm:max-w-[300px]">
-                  {session.name}
-                </span>
-              </div>
-              <p className="text-[11px] text-indigo-600 font-semibold leading-tight truncate tabular-nums">
-                Class {session.classNumber} • Roll: {session.rollNumber}
+              <span className="block truncate text-body font-bold leading-tight text-ink-900 sm:max-w-[300px]">
+                {session.name}
+              </span>
+              <p className="truncate text-body-sm font-semibold leading-tight text-ink-500 sm:text-label">
+                Class {session.classNumber} • Roll:{" "}
+                <span className="tabular-nums">{session.rollNumber}</span>
               </p>
             </div>
           </Link>
 
-          {/* Desktop Navigation Links & Action */}
-          <div className="flex items-center space-x-1 sm:space-x-2 shrink-0">
-            <nav className="hidden sm:flex items-center space-x-1">
-              {navLinks.map((item) => {
-                const Icon = item.icon;
-                const isActive = pathname === item.href || pathname?.startsWith(item.href + "/");
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <nav aria-label="Student" className="hidden items-center gap-0.5 sm:flex">
+              {desktopLinks.map((item) => {
+                const isActive = item.key === activeKey;
                 return (
                   <Link
-                    key={item.href}
+                    key={item.key}
                     href={item.href}
-                    className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all flex items-center space-x-1 min-h-[36px] ${
+                    // `aria-current` is what actually communicates the active
+                    // destination to a screen reader; the colour only repeats it.
+                    aria-current={isActive ? "page" : undefined}
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-control px-2.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
                       isActive
-                        ? "bg-indigo-50 text-indigo-700 font-bold"
-                        : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                        ? "bg-brand-50 font-bold text-brand-700"
+                        : "text-ink-700 hover:bg-surface-sunken hover:text-ink-900"
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5 text-indigo-600" />
+                    <span className={isActive ? "text-brand-600" : "text-ink-500"} aria-hidden="true">
+                      {renderIcon(item)}
+                    </span>
                     <span>{item.label}</span>
                   </Link>
                 );
               })}
             </nav>
 
-            <form action="/api/auth/logout" method="POST">
-              <button
-                type="submit"
-                className="inline-flex items-center justify-center text-xs font-semibold px-2.5 py-1.5 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition min-h-[44px] min-w-[44px]"
-                title="Logout"
-                aria-label="Logout"
-              >
-                <LogOut className="h-4 w-4 sm:mr-1" />
-                <span className="hidden sm:inline">Logout</span>
-              </button>
-            </form>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-control px-2.5 text-body-sm font-semibold text-ink-500 transition-colors duration-fast ease-base hover:bg-danger-bg hover:text-danger-fg"
+              title="Logout"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Logout</span>
+              <span className="sr-only-focusable">Logout</span>
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-5xl mx-auto w-full px-3.5 sm:px-6 py-5 sm:py-7">
-        {children}
-      </main>
+      {/*
+        Overflow row. Carries the destinations that will not fit the tab bar at
+        360px. Scrollable, focusable, and labelled so it is reachable by keyboard
+        and announced as its own region.
+      */}
+      {mobileOverflow.length > 0 && (
+        <nav
+          aria-label="Student, more"
+          className="sticky top-15 z-30 flex gap-1 overflow-x-auto border-b border-ink-200 bg-surface-raised px-3.5 py-1.5 sm:hidden"
+        >
+          {mobileOverflow.map((item) => {
+            const isActive = item.key === activeKey;
+            return (
+              <Link
+                key={item.key}
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-2.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
+                  isActive
+                    ? "bg-brand-50 font-bold text-brand-700"
+                    : "text-ink-700 hover:bg-surface-sunken"
+                }`}
+              >
+                <span className={isActive ? "text-brand-600" : "text-ink-500"} aria-hidden="true">
+                  {renderIcon(item)}
+                </span>
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
 
-      {/* Mobile Bottom Navigation Bar (Hidden on desktop) */}
+      <main className="mx-auto w-full max-w-5xl flex-1 px-3.5 py-5 sm:px-6 sm:py-7">{children}</main>
+
+      {/*
+        Bottom tab bar. A mobile tab bar is a genuinely different affordance from
+        a header bar — it is thumb-reachable — so it is a second PRESENTATION of
+        the manifest, not a second definition. `aria-current="page"` again carries
+        the state; colour only repeats it.
+      */}
       <nav
-        aria-label="Mobile student navigation"
-        className="sm:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/80 flex items-center justify-around h-16 px-1 shadow-lg"
+        aria-label="Student"
+        className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-stretch justify-around border-t border-ink-200 bg-surface-raised px-1 sm:hidden"
       >
         {mobileTabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = pathname === tab.href || (tab.href !== "/student" && pathname?.startsWith(tab.href));
+          const isActive = tab.key === activeKey;
           return (
             <Link
-              key={tab.href}
+              key={tab.key}
               href={tab.href}
-              className={`flex flex-col items-center justify-center flex-1 py-1 rounded-xl transition-all min-h-[44px] ${
-                isActive ? "text-indigo-600 font-bold" : "text-slate-500 hover:text-slate-800"
+              aria-current={isActive ? "page" : undefined}
+              className={`flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-control py-1 transition-colors duration-fast ease-base ${
+                isActive ? "text-brand-600" : "text-ink-500"
               }`}
             >
-              <Icon className={`h-5 w-5 mb-0.5 ${isActive ? "text-indigo-600" : "text-slate-400"}`} />
-              <span className="text-[10px] tracking-tight">{tab.label}</span>
+              <span aria-hidden="true">{renderIcon(tab)}</span>
+              {/* `label` (12px) rather than an arbitrary 10px: DESIGN.md section 4
+                  states the scale is exhaustive, and 10px was below the smallest
+                  defined step — illegible on a 360px phone at arm's length. */}
+              <span className={`mt-0.5 text-label ${isActive ? "font-bold" : "font-semibold"}`}>
+                {tab.label}
+              </span>
             </Link>
           );
         })}

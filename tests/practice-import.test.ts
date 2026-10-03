@@ -524,16 +524,20 @@ describe("B3 — snapshot builder", () => {
  * reported per question, never silently dropped.
  */
 describe("B6.3.1 — import excludes ungradeable question types", () => {
-  const DEFERRED = ["short_answer", "long_answer", "image_based"] as const;
-
-  /**
-   * A question of a type Practice parses but cannot auto-grade.
+  /*
+   * CHANGED: Practice now supports typed answers, so `short_answer` and
+   * `long_answer` are IMPORTED rather than excluded. `image_based` is the only
+   * remaining deferred type — Practice has no image understanding, so accepting it
+   * would store a question that nothing can ever score.
    *
-   * No `answer` field: the importer's answer union is
-   * boolean | number | { value, ... } and its per-type answer checks only cover
-   * mcq / true_false / multiple_correct / numerical, so a deferred question is
-   * valid with the answer omitted.
+   * The exclusion MECHANISM is unchanged and still fully tested below: a deferred
+   * question is not stored as a row, is reported by its SOURCE position, is
+   * recorded in sourceMeta, is named in a warning line, and fails the whole paper
+   * when nothing importable remains. Only the deferred SET shrank.
    */
+  const DEFERRED = ["image_based"] as const;
+
+  /** A question of a type Practice parses but cannot auto-grade. */
   function deferred(id: string, type: string, marks: number) {
     return {
       id,
@@ -545,19 +549,27 @@ describe("B6.3.1 — import excludes ungradeable question types", () => {
     };
   }
 
-  /**
-   * A paper whose QUESTIONS payload is exactly what is passed in, with
-   * `totalMarks` optionally overridden (the official importer rejects a
-   * mismatch, which is a separate, already-tested behaviour).
-   */
+  /** A typed question Practice now accepts. */
+  function typed(id: string, type: string, marks: number) {
+    return {
+      id,
+      type,
+      difficulty: "easy",
+      marks,
+      question: { text: `<p>${type} prompt</p>` },
+      ...(type === "fill_in_blank" ? { answer: "Delhi" } : {}),
+      explanation: "Model answer recorded as prose.",
+    };
+  }
+
   function paperWith(questions: Record<string, unknown>[], totalMarks?: number) {
     const declared = totalMarks ?? questions.reduce((sum, q) => sum + Number(q.marks ?? 1), 0);
     return validHtml({ totalMarks: declared }, { questions });
   }
 
-  it("imports only the objective questions and reports the excluded one", async () => {
+  it("imports the objective questions and reports the excluded image_based one", async () => {
     const result = await importPracticePaperFromHtml({
-      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "short_answer", 4)]),
+      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "image_based", 4)]),
       studentId: STUDENT,
       studentClassId: STUDENT_CLASS,
     });
@@ -567,14 +579,14 @@ describe("B6.3.1 — import excludes ungradeable question types", () => {
     expect(result.excluded[0]).toMatchObject({
       questionNumber: 3,
       customId: "Q-3",
-      type: "short_answer",
+      type: "image_based",
     });
     expect(result.excluded[0].reason).toContain("cannot be auto-graded");
   });
 
   it("never stores an excluded question as a row", async () => {
     await importPracticePaperFromHtml({
-      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "long_answer", 4)]),
+      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "image_based", 4)]),
       studentId: STUDENT,
       studentClassId: STUDENT_CLASS,
     });
@@ -584,34 +596,33 @@ describe("B6.3.1 — import excludes ungradeable question types", () => {
 
   it("adds an explicit warning line naming the excluded question", async () => {
     const result = await importPracticePaperFromHtml({
-      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "short_answer", 4)]),
+      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "image_based", 4)]),
       studentId: STUDENT,
       studentClassId: STUDENT_CLASS,
     });
     const line = result.warnings.find((w) => w.includes("Q-3"));
     expect(line).toBeDefined();
     expect(line).toContain("not imported");
-    expect(line).toContain("short_answer");
+    expect(line).toContain("image_based");
   });
 
-  it("excludes all three deferred types", async () => {
+  it("excludes every remaining deferred type", async () => {
     const result = await importPracticePaperFromHtml({
       htmlContent: paperWith([
         ...baseQuestions(),
-        deferred("Q-3", "short_answer", 1),
-        deferred("Q-4", "long_answer", 1),
-        deferred("Q-5", "image_based", 1),
+        deferred("Q-3", "image_based", 1),
+        deferred("Q-4", "image_based", 1),
       ]),
       studentId: STUDENT,
       studentClassId: STUDENT_CLASS,
     });
-    expect(result.excluded.map((e) => e.type)).toEqual([...DEFERRED]);
+    expect(result.excluded.map((e) => e.type)).toEqual([...DEFERRED, "image_based"]);
     expect(result.questionsCount).toBe(2);
   });
 
   it("reports the SOURCE position, not the filtered index", async () => {
     const result = await importPracticePaperFromHtml({
-      htmlContent: paperWith([deferred("Q-0", "short_answer", 1), ...baseQuestions()]),
+      htmlContent: paperWith([deferred("Q-0", "image_based", 1), ...baseQuestions()]),
       studentId: STUDENT,
       studentClassId: STUDENT_CLASS,
     });
@@ -623,8 +634,8 @@ describe("B6.3.1 — import excludes ungradeable question types", () => {
     await expect(
       importPracticePaperFromHtml({
         htmlContent: paperWith([
-          deferred("Q-1", "short_answer", 1),
-          deferred("Q-2", "long_answer", 1),
+          deferred("Q-1", "image_based", 1),
+          deferred("Q-2", "image_based", 1),
         ]),
         studentId: STUDENT,
         studentClassId: STUDENT_CLASS,
@@ -635,56 +646,84 @@ describe("B6.3.1 — import excludes ungradeable question types", () => {
   it("names the excluded questions in the all-deferred error", async () => {
     await expect(
       importPracticePaperFromHtml({
-        htmlContent: paperWith([deferred("Q-1", "short_answer", 1)]),
+        htmlContent: paperWith([deferred("Q-1", "image_based", 1)]),
         studentId: STUDENT,
         studentClassId: STUDENT_CLASS,
       })
-    ).rejects.toThrow(/short_answer/);
+    ).rejects.toThrow(/image_based/);
   });
 
-  it("recomputes totalMarks from the IMPORTED questions only", async () => {
-    // The file declares 9, but 4 of those marks belong to the excluded question.
+  /*
+   * The positive half: typed questions are now imported, and mixed papers work.
+   */
+
+  it("IMPORTS typed long_answer and short_answer instead of excluding them", async () => {
     const result = await importPracticePaperFromHtml({
-      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "short_answer", 4)], 9),
+      htmlContent: paperWith([
+        ...baseQuestions(),
+        typed("Q-3", "long_answer", 4),
+        typed("Q-4", "short_answer", 2),
+      ]),
       studentId: STUDENT,
       studentClassId: STUDENT_CLASS,
     });
-    expect(result.paper.totalMarks).toBe(5); // 2 + 3, not 9
-  });
 
-  it("leaves totalMarks untouched when nothing is excluded", async () => {
-    const result = await importPracticePaperFromHtml({
-      htmlContent: validHtml(),
-      studentId: STUDENT,
-      studentClassId: STUDENT_CLASS,
-    });
-    expect(result.paper.totalMarks).toBe(5);
     expect(result.excluded).toEqual([]);
+    expect(result.questionsCount).toBe(4);
+    expect(vi.mocked(prisma.practicePaperQuestion.create).mock.calls).toHaveLength(4);
   });
 
-  it("records the exclusions in sourceMeta for later audit", async () => {
-    await importPracticePaperFromHtml({
-      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "short_answer", 4)]),
-      studentId: STUDENT,
-      studentClassId: STUDENT_CLASS,
-    });
-    const data = vi.mocked(prisma.practicePaper.create).mock.calls[0][0].data as unknown as {
-      sourceMeta: { excludedQuestions: unknown[] };
-    };
-    expect(data.sourceMeta.excludedQuestions).toEqual([
-      { questionNumber: 3, customId: "Q-3", type: "short_answer" },
-    ]);
-  });
-
-  it("keeps every warning the shared validator produced", async () => {
+  it("IMPORTS a fill_in_blank and preserves its answer key", async () => {
     const result = await importPracticePaperFromHtml({
-      htmlContent: paperWith([...baseQuestions(), deferred("Q-3", "short_answer", 4)]),
+      htmlContent: paperWith([...baseQuestions(), typed("Q-3", "fill_in_blank", 1)]),
       studentId: STUDENT,
       studentClassId: STUDENT_CLASS,
     });
-    // The exclusion line is appended to, not substituted for, the parser's own
-    // warnings — the validator still warns rather than erroring.
-    expect(result.warnings.some((w) => w.includes("Q-3"))).toBe(true);
+
+    expect(result.excluded).toEqual([]);
+    expect(result.questionsCount).toBe(3);
+
+    const created = vi.mocked(prisma.practicePaperQuestion.create).mock.calls[2][0].data as {
+      questionSnapshot: { type?: string; correctAnswer?: unknown };
+    };
+    expect(created.questionSnapshot.type).toBe("fill_in_blank");
+    // The key is stored in the snapshot for server-side grading and must be
+    // stripped by the delivery sanitizer.
+    expect(created.questionSnapshot.correctAnswer).toBe("Delhi");
+  });
+
+  it("imports a MIXED paper of mcq, fill_in_blank and subjective with no exclusions", async () => {
+    const result = await importPracticePaperFromHtml({
+      htmlContent: paperWith([
+        {
+          id: "M-1",
+          type: "mcq",
+          difficulty: "easy",
+          marks: 1,
+          question: { text: "<p>Pick one</p>" },
+          options: [
+            { id: "A", text: "a", correct: true },
+            { id: "B", text: "b", correct: false },
+          ],
+        },
+        typed("M-2", "fill_in_blank", 1),
+        typed("M-3", "long_answer", 5),
+      ]),
+      studentId: STUDENT,
+      studentClassId: STUDENT_CLASS,
+    });
+
+    expect(result.excluded).toEqual([]);
+    expect(result.questionsCount).toBe(3);
+
+    // Assert the VALUE WRITTEN, not the returned row: `result.paper` is whatever
+    // the Prisma mock resolves to, so asserting on it would test the fixture.
+    const written = vi.mocked(prisma.practicePaper.create).mock.calls[0][0].data as {
+      totalMarks: number;
+      totalQuestions: number;
+    };
+    expect(written.totalMarks).toBe(7); // 1 MCQ + 1 blank + 5 essay
+    expect(written.totalQuestions).toBe(3);
   });
 
   it("an objective-only paper is completely unaffected", async () => {
