@@ -407,12 +407,24 @@ enough honest information to decide whether to make contact. It exists to
 authenticate people into the product, not to persuade them the product is
 superior to alternatives.
 
-**Audited structure, in order:** Header, Hero, What the platform does, Two
-portals, For parents, Class and subject scope, Final CTA, Footer.
+**AMENDED (visual redesign).** The gateway function, the honesty rules and the
+two authentication destinations are unchanged. What changed is the *visual
+register* and the *section count*: the page is now an editorial, cinematic
+composition with a fullscreen menu and a scroll narrative rather than a short
+three-section form.
 
-**The only primary login destinations are `Student Login` and `Teacher Login`.**
-Each destination has exactly one label, used everywhere it appears. There is no
-parent login, because parent authentication does not exist in this product.
+**Structure after the amendment:** Fullscreen navigation, Hero, Platform
+statement, Official examinations, Practice, Subjective evaluation, Results and
+attendance, Staff console, Final CTA, Footer. That is more sections than the
+original seven-item list because the original constrained the page to two portal
+CARDS; the destinations themselves are still exactly two and still appear under
+one label each.
+
+**The only primary login destinations are `Student Login` and `Staff Login`.**
+Each destination has exactly one label, used everywhere it appears, and both are
+declared once in `components/navigation/manifest.ts` (`PUBLIC_AUTH_NAV`) and
+rendered from that declaration. There is no parent login, because parent
+authentication does not exist in this product.
 
 **Rules that change implementation:**
 
@@ -423,10 +435,21 @@ parent login, because parent authentication does not exist in this product.
   does today.
 - Factual specifics — class range and subject list — are stated precisely,
   because they are verifiable.
-- The two portal actions are the only calls to action, and they are repeated once
-  at the end.
-- The parent section is informational and is labelled as such, so it never reads
-  as a sign-up that does not exist.
+- **A numeral may appear only if it is asserted against the implementation.** The
+  page currently shows two figures: the count of official question types, read
+  from `OFFICIAL_QUESTION_TYPES`, and the count of learning modes, which is the
+  existence of the Exam and Practice domains. Both are covered by tests that
+  would fail if the code changed and the copy did not. This is the rule that
+  replaced the original blanket ban on statistics: the intent was never "no
+  numbers", it was "no unverified numbers".
+- The two portal actions are the only calls to action, and they are repeated at
+  the end.
+- **Navigation is anchors wherever it navigates.** The fullscreen menu links to
+  real fragment targets (`/#exams`) rather than invoking scroll handlers, so it
+  works without JavaScript and each entry is a genuine, shareable link.
+- **One primary per region.** In each region that offers the two destinations, the
+  student path is the filled primary and staff is the outlined secondary, so the
+  choice is never a coin flip between two equal-weight actions.
 
 ## 13. Hard boundaries
 
@@ -502,7 +525,75 @@ Machine-readable tokens live in this file's frontmatter and are normative. The
 tables in the sections above are the prose contract; where the two differ, the
 frontmatter is authoritative.
 
-## 17. Known UI debt
+## 17. Landing visual system — "Stage" (scoped)
+
+The landing page carries its own visual system, defined in
+`components/landing/landing.css` and named in `components/landing/**`.
+
+**It is scoped, deliberately, and the scoping is the design decision.** The
+"Calibrated Academic" contract above is a LIGHT system and roughly forty
+screens are built on it: the admin console, the student portal, Practice, the
+exam runner, the result pages and the report card. Restyling authenticated,
+exam-critical surfaces into a dark editorial treatment would be a cross-cutting
+rewrite for no benefit — and the exam runner in particular should stay the calm,
+legible, high-contrast surface a student reads under time pressure.
+
+So the landing page is the visually distinctive entry point, and nothing else
+changes. Concretely:
+
+- Every selector in the landing stylesheet is namespaced under `.lg-root`, and
+  every custom property is declared on `.lg-root`. Nothing in the file can reach
+  an application screen.
+- The landing palette, display type scale and motion live in CSS custom
+  properties, NOT in `tailwind.config.ts`. The application palette contract
+  (section 16) is untouched, and no landing token is added to it.
+- `--font-oswald` is a display face published on `<html>` and consumed only by the
+  landing stylesheet. `fontFamily.sans` still resolves to Plus Jakarta Sans, so no
+  application screen changes appearance.
+- The application-wide rules in `tests/landing-page.test.ts` that concern Tailwind
+  utilities — no hardcoded palette utility, no `bg-gradient-to`, no `backdrop-blur`,
+  no off-scale `text-[Npx]`, no `transition-all`, no sub-44px target — continue to
+  be asserted against the landing TSX. The landing STYLESHEET is governed by
+  `tests/landing-visual-system.test.ts` instead, because it legitimately uses
+  gradients as texture and owns a display scale larger than the ten-step
+  application scale.
+
+**Rules the landing system adds:**
+
+- **Progressive enhancement is mandatory.** No `[data-reveal]` state may hide
+  content unless `.lg-root` carries `data-motion="on"`, and only JavaScript sets
+  it. With JavaScript disabled the page is complete. The hero never depends on the
+  observer at all.
+- **Motion is opacity and transform only.** A duration that animated `height`,
+  `width`, `top`, `left`, `margin` or `padding` re-runs layout per frame. The
+  fullscreen menu's hover indent is a `translateX` for this reason.
+- **No continuous decorative animation.** No `infinite`, no pulse, ping, spin or
+  bounce. Nothing animates because nothing is decorative.
+- **Prefer reduced motion to less of it.** Under `prefers-reduced-motion: reduce`
+  the reveal gate is resolved outright rather than shortened, and the hero
+  entrance is removed — a collapsed transition still renders a frame at the wrong
+  value.
+- **The fullscreen menu is a modal.** `role="dialog"`, `aria-modal`, a focus trap
+  that works in both directions, Escape to close, focus restored to the trigger,
+  and a scroll lock that measures and restores the offset (because
+  `overflow: hidden` alone neither pins nor restores correctly on iOS Safari).
+- **`100svh`, never `100vh`, for full-height sections.** `vh` measures the
+  viewport with the browser toolbars expanded, so a `100vh` hero puts its call to
+  action underneath the chrome on an iPhone.
+- **A display headline never wraps itself.** Each line is an explicit element with
+  `word-break: keep-all`; a 12vw condensed face left to wrap breaks mid-word on a
+  360px phone.
+- **The repository contains no raster imagery.** There is no `public/`, no image
+  files and no `next/image` usage, so every visual is CSS or inline SVG, and no
+  external image URL may become a runtime dependency. Components are structured so
+  photography can be introduced later without a layout change.
+
+**Honesty is unchanged by any of this.** Section 12's rules apply in full to the
+redesigned page, and `tests/landing-visual-system.test.ts` asserts them against
+the rendered prose — including that every advertised capability corresponds to a
+route that exists.
+
+## 18. Known UI debt
 
 Recorded, not fixed, by this contract. Each item is a place where the existing
 code disagrees with the rules above. Resolving any of them is a separate piece of

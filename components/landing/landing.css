@@ -1,0 +1,1507 @@
+/*
+ * LANDING VISUAL SYSTEM — "Stage".
+ *
+ * SCOPE, AND WHY IT IS A SEPARATE LAYER
+ *
+ * This file styles ONE route: the public landing page at `/`. Every selector is
+ * namespaced under `.lg-root`, and every colour, size and easing is declared as a
+ * custom property on that same root. Nothing here can reach the admin console,
+ * the student portal, Practice, the exam runner, the result pages or the report
+ * card, because none of them render `.lg-root`.
+ *
+ * That isolation is the whole point. DESIGN.md's "Calibrated Academic" contract
+ * is a LIGHT system (`--surface-page: #f8fafc`, `--ink-900: #0f172a`) and roughly
+ * forty screens are built on it. Restyling those to a dark editorial treatment
+ * would be a cross-cutting rewrite of authenticated, exam-critical surfaces for
+ * no benefit, so the landing page carries its own visual identity instead and the
+ * application keeps the contract it has.
+ *
+ * DESIGN LANGUAGE
+ *
+ * Editorial/sports-campaign, built from CSS and SVG only. The repository contains
+ * no raster imagery of any kind (no `public/`, no image files, no `next/image`
+ * usage), so every "photographic" surface here is an original abstract
+ * composition: layered conic/radial washes, a film-grain overlay, hairline rules
+ * and oversized type. No copyrighted reference assets, no external image URLs, no
+ * runtime network dependency.
+ *
+ * PROGRESSIVE ENHANCEMENT
+ *
+ * Nothing here hides content by default. `[data-reveal]` starts fully visible and
+ * is only allowed to start hidden when the root carries `data-motion="on"`, which
+ * the reveal observer sets from JavaScript. If JavaScript fails, is blocked, or
+ * never runs, `data-motion` is never set, every element renders at its final
+ * state, and the hero is complete. The reverse — hiding by default and relying on
+ * JS to reveal — is the classic way to ship a blank page.
+ */
+
+.lg-root {
+  /* ── Stage: near-black, never flat #000 ────────────────────────────────────
+     A pure black field reads as "screen off" and shows every banding artefact.
+     These carry a slight blue-violet bias so the purple accent sits IN the
+     background rather than on top of it. */
+  --lg-stage: #050507;
+  --lg-stage-soft: #0a0a0f;
+  --lg-surface: #101016;
+  --lg-surface-raised: #16161d;
+
+  /* ── Ink: warm ivory, the primary type colour ─────────────────────────────
+     Warm rather than pure white: #FFFFFF on near-black is clinical and buzzes,
+     and it maximises the apparent contrast edge at the sizes used here. */
+  --lg-ivory: #f2eee6;
+  --lg-ivory-soft: #d8d3c9;
+  --lg-muted: #9a958c;
+  --lg-faint: #6d6963;
+
+  /* ── Accents ───────────────────────────────────────────────────────────────
+     Purple is the structural accent: hairlines, eyebrow labels, active states.
+     It is deliberately NOT used for body copy — at #5D3FA3 on #050507 it lands
+     around 3:1, which is below the 4.5:1 body-text threshold. For accent TEXT on
+     the dark stage the lighter `--lg-purple-lite` is used instead (~4.5:1).
+
+     Gold is the rarest accent in the system — one rule, one numeral treatment.
+     Restraint is what makes it read as a championship mark rather than a colour. */
+  --lg-purple: #5d3fa3;
+  --lg-purple-deep: #341f5c;
+  --lg-purple-lite: #a98ce0;
+  --lg-gold: #e2a928;
+  --lg-gold-lite: #f3c85a;
+
+  /* ── Hairlines: the only "border" this system uses ─────────────────────────
+     12% white. Present enough to structure a composition, quiet enough that the
+     grid reads as editorial rules rather than as boxes. */
+  --lg-line: rgb(255 255 255 / 0.12);
+  --lg-line-strong: rgb(255 255 255 / 0.22);
+  --lg-line-faint: rgb(255 255 255 / 0.07);
+
+  /* ── Type ────────────────────────────────────────────────────────────────── */
+  --lg-font-display: var(--font-oswald), "Oswald", "Arial Narrow", sans-serif;
+  --lg-font-body: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+
+  /*
+   * Display scale. Every step is a clamp() so a single declaration serves 360px
+   * through 1920px with no per-breakpoint font-size overrides — which is both
+   * fewer bytes and fewer chances of a jarring step between two widths.
+
+   * The vw coefficient is deliberately smaller than the "one giant word per line"
+   * look on purpose: at 11vw a four-line headline overruns 360px.
+   *
+   * The 8.5rem CEILING on the hero step is a viewport-HEIGHT decision, not a taste
+   * one. The hero is `min-height: 100svh`, so the whole composition — eyebrow, a
+   * four-line headline, and the lede with its CTAs — has to fit inside one screen.
+   * At 11rem the headline block alone was ~590px, which pushed the closing line and
+   * the CTA row below the fold on a 1440x900 laptop. That was caught by RENDERING
+   * the page; reading the CSS had not surfaced it. 8.5rem keeps the type dominant
+   * while leaving the whole hero above the fold at 1280x800.
+   */
+  --lg-display-hero: clamp(3rem, 9.5vw, 8.5rem);
+  --lg-display-1: clamp(2.4rem, 8.2vw, 7rem);
+  --lg-display-2: clamp(1.9rem, 5.4vw, 4.4rem);
+  --lg-display-3: clamp(1.35rem, 2.9vw, 2.4rem);
+  --lg-eyebrow: clamp(0.66rem, 0.72vw, 0.8rem);
+  --lg-body: clamp(0.95rem, 0.42vw + 0.86rem, 1.1rem);
+  --lg-body-sm: clamp(0.85rem, 0.3vw + 0.78rem, 0.95rem);
+  --lg-numeral: clamp(2.6rem, 6vw, 5rem);
+
+  /*
+   * Vertical rhythm. Section padding scales with the viewport so a phone does not
+   * get desktop's cavernous gaps, and a 1440px display is not starved of air.
+   * Asymmetric top/bottom on the big statements is intentional: it creates the
+   * off-beat cadence that reads as "designed" rather than "stacked".
+   */
+  --lg-section-y: clamp(4.5rem, 9vw, 10rem);
+  --lg-gutter: clamp(1.25rem, 4.5vw, 4.5rem);
+  --lg-stack: clamp(1.5rem, 3vw, 2.75rem);
+
+  /* Editorial container. 1400px — wide enough to let a display line run, narrow
+     enough that a paragraph never exceeds a comfortable measure. */
+  --lg-max: 1400px;
+
+  /* ── Motion ────────────────────────────────────────────────────────────────
+     Reuses the application's existing duration tokens so one reduced-motion
+     override in globals.css collapses landing motion too. --lg-ease is the same
+     cubic-bezier(0.16, 1, 0.3, 1) already used app-wide. */
+  --lg-dur: var(--motion-base, 180ms);
+  --lg-dur-slow: calc(var(--motion-base, 180ms) * 3);
+  --lg-ease: var(--ease-base, cubic-bezier(0.16, 1, 0.3, 1));
+
+  /* Safe-area aware page edges. The env() fallbacks keep the layout correct on
+     a desktop browser, where the variables are simply not defined. */
+  --lg-pad-top: max(var(--lg-gutter), env(safe-area-inset-top));
+  --lg-pad-bottom: max(var(--lg-gutter), env(safe-area-inset-bottom));
+}
+
+/* ==========================================================================
+   BASE
+   ========================================================================== */
+
+.lg-root {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--lg-stage);
+  color: var(--lg-ivory);
+  font-family: var(--lg-font-body);
+  font-size: var(--lg-body);
+  line-height: 1.6;
+  overflow-x: clip; /* `clip`, not `hidden`: `hidden` would make this a scroll
+                       container and break `position: sticky` for the header. */
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The stage depth wash. Two off-centre radial pools plus a floor vignette: the
+   light appears to come from somewhere, which is what stops a dark page reading
+   as a flat black rectangle. Fixed attachment is deliberately NOT used — it is a
+   repaint trigger on scroll and costs frames on mid-range phones. */
+.lg-root::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      68% 52% at 78% 8%,
+      rgb(93 63 163 / 0.3) 0%,
+      rgb(93 63 163 / 0.08) 42%,
+      transparent 72%
+    ),
+    radial-gradient(
+      52% 44% at 8% 78%,
+      rgb(226 169 40 / 0.09) 0%,
+      transparent 64%
+    ),
+    linear-gradient(180deg, var(--lg-stage-soft) 0%, var(--lg-stage) 46%, #040406 100%);
+}
+
+/* Film grain. feTurbulence at very low opacity, tiled at 180px so the repeat is
+   below the threshold of conscious pattern recognition — it reads as surface
+   texture, the way film grain does, rather than as a visible checkerboard.
+   `mix-blend-mode: overlay` keeps it luminance-neutral so it never muddies the
+   ivory type. */
+.lg-root::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.42'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+/* ==========================================================================
+   TYPOGRAPHY
+   ========================================================================== */
+
+.lg-display {
+  margin: 0;
+  font-family: var(--lg-font-display);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: -0.025em;
+  /* Tight leading is what makes a condensed face read as display type rather
+     than as a heading. 0.86 keeps ascenders and descenders from touching. */
+  line-height: 0.86;
+  text-wrap: balance;
+}
+
+.lg-display-hero {
+  font-size: var(--lg-display-hero);
+  line-height: 0.84;
+  letter-spacing: -0.035em;
+}
+
+.lg-display-1 {
+  font-size: var(--lg-display-1);
+}
+.lg-display-2 {
+  font-size: var(--lg-display-2);
+}
+.lg-display-3 {
+  font-size: var(--lg-display-3);
+  line-height: 0.95;
+}
+
+/* The single most important detail in the whole system: a wrapped display line
+   must break BETWEEN words and never mid-word. `break-word` on a 12vw condensed
+   face is what produces "EVAL-UA-TED" on a 360px phone, which instantly reads as
+   broken rather than designed. */
+.lg-display-word {
+  display: block;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  hyphens: none;
+}
+
+.lg-eyebrow {
+  margin: 0;
+  font-family: var(--lg-font-body);
+  font-size: var(--lg-eyebrow);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  color: var(--lg-purple-lite);
+}
+
+.lg-eyebrow-gold {
+  color: var(--lg-gold-lite);
+}
+
+.lg-lede {
+  max-width: 46ch;
+  color: var(--lg-ivory-soft);
+  font-size: var(--lg-body);
+  line-height: 1.65;
+}
+
+.lg-body-text {
+  max-width: 58ch;
+  color: var(--lg-muted);
+  font-size: var(--lg-body-sm);
+  line-height: 1.7;
+}
+
+/* Numerals use the application's existing tabular-figure token so a figure never
+   shifts width as it animates in. */
+.lg-numeral {
+  margin: 0;
+  font-family: var(--lg-font-display);
+  font-size: var(--lg-numeral);
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* ==========================================================================
+   LAYOUT
+   ========================================================================== */
+
+.lg-container {
+  width: 100%;
+  max-width: var(--lg-max);
+  margin-inline: auto;
+  padding-inline: var(--lg-gutter);
+}
+
+.lg-section {
+  position: relative;
+  padding-block: var(--lg-section-y);
+}
+
+.lg-section-tight {
+  padding-block: clamp(3rem, 6vw, 6rem);
+}
+
+/*
+ * The 12-column editorial grid.
+ *
+ * Deliberately asymmetric: `lg-span-7` next to `lg-span-4` offset by one column
+ * leaves a visible gutter of negative space, which is what stops a two-column
+ * layout reading as a table. Mobile collapses to a single column with an explicit
+ * gap rather than by shrinking the desktop arrangement.
+ */
+.lg-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--lg-stack);
+  align-items: start;
+}
+
+/*
+ * `min-width: 0` on every grid item — the fix for a real 360px overflow.
+ *
+ * `minmax(0, 1fr)` makes the TRACK shrinkable, but a grid ITEM's default
+ * `min-width` is `auto`, which resolves to its min-content width. The track can
+ * therefore be squeezed while the item still refuses to give ground, and the item
+ * overflows its own track. Measured at 360px: the container was 320px and a
+ * full-width `.lg-span-3` was 352px, running 12px past the viewport and getting
+ * clipped by the root's `overflow-x: clip`.
+ *
+ * This is invisible to a document-level overflow check — the root clips it, so
+ * `scrollWidth === clientWidth` still reported "no overflow" while content was
+ * genuinely being cut off. It was only measurable per element.
+ */
+.lg-grid > * {
+  min-width: 0;
+}
+
+/*
+ * Span utilities set the END longhand only — never `grid-column`.
+ *
+ * This is a correction, and the reason is worth recording. They previously read
+ * `grid-column: span N`, which is a SHORTHAND and therefore sets BOTH
+ * `grid-column-start: span N` and `grid-column-end: auto`. A `.lg-start-6` on the
+ * same element then overrode only the START longhand (same specificity, declared
+ * later), leaving `grid-column-end: auto` — which resolves to a span of ONE.
+ *
+ * The visible result was catastrophic and entirely invisible in source review:
+ * every offset heading collapsed into a single 66px grid column and rendered one
+ * character per line, a 112px-tall vertical smear of "TI M P ATI D". Rendering the
+ * page in a real browser is the only thing that surfaced it.
+ *
+ * Setting only the end composes correctly with a start offset:
+ *   grid-column-start: 6  +  grid-column-end: span 7  ->  columns 6..12
+ * and with no start at all, auto-placement puts the item at the first free line.
+ */
+.lg-span-3 { grid-column-end: span 3; }
+.lg-span-4 { grid-column-end: span 4; }
+.lg-span-5 { grid-column-end: span 5; }
+.lg-span-6 { grid-column-end: span 6; }
+.lg-span-7 { grid-column-end: span 7; }
+.lg-span-8 { grid-column-end: span 8; }
+
+.lg-start-2 { grid-column-start: 2; }
+.lg-start-6 { grid-column-start: 6; }
+.lg-start-7 { grid-column-start: 7; }
+
+.lg-stack-sm > * + * { margin-top: 0.75rem; }
+.lg-stack > * + * { margin-top: var(--lg-stack); }
+.lg-stack-lg > * + * { margin-top: clamp(2.5rem, 5vw, 4.5rem); }
+
+/* ==========================================================================
+   HEADER
+   ========================================================================== */
+
+.lg-header {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 40;
+  padding-top: env(safe-area-inset-top);
+  transition: background-color var(--lg-dur) var(--lg-ease),
+    border-color var(--lg-dur) var(--lg-ease);
+  border-bottom: 1px solid transparent;
+}
+
+/*
+ * Once the hero is behind you, the header becomes an opaque bar. Without this a
+ * 12vw headline scrolls through the navigation and destroys both. The scrim is a
+ * flat fill plus a hairline, not a blur: backdrop-filter on a full-width bar is
+ * one of the more expensive things you can ask a mid-range phone to repaint on
+ * every scroll frame.
+ */
+.lg-header[data-scrolled="true"] {
+  background-color: rgb(5 5 7 / 0.94);
+  border-bottom-color: var(--lg-line-faint);
+}
+
+.lg-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4.25rem;
+  padding-block: 0.5rem;
+}
+
+.lg-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  /* Already far wider than 44px from its mark + wordmark; stated so the target
+     floor is uniform across every landing control rather than incidental. */
+  min-width: 44px;
+  color: var(--lg-ivory);
+  text-decoration: none;
+  /* The brand is a link, not a control, but it is still a tap target on a
+     phone — 44px is carried by the padding, not by the glyphs. */
+  min-height: 44px;
+}
+
+.lg-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  border: 1px solid var(--lg-line-strong);
+  color: var(--lg-ivory);
+}
+
+.lg-brand-name {
+  display: block;
+  font-family: var(--lg-font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+}
+
+.lg-brand-sub {
+  display: block;
+  /*
+   * 0.7rem (11.2px), not 0.58rem (9.28px).
+   *
+   * Found by a rendered audit at all eight widths: the brand descriptor was
+   * 9.28px everywhere, below a 10px legibility floor and visibly cramped in
+   * every screenshot. It is the one piece of text that names the organisation, so
+   * it is the last thing that should be illegible.
+   *
+   * CONTRAST WAS NOT THE PROBLEM and was deliberately left alone: #a98ce0 on
+   * #050507 measures 7.29:1, comfortably past WCAG AA for normal text. Only the
+   * size was wrong, so only the size moved.
+   *
+   * It stays visually subordinate to "Modern Learners" at 1.05rem, so the brand
+   * lockup keeps its hierarchy.
+   */
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+  color: var(--lg-purple-lite);
+  line-height: 1.4;
+}
+
+.lg-header-nav {
+  display: none;
+  align-items: center;
+  gap: clamp(1.25rem, 2.4vw, 2.5rem);
+}
+
+.lg-header-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--lg-ivory-soft);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  text-decoration: none;
+  transition: color var(--lg-dur) var(--lg-ease);
+}
+
+.lg-header-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.55rem;
+  height: 1px;
+  background-color: var(--lg-gold);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--lg-dur) var(--lg-ease);
+}
+
+.lg-header-link:hover,
+.lg-header-link:focus-visible {
+  color: var(--lg-ivory);
+}
+
+.lg-header-link:hover::after,
+.lg-header-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.lg-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/*
+ * Hidden below 768px.
+ *
+ * Written as a DESCENDANT selector deliberately. `.lg-cta` also sets
+ * `display: inline-flex` and is defined LATER in this file than the header block,
+ * so a bare `.lg-header-cta { display: none }` has equal specificity and loses on
+ * source order — the button rendered at every width. That is how it was caught: in
+ * a 360px screenshot the header showed a two-line "STUDENT LOGIN" button the
+ * layout was supposed to hide. `.lg-header .lg-header-cta` outranks it.
+ */
+.lg-header .lg-header-cta {
+  display: none;
+}
+
+/* The menu trigger. A real <button> with a visible label AND a glyph, so it has
+   an accessible name without depending on the icon. 44x44 minimum. */
+.lg-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 0.85rem;
+  background-color: transparent;
+  border: 1px solid var(--lg-line-strong);
+  color: var(--lg-ivory);
+  font-family: var(--lg-font-body);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  cursor: pointer;
+  transition: border-color var(--lg-dur) var(--lg-ease),
+    background-color var(--lg-dur) var(--lg-ease);
+}
+
+.lg-menu-trigger:hover {
+  border-color: var(--lg-gold);
+  background-color: rgb(255 255 255 / 0.04);
+}
+
+.lg-burger {
+  display: block;
+  width: 1.05rem;
+  height: 0.6rem;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.lg-burger span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  background-color: currentColor;
+  transition: transform var(--lg-dur) var(--lg-ease),
+    opacity var(--lg-dur) var(--lg-ease);
+}
+
+.lg-burger span:nth-child(1) { top: 0; }
+.lg-burger span:nth-child(2) { top: 50%; margin-top: -0.75px; }
+.lg-burger span:nth-child(3) { bottom: 0; }
+
+.lg-menu-trigger[aria-expanded="true"] .lg-burger span:nth-child(1) {
+  transform: translateY(0.28rem) rotate(45deg);
+}
+.lg-menu-trigger[aria-expanded="true"] .lg-burger span:nth-child(2) {
+  opacity: 0;
+}
+.lg-menu-trigger[aria-expanded="true"] .lg-burger span:nth-child(3) {
+  transform: translateY(-0.28rem) rotate(-45deg);
+}
+
+/* ==========================================================================
+   FULLSCREEN MENU
+   ========================================================================== */
+
+.lg-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--lg-stage);
+  /* Independent grain: the overlay covers the hero grain, so without its own it
+     reads as a flat black rectangle pasted over a textured page. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23m)' opacity='0.36'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--lg-dur) var(--lg-ease),
+    visibility 0s linear var(--lg-dur);
+}
+
+.lg-menu[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--lg-dur) var(--lg-ease), visibility 0s linear 0s;
+}
+
+/*
+ * The panel's container has to be a full-height flex column, or `.lg-menu-foot`'s
+ * `margin-top: auto` has nothing to push against and the sign-in row floats in the
+ * middle with dead space beneath it. Caught in a 390px render of the open menu.
+ */
+.lg-menu > .lg-container {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.lg-menu-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4.25rem;
+  padding-block: 0.5rem;
+  border-bottom: 1px solid var(--lg-line-faint);
+}
+
+.lg-menu-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 0.9rem;
+  background-color: transparent;
+  border: 1px solid var(--lg-line-strong);
+  color: var(--lg-ivory);
+  font-family: var(--lg-font-body);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  cursor: pointer;
+  transition: border-color var(--lg-dur) var(--lg-ease);
+}
+
+.lg-menu-close:hover {
+  border-color: var(--lg-gold);
+}
+
+.lg-menu-list {
+  list-style: none;
+  margin: 0;
+  padding: clamp(1.5rem, 4vw, 3rem) 0 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.lg-menu-item {
+  border-bottom: 1px solid var(--lg-line-faint);
+}
+
+/*
+ * Menu typography. The line is the design: at 11vw the longest label
+ * ("Performance") still clears 360px, and the vertical padding keeps each row a
+ * comfortable thumb target rather than a dense link list.
+ */
+.lg-menu-link {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(0.75rem, 2vw, 1.5rem);
+  min-height: 44px;
+  padding-block: clamp(0.5rem, 1.4vw, 1rem);
+  color: var(--lg-ivory);
+  font-family: var(--lg-font-display);
+  font-size: clamp(2.1rem, 11vw, 5.5rem);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  text-decoration: none;
+  /*
+   * The hover indent is a TRANSFORM, not `padding-left`.
+   *
+   * `padding-left` is a layout property: animating it re-runs layout for the
+   * link and every sibling on each frame, which is exactly the thrash DESIGN.md
+   * section 8 forbids, and it is visible on a phone as a jittery row of links
+   * while a fast swipe passes over them. `translateX` is composited, so the
+   * indent costs nothing and stays smooth.
+   */
+  transform: translateX(0);
+  transition: color var(--lg-dur) var(--lg-ease),
+    transform var(--lg-dur) var(--lg-ease);
+}
+
+.lg-menu-link:hover,
+.lg-menu-link:focus-visible {
+  color: var(--lg-gold-lite);
+  transform: translateX(clamp(0.5rem, 1.5vw, 1.25rem));
+}
+
+.lg-menu-index {
+  font-family: var(--lg-font-body);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--lg-faint);
+  flex-shrink: 0;
+}
+
+.lg-menu-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: auto;
+  padding-block: clamp(1.5rem, 4vw, 2.5rem);
+  border-top: 1px solid var(--lg-line-faint);
+  color: var(--lg-faint);
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.lg-menu-cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 1.15rem;
+  border: 1px solid var(--lg-line-strong);
+  color: var(--lg-ivory);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  text-decoration: none;
+  transition: border-color var(--lg-dur) var(--lg-ease),
+    color var(--lg-dur) var(--lg-ease);
+}
+
+.lg-menu-cta:hover {
+  border-color: var(--lg-gold);
+  color: var(--lg-gold-lite);
+}
+
+/* Staggered entrance. `--lg-stagger` is written per item by the component; the
+   delay is capped so the last item never feels laggy. */
+.lg-menu[data-open="true"] .lg-menu-item {
+  animation: lg-menu-in var(--lg-dur-slow) var(--lg-ease) both;
+  animation-delay: calc(var(--lg-stagger, 0) * 55ms);
+}
+
+@keyframes lg-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================================================
+   HERO
+   ========================================================================== */
+
+.lg-hero {
+  position: relative;
+  /* svh, not vh: on iOS Safari `vh` measures the viewport with the toolbars
+     expanded, so a 100vh hero is taller than the screen and the CTA sits under
+     the browser chrome. `100svh` is the smallest viewport, so the whole
+     composition is always reachable. The dvh/vh pair is a progressive upgrade
+     for browsers that support dynamic viewport units. */
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-top: calc(4.25rem + env(safe-area-inset-top));
+  padding-bottom: var(--lg-pad-bottom);
+  overflow: hidden;
+}
+
+/*
+ * The hero's "image": an abstract editorial composition, since the repository has
+ * no photography. Three offset conic panels plus a horizon rule. It reads as a
+ * lit stage rather than as a decorative gradient, because the shapes have hard
+ * edges and the light has a direction.
+ */
+.lg-hero-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.lg-hero-panel {
+  position: absolute;
+  border: 1px solid var(--lg-line-faint);
+  background: linear-gradient(
+    150deg,
+    rgb(93 63 163 / 0.28) 0%,
+    rgb(93 63 163 / 0.04) 46%,
+    transparent 72%
+  );
+}
+
+/* Asymmetric placement — three panels at deliberately different scales and
+   offsets. A centred symmetric arrangement is what makes CSS art look like CSS
+   art. */
+.lg-hero-panel:nth-child(1) {
+  top: 12%;
+  right: -8%;
+  width: 62%;
+  height: 46%;
+  transform: rotate(-4deg);
+}
+
+.lg-hero-panel:nth-child(2) {
+  top: 30%;
+  right: 16%;
+  width: 38%;
+  height: 34%;
+  transform: rotate(3deg);
+  background: linear-gradient(
+    200deg,
+    rgb(226 169 40 / 0.14) 0%,
+    transparent 60%
+  );
+}
+
+.lg-hero-panel:nth-child(3) {
+  bottom: 8%;
+  right: 4%;
+  width: 26%;
+  height: 22%;
+  transform: rotate(-2deg);
+  border-color: var(--lg-line);
+}
+
+/* Horizon rule: a single gold hairline that anchors the composition and reads as
+   a pitch-side marking. */
+.lg-hero-horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--lg-gold) 34%,
+    rgb(226 169 40 / 0.15) 68%,
+    transparent 100%
+  );
+  opacity: 0.55;
+}
+
+.lg-hero-body {
+  display: grid;
+  gap: clamp(1.5rem, 3vw, 2.5rem);
+  width: 100%;
+}
+
+.lg-hero-title {
+  /* The headline occupies the majority of the viewport width on desktop — the
+     single strongest signal of the editorial register. */
+  max-width: 15ch;
+}
+
+.lg-hero-accent {
+  color: var(--lg-purple-lite);
+}
+
+.lg-hero-gold {
+  color: var(--lg-gold-lite);
+}
+
+.lg-hero-ctas {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+/* ==========================================================================
+   BUTTONS
+   ========================================================================== */
+
+/*
+ * Landing CTA. Not the application button: this is a campaign control — tall,
+ * pill, uppercase tracked label, and a hairline rather than a fill for the
+ * secondary action. `rounded-pill` is the existing contract token, so the radius
+ * rule in DESIGN.md section 5 still holds.
+ */
+.lg-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  min-height: 52px;
+  padding: 0 1.9rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  font-family: var(--lg-font-body);
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform var(--lg-dur) var(--lg-ease),
+    background-color var(--lg-dur) var(--lg-ease),
+    color var(--lg-dur) var(--lg-ease),
+    border-color var(--lg-dur) var(--lg-ease);
+}
+
+.lg-cta-primary {
+  background-color: var(--lg-ivory);
+  color: var(--lg-stage);
+}
+
+.lg-cta-primary:hover {
+  background-color: var(--lg-gold-lite);
+  transform: translateY(-2px);
+}
+
+.lg-cta-secondary {
+  background-color: transparent;
+  border-color: var(--lg-line-strong);
+  color: var(--lg-ivory);
+}
+
+.lg-cta-secondary:hover {
+  border-color: var(--lg-gold);
+  color: var(--lg-gold-lite);
+  transform: translateY(-2px);
+}
+
+.lg-cta:active {
+  transform: translateY(0);
+}
+
+.lg-cta-arrow {
+  transition: transform var(--lg-dur) var(--lg-ease);
+}
+
+.lg-cta:hover .lg-cta-arrow {
+  transform: translateX(4px);
+}
+
+/* Keyboard focus on the dark stage. The global ring is brand indigo, which is
+   legible here but visually cool against the warm ivory; this warms it and adds
+   an offset so the ring never sits flush against a gold or ivory fill. */
+.lg-root :focus-visible {
+  outline: 2px solid var(--lg-gold-lite);
+  outline-offset: 3px;
+}
+
+/* ==========================================================================
+   EDITORIAL PIECES
+   ========================================================================== */
+
+/* Section index label: "01 / PLATFORM" above a statement. */
+.lg-index {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  color: var(--lg-faint);
+  font-size: var(--lg-eyebrow);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+}
+
+.lg-index::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background-color: var(--lg-line-faint);
+}
+
+.lg-index-num {
+  color: var(--lg-gold-lite);
+}
+
+/* Oversized editorial statement. */
+.lg-statement {
+  max-width: 18ch;
+}
+
+.lg-statement-wide {
+  max-width: 24ch;
+}
+
+/* A bordered editorial panel — the ONE place a border reads as a container
+   rather than as a grid rule. Deliberately square-cornered: rounded cards are
+   the SaaS register this system is avoiding. */
+.lg-panel {
+  border: 1px solid var(--lg-line);
+  background-color: rgb(16 16 22 / 0.6);
+  padding: clamp(1.35rem, 3vw, 2.25rem);
+}
+
+.lg-panel-title {
+  margin: 0;
+  font-family: var(--lg-font-display);
+  font-size: var(--lg-display-3);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+/* Numbered capability row: "01 — EXAMS". A definition list, because the pairing
+   of an index to a capability is a real data relationship and this announces it
+   to assistive technology instead of leaving two loose divs. */
+.lg-capability {
+  display: grid;
+  gap: 0.6rem;
+  padding-block: clamp(1.5rem, 3vw, 2.25rem);
+  border-top: 1px solid var(--lg-line-faint);
+}
+
+.lg-capability-index {
+  font-family: var(--lg-font-display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--lg-gold-lite);
+}
+
+.lg-capability-name {
+  margin: 0;
+  font-family: var(--lg-font-display);
+  font-size: clamp(1.5rem, 3.4vw, 2.6rem);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: -0.015em;
+  line-height: 0.95;
+}
+
+.lg-capability-text {
+  max-width: 52ch;
+  color: var(--lg-muted);
+  font-size: var(--lg-body-sm);
+  line-height: 1.7;
+}
+
+/* The verified-fact rail. Horizontally scrollable with the scrollbar hidden —
+   the same technique the reference uses for its sub-navigation. Native momentum
+   scrolling makes it feel native on touch; a JS carousel would not. */
+.lg-rail {
+  display: flex;
+  gap: 1px;
+  overflow-x: auto;
+  background-color: var(--lg-line-faint);
+  border-block: 1px solid var(--lg-line-faint);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+}
+
+.lg-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.lg-rail-item {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  min-width: min(15rem, 78vw);
+  padding: clamp(1.35rem, 3vw, 2rem);
+  background-color: var(--lg-stage);
+}
+
+.lg-rail-term {
+  margin: 0 0 0.5rem;
+  font-family: var(--lg-font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: var(--lg-ivory);
+}
+
+.lg-rail-detail {
+  margin: 0;
+  color: var(--lg-muted);
+  font-size: var(--lg-body-sm);
+  line-height: 1.6;
+}
+
+/* Step list for "how it works". */
+.lg-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: lg-step;
+}
+
+.lg-step {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: clamp(1rem, 2.5vw, 2rem);
+  padding-block: clamp(1.35rem, 3vw, 2rem);
+  border-top: 1px solid var(--lg-line-faint);
+}
+
+.lg-step::before {
+  counter-increment: lg-step;
+  content: counter(lg-step, decimal-leading-zero);
+  font-family: var(--lg-font-display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--lg-gold-lite);
+}
+
+.lg-step-title {
+  margin: 0 0 0.35rem;
+  font-family: var(--lg-font-display);
+  font-size: clamp(1.15rem, 2.1vw, 1.6rem);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.lg-step-text {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--lg-muted);
+  font-size: var(--lg-body-sm);
+  line-height: 1.7;
+}
+
+/* ==========================================================================
+   FINAL CTA + FOOTER
+   ========================================================================== */
+
+.lg-final {
+  position: relative;
+  padding-block: clamp(5rem, 11vw, 11rem);
+  border-top: 1px solid var(--lg-line-faint);
+  overflow: hidden;
+}
+
+.lg-final-glow {
+  position: absolute;
+  inset-inline: 0;
+  bottom: -40%;
+  height: 80%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    50% 60% at 50% 100%,
+    rgb(93 63 163 / 0.34) 0%,
+    transparent 70%
+  );
+}
+
+.lg-footer {
+  border-top: 1px solid var(--lg-line-faint);
+  padding-block: clamp(2.5rem, 5vw, 4rem) var(--lg-pad-bottom);
+  color: var(--lg-muted);
+  font-size: var(--lg-body-sm);
+}
+
+.lg-footer-top {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1.75rem, 4vw, 3rem);
+}
+
+.lg-footer-heading {
+  margin: 0 0 0.75rem;
+  color: var(--lg-faint);
+  font-size: var(--lg-eyebrow);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+}
+
+.lg-footer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.lg-footer-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  /*
+   * `min-width` as well as `min-height`, from a rendered audit.
+   *
+   * The height was already correct at 44px, but "Platform" and "Results" measured
+   * 42px WIDE at 360-430px, because the label is shorter than the box. The
+   * application-wide floor in globals.css constrains height only, so this matched
+   * the project convention — but a 44px-tall target 42px wide is measurably
+   * smaller than the 44x44 the rest of this landing system holds itself to, and it
+   * is the narrowest target on the page. One declaration, no layout change: the
+   * links sit in a vertical flex list, so widening the box moves nothing.
+   */
+  min-width: 44px;
+  color: var(--lg-ivory-soft);
+  font-size: var(--lg-body-sm);
+  text-decoration: none;
+  transition: color var(--lg-dur) var(--lg-ease);
+}
+
+.lg-footer-link:hover {
+  color: var(--lg-gold-lite);
+}
+
+.lg-footer-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: clamp(1.75rem, 4vw, 3rem);
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--lg-line-faint);
+  color: var(--lg-faint);
+  font-size: 0.78rem;
+}
+
+/* ==========================================================================
+   MOTION
+   ==========================================================================
+   Gated on `.lg-root[data-motion="on"]`, which only the reveal observer sets.
+   No JavaScript -> no attribute -> everything renders at its final state.
+   ========================================================================== */
+
+.lg-root[data-motion="on"] [data-reveal] {
+  opacity: 0;
+  transform: translateY(1.75rem);
+  transition: opacity var(--lg-dur-slow) var(--lg-ease),
+    transform var(--lg-dur-slow) var(--lg-ease);
+  transition-delay: calc(var(--lg-reveal-delay, 0) * 70ms);
+}
+
+.lg-root[data-motion="on"] [data-reveal="clip"] {
+  transform: none;
+  clip-path: inset(0 0 100% 0);
+  transition: opacity var(--lg-dur-slow) var(--lg-ease),
+    clip-path var(--lg-dur-slow) var(--lg-ease);
+}
+
+.lg-root[data-motion="on"] [data-reveal][data-revealed="true"] {
+  opacity: 1;
+  transform: translateY(0);
+  clip-path: inset(0 0 0 0);
+}
+
+/* Hero entrance. Runs on mount rather than on scroll, because the hero is above
+   the fold and an observer would fire it before first paint anyway. */
+.lg-hero-anim {
+  opacity: 0;
+  transform: translateY(1.5rem);
+  animation: lg-rise var(--lg-dur-slow) var(--lg-ease) both;
+  animation-delay: calc(var(--lg-hero-delay, 0) * 90ms);
+}
+
+@keyframes lg-rise {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/*
+ * Reduced motion.
+ *
+ * globals.css already collapses every duration to 1ms app-wide, which handles the
+ * transitions. These rules handle the two things a duration cannot: the hero
+ * entrance (an `animation` with `both` fill would still leave the element at its
+ * `from` state for one frame) and the reveal gate (a collapsed transition still
+ * shows a frame of opacity 0).
+ *
+ * The landing root is forced out of the animated state, so reveal elements are
+ * visible from the first paint with no observer and no transition at all.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .lg-hero-anim {
+    opacity: 1;
+    transform: none;
+    animation: none;
+  }
+
+  .lg-root[data-motion="on"] [data-reveal] {
+    opacity: 1;
+    transform: none;
+    clip-path: none;
+    transition: none;
+  }
+
+  .lg-menu[data-open="true"] .lg-menu-item {
+    animation: none;
+  }
+
+  .lg-cta:hover,
+  .lg-cta-secondary:hover,
+  .lg-cta-primary:hover {
+    transform: none;
+  }
+
+  .lg-cta:hover .lg-cta-arrow {
+    transform: none;
+  }
+
+  .lg-menu-link:hover,
+  .lg-menu-link:focus-visible {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   RESPONSIVE
+   ==========================================================================
+   Composed, not shrunk. Each step changes the COMPOSITION — column count,
+   alignment, which element leads — rather than only reducing a font size.
+   ========================================================================== */
+
+@media (min-width: 640px) {
+  /* CTAs go horizontal; there is room and a stacked pair wastes it. */
+  .lg-hero-ctas {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .lg-footer-top {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .lg-footer-bottom {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+}
+
+@media (min-width: 768px) {
+  /* The header CTA appears only once the nav row can hold it. */
+  .lg-header .lg-header-cta {
+    display: inline-flex;
+  }
+
+  /* Panels become side-by-side; on a phone they stack with the visual first. */
+  .lg-hero-body {
+    gap: clamp(1.75rem, 3vw, 2.75rem);
+  }
+
+  .lg-final-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: clamp(2rem, 5vw, 4rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  /* Desktop nav reveals. Below this the fullscreen menu is the only navigation,
+     which is the intended behaviour rather than a fallback. */
+  .lg-header-nav {
+    display: flex;
+  }
+
+  /* Hero: copy left, art right. The offset columns create the asymmetry. */
+  .lg-hero-body {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .lg-hero-copy {
+    grid-column: 1 / span 7;
+  }
+
+  .lg-hero-actions {
+    grid-column: 8 / span 5;
+    justify-self: end;
+    text-align: right;
+  }
+
+  .lg-hero-actions .lg-hero-ctas {
+    justify-content: flex-end;
+  }
+
+  .lg-hero-title {
+    max-width: 13ch;
+  }
+}
+
+@media (min-width: 1280px) {
+  /* More air, and the headline is allowed to run wider. */
+  .lg-hero-title {
+    max-width: 12ch;
+  }
+
+  .lg-rail-item {
+    min-width: 18rem;
+  }
+}
+
+/*
+ * Below 768px every multi-column composition collapses to one column with an
+ * explicit gap. This is a re-composition, not a squeeze: the panels that were
+ * side-by-side become a vertical rhythm, and the rail stays horizontal because a
+ * horizontal scroll is the correct mobile affordance for a capability list.
+ */
+@media (max-width: 767px) {
+  /*
+   * A genuinely SINGLE-column grid below the tablet breakpoint — not a 12-track
+   * grid whose items all span the full width.
+   *
+   * Keeping 12 tracks with a large mobile gap is a trap that was measured, not
+   * theorised. At 360px the gap resolves to 32px, and 11 inter-column gaps there
+   * total 352px — MORE than the 320px content width. The tracks collapse to zero
+   * and the gaps alone become the row, so a full-width item measured 352px in a
+   * 320px container and was clipped by the root's `overflow-x: clip`.
+   *
+   * A document-level overflow check reported "no overflow" throughout, because the
+   * root clips it. Only a per-element measurement exposed it.
+   *
+   * One column, one gap. Every item spans `1 / -1`, so the span utilities need no
+   * per-value overrides and there is no track arithmetic left to get wrong.
+   */
+  .lg-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(2.5rem, 8vw, 3.5rem);
+  }
+
+  .lg-span-3,
+  .lg-span-4,
+  .lg-span-5,
+  .lg-span-6,
+  .lg-span-7,
+  .lg-span-8 {
+    grid-column: 1 / -1;
+  }
+
+  .lg-start-2,
+  .lg-start-6,
+  .lg-start-7 {
+    grid-column-start: 1;
+  }
+
+  /* 360px is the narrowest real phone. Tightening the gutter there is what stops
+     a display headline from touching the bezel. */
+  .lg-root {
+    --lg-gutter: clamp(1.1rem, 5.5vw, 2rem);
+  }
+
+  .lg-hero {
+    min-height: 92svh;
+  }
+
+  .lg-hero-title {
+    max-width: 100%;
+  }
+
+  .lg-panel {
+    padding: 1.25rem;
+  }
+}
+
+/* Very narrow (360px class devices): the menu label is dropped rather than the
+   target shrunk, so the control keeps its 44px box and its accessible name. */
+@media (max-width: 380px) {
+  .lg-menu-trigger-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .lg-menu-trigger {
+    padding: 0 0.7rem;
+  }
+
+  .lg-cta {
+    padding: 0 1.25rem;
+    font-size: 0.74rem;
+  }
+}

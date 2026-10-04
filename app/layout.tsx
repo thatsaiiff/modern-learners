@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Plus_Jakarta_Sans, Oswald } from "next/font/google";
 import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
 
@@ -23,6 +23,43 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta",
 });
 
+/*
+ * Oswald — the landing page's display face ONLY.
+ *
+ * WHY A SECOND FAMILY
+ *
+ * The application's contract face is Plus Jakarta Sans, used for every piece of
+ * body and UI copy in the product. A geometric sans cannot carry an oversized
+ * condensed editorial headline: at the sizes the landing hero runs, wide letterforms
+ * either wrap into ragged four-word stacks or push the line count past what fits
+ * on a 360px phone. A genuinely condensed, tall face is what makes the hero
+ * possible at all.
+ *
+ * WHY OSWALD SPECIFICALLY
+ *
+ * It occupies the same role as the condensed display face in the reference design
+ * language, is a variable font with REAL weights up to 700 (so nothing is
+ * faux-bolded), and ships through `next/font` — self-hosted, subsetted and
+ * preloaded, no third-party request at runtime, and no new npm dependency.
+ *
+ * Bebas Neue and Anton were the other candidates. Both are single-weight (400)
+ * despite appearing bold, so asking for 700 would synthesise a smeared faux bold.
+ *
+ * SCOPE
+ *
+ * `--font-oswald` is consumed ONLY by components/landing/landing.css. No
+ * application screen references it, and `fontFamily.sans` in tailwind.config.ts is
+ * untouched, so nothing on the admin, student or practice side can change
+ * appearance. `display: "swap"` means a slow connection renders the hero in the
+ * fallback condensed stack rather than blocking on the webfont.
+ */
+const oswald = Oswald({
+  subsets: ["latin"],
+  display: "swap",
+  weight: ["500", "600", "700"],
+  variable: "--font-oswald",
+});
+
 export const metadata: Metadata = {
   title: "Modern Learners — Saif Classes",
   description: "Tuition Academic Management, Examination & Student Performance Platform",
@@ -42,8 +79,13 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  /*
+   * Both variables are published on <html> so each font is fetched once for the
+   * whole app. Only the landing subtree opts into the display face; the extra
+   * custom property is inert on every application screen.
+   */
   return (
-    <html lang="en" className={plusJakartaSans.variable}>
+    <html lang="en" className={`${plusJakartaSans.variable} ${oswald.variable}`}>
       <body className="min-h-screen bg-surface-page text-ink-900 antialiased flex flex-col">
         {/*
           Toast is the single presentation for the transient result of a

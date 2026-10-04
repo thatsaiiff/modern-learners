@@ -70,7 +70,26 @@ export interface NavItem {
   match?: "prefix" | "exact";
 }
 
-export type NavSurface = "mobile" | "mobile-bar" | "desktop" | "sidebar" | "drawer";
+/**
+ * `public` is the unauthenticated landing page: the header nav, the fullscreen
+ * menu and the footer. It is declared here for the same reason every other
+ * surface is — so a destination has exactly one label and one href in the whole
+ * application, and so the landing page cannot drift out of sync with the routes
+ * it links to.
+ *
+ * The public items deliberately do NOT reuse the student/admin hrefs. Those are
+ * session-gated: linking them from a marketing surface would send a signed-out
+ * visitor into a redirect to a login page. The public surface links the two
+ * AUTHENTICATION destinations, which is what an unauthenticated visitor can
+ * actually reach.
+ */
+export type NavSurface =
+  | "mobile"
+  | "mobile-bar"
+  | "desktop"
+  | "sidebar"
+  | "drawer"
+  | "public";
 
 /**
  * The one active-route predicate.
@@ -225,6 +244,69 @@ export const ADMIN_NAV: NavItem[] = [
   { key: "analytics", label: "Analytics", href: "/admin/analytics", icon: "BarChart3", surfaces: ["sidebar", "drawer"] },
   { key: "reports", label: "Reports", href: "/admin/reports", icon: "FileBarChart", surfaces: ["sidebar", "drawer"] },
   { key: "settings", label: "Settings", href: "/admin/settings", icon: "Settings", surfaces: ["sidebar", "drawer"] },
+];
+
+/**
+ * The landing page's navigation, declared once.
+ *
+ * WHY THIS LIVES IN THE MANIFEST
+ *
+ * Before this existed, `app/page.tsx` hardcoded its own three hrefs. That is a
+ * second definition of navigation, which DESIGN.md section 11 forbids outright,
+ * and it is how the two login destinations had already drifted once — the student
+ * path and the staff path appeared with different labels in different places.
+ *
+ * WHY THE FULLSCREEN MENU LINKS TO IN-APP ANCHORS, NOT ROUTES
+ *
+ * Every entry below is a SECTION of the landing page, not a separate URL. Using
+ * real fragment links (`/#platform`) rather than JavaScript scroll handlers means:
+ *   - the menu works with JavaScript disabled,
+ *   - each entry is a genuine, shareable, focusable link,
+ *   - browser find-in-page, and "open in new tab", behave correctly.
+ *
+ * The one exception is the `student-login` entry: it is a real destination,
+ * because a visitor who came to sign in must not have to hunt for a section.
+ *
+ * `match: "exact"` on every section root. These are the documented landings for
+ * their own fragments; treating them as prefixes would light up several at once,
+ * which is the sibling-highlighting bug this module exists to prevent.
+ */
+export const PUBLIC_NAV: NavItem[] = [
+  { key: "platform", label: "Platform", href: "/#platform", icon: "Layers", surfaces: ["public"], match: "exact" },
+  { key: "exams", label: "Exams", href: "/#exams", icon: "ClipboardList", surfaces: ["public"], match: "exact" },
+  { key: "practice", label: "Practice", href: "/#practice", icon: "ListChecks", surfaces: ["public"], match: "exact" },
+  { key: "results", label: "Results", href: "/#results", icon: "Award", surfaces: ["public"], match: "exact" },
+  { key: "review", label: "Review", href: "/#review", icon: "ClipboardCheck", surfaces: ["public"], match: "exact" },
+  { key: "analytics", label: "Analytics", href: "/#analytics", icon: "BarChart3", surfaces: ["public"], match: "exact" },
+];
+
+/**
+ * The two authentication destinations, declared once.
+ *
+ * Split from `PUBLIC_NAV` because they are ROUTES rather than page sections, and
+ * because they are rendered in three different places (header CTA, hero CTAs,
+ * menu footer, page footer). Declaring them once is what guarantees every one of
+ * those places shows the same label for the same destination — the drift DESIGN.md
+ * section 12 calls out when it says each destination has exactly one label, used
+ * everywhere it appears.
+ */
+export const PUBLIC_AUTH_NAV: NavItem[] = [
+  {
+    key: "student-login",
+    label: "Student Login",
+    href: "/auth/student-login",
+    icon: "GraduationCap",
+    surfaces: ["public"],
+    match: "exact",
+  },
+  {
+    key: "staff-login",
+    label: "Staff Login",
+    href: "/auth/admin-login",
+    icon: "ShieldCheck",
+    surfaces: ["public"],
+    match: "exact",
+  },
 ];
 
 /**
