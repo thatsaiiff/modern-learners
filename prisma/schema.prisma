@@ -43,6 +43,11 @@ enum QuestionType {
   SHORT_ANSWER
   LONG_ANSWER
   IMAGE_BASED
+  // Typed short answer. The snapshot `type` is the lower-case string
+  // "fill_in_blank"; this enum value is what the importer persists it as
+  // (exam-importer.service.ts upper-cases the declared type).
+  // Added by prisma/migrations/20261002000000_add_fill_in_blank_question_type.
+  FILL_IN_BLANK
 }
 
 enum QuestionDifficulty {
@@ -792,6 +797,30 @@ model EvaluationJob {
   retryCount     Int                 @default(0)
   errorMessage   String?
   errorMeta      Json?
+
+  // ---------------------------------------------------------------------
+  // DURABLE WORKER LEASE MODEL (migration 20261002010000)
+  //
+  // EvaluationJob is the authoritative job state. These columns are what make
+  // it a queue two workers can safely share:
+  //
+  //   claimedAt    when this worker took the job. Provenance for diagnostics.
+  //   lockedBy     worker identity (instance id + role), so a stuck job can be
+  //                traced to the worker that holds it.
+  //   leaseUntil   when the claim expires. THE crash-recovery primitive: a
+  //                worker that dies mid-flight leaves a lease that goes stale,
+  //                and the job becomes reclaimable once it does.
+  //   nextAttemptAt backoff gate. A failed job is not eligible again until
+  //                this time, which is what stops a permanently failing job
+  //                from being retried in a hot loop.
+  //   maxAttempts  the retry ceiling, stored as data rather than as a constant
+  //                in code, so it can be tuned per deployment without a deploy.
+  // ---------------------------------------------------------------------
+  claimedAt      DateTime?
+  lockedBy       String?
+  leaseUntil     DateTime?
+  nextAttemptAt  DateTime            @default(now())
+  maxAttempts    Int                 @default(3)
   // AI-01I provenance: pins this job to the exact immutable SubmissionDocument
   // (extraction) it evaluates. NULL for typed (AI-01C) jobs.
   extractionId   String?
@@ -802,6 +831,10 @@ model EvaluationJob {
   @@index([submissionId])
   @@index([status])
   @@index([submissionId, extractionId])
+  // Claim query: runnable QUEUED jobs, oldest nextAttemptAt first.
+  @@index([status, nextAttemptAt])
+  // Lease recovery: stale leases left behind by a dead worker.
+  @@index([leaseUntil])
 }
 
 model AIEvaluation {

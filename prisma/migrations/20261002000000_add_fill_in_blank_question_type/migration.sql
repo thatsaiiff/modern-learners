@@ -1,0 +1,32 @@
+-- FILL_IN_BLANK — the first new official question type.
+--
+-- WHY A MIGRATION IS NECESSARY
+--
+-- The snapshot layer stores a question's type as a lower-case STRING inside
+-- JSON, so grading never reads the Postgres enum. But the import path does:
+-- exam-importer.service.ts persists every imported question as
+--   questionType: q.type.toUpperCase() as QuestionType
+-- and that column is the native enum "QuestionType". Adding "fill_in_blank" to
+-- the importer's zod enum without adding the enum value would therefore produce
+-- 'FILL_IN_BLANK' at runtime, which Postgres rejects — an invalid enum
+-- discriminator, not a silent no-op. The enum must be extended.
+--
+-- This is ADDITIVE ONLY.
+--   - No column is added, dropped, or retyped.
+--   - No existing row is read or written.
+--   - No existing type's meaning changes.
+--   - Every question already in the database keeps working unchanged, and
+--     MCQ / TRUE_FALSE / MULTIPLE_CORRECT / NUMERICAL / SHORT_ANSWER /
+--     LONG_ANSWER / IMAGE_BASED all remain fully supported.
+--
+-- Postgres ADD VALUE is metadata-only: existing rows are not rewritten and no
+-- table is locked for a rewrite, so this is safe to apply to a live database.
+--
+-- ROLLBACK
+-- Removing an enum value is not supported by Postgres once rows use it, so this
+-- is intentionally one-way. The application-side rollback is to stop accepting
+-- the type; rows that already exist remain readable and grade as UNANSWERED
+-- rather than erroring.
+
+-- AlterEnum
+ALTER TYPE "QuestionType" ADD VALUE 'FILL_IN_BLANK';

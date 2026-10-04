@@ -1,6 +1,10 @@
 import { Prisma, SubmissionFormat } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { logAudit } from "@/lib/services/audit.service";
+import {
+  isTypedSubjectiveType,
+  SUBJECTIVE_QUESTION_TYPES,
+} from "./official-question-types";
 
 /**
  * Typed subjective answers — the create path.
@@ -36,13 +40,15 @@ import { logAudit } from "@/lib/services/audit.service";
  *
  * Kept in step with result-eligibility.service.SUBJECTIVE_SNAPSHOT_TYPES.
  */
-export const TYPED_SUBJECTIVE_SNAPSHOT_TYPES = ["long_answer", "short_answer"] as const;
-
-const SUBJECTIVE_TYPE_SET = new Set<string>(TYPED_SUBJECTIVE_SNAPSHOT_TYPES);
-
-export function isTypedSubjectiveType(type: unknown): boolean {
-  return typeof type === "string" && SUBJECTIVE_TYPE_SET.has(type);
-}
+/*
+ * Membership now comes from official-question-types.ts. This is the invariant
+ * that matters most in the codebase: the set of types that get a TYPED_TEXT
+ * submission and the set of types whose marks require review MUST be the same
+ * set. If a type were gated for review without a submission path, a student's
+ * typed answer would be published as an official zero with no evaluation and no
+ * review. Both sides now read one declaration, so they cannot disagree.
+ */
+export { isTypedSubjectiveType, SUBJECTIVE_QUESTION_TYPES as TYPED_SUBJECTIVE_SNAPSHOT_TYPES };
 
 /** Word count, matching how the handwritten pipeline records its own. */
 function countWords(text: string): number {

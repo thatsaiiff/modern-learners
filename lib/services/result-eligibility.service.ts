@@ -1,4 +1,8 @@
 import { Prisma, ResultStatus } from "@prisma/client";
+import {
+  isSubjectiveSnapshotType,
+  SUBJECTIVE_QUESTION_TYPES,
+} from "./official-question-types";
 
 /**
  * Standard Prisma WHERE clause matching only active, official results eligible for aggregate metrics.
@@ -60,16 +64,18 @@ export function isResultEligibleForMetrics(result: {
  * recomputed on a submit or a review — so existing published results are
  * untouched, and the new requirement applies from the next submit onwards.
  */
-export const SUBJECTIVE_SNAPSHOT_TYPES = ["long_answer", "short_answer"] as const;
-
-export const SUBJECTIVE_SNAPSHOT_TYPE = "long_answer";
-
-const SUBJECTIVE_SNAPSHOT_TYPE_SET = new Set<string>(SUBJECTIVE_SNAPSHOT_TYPES);
-
-/** True when a snapshot `type` is one that must be reviewed before it is official. */
-export function isSubjectiveSnapshotType(type: unknown): boolean {
-  return typeof type === "string" && SUBJECTIVE_SNAPSHOT_TYPE_SET.has(type);
-}
+/*
+ * The list and the predicate now live in official-question-types.ts, which is the
+ * single definition of "subjective" for official exams. This module re-exports the
+ * predicate so existing importers of this file keep working, but it no longer
+ * DECLARES the membership — that duplication is what allowed the eligibility gate
+ * and the typed-submission creator to drift apart.
+ *
+ * The legacy singular `SUBJECTIVE_SNAPSHOT_TYPE` ("long_answer") export has been
+ * removed: it was a fourth definition of the same idea and reading it invited the
+ * belief that long_answer alone is gated.
+ */
+export { isSubjectiveSnapshotType, SUBJECTIVE_QUESTION_TYPES as SUBJECTIVE_SNAPSHOT_TYPES };
 
 /**
  * The minimal attempt data required to decide subjective-review completeness.

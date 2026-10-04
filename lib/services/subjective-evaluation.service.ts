@@ -217,7 +217,29 @@ export class SubjectiveEvaluationService {
       submission.question?.explanation ||
       null;
 
-    const rawRubric = (submission.question?.rubric || rawSnap.rubric) as RubricInput | undefined;
+    /*
+     * Rubric resolution, in precedence order:
+     *   1. Question.rubric            — the Question row's own column
+     *   2. snapshot.rubric            — a top-level rubric on the snapshot
+     *   3. snapshot.evaluation.rubric — where the IMPORTER persists it
+     *
+     * Path 3 was missing. question-paper.service writes the imported rubric to
+     * `questionSnapshot.evaluation.rubric` (commented there as "the shape the
+     * evaluator reads"), but this resolver read only paths 1 and 2. For every
+     * imported official paper both of those are undefined — the importer writes
+     * no Question.rubric, and the snapshot carries the rubric under
+     * `evaluation`, not at the top level — so the AI was invoked with
+     * `rubric: null` and evaluated the student's answer against the question text
+     * alone, silently ignoring the marking scheme the author supplied.
+     *
+     * Added as an additional READ path only. Nothing is stored twice and no
+     * existing resolution changes result.
+     */
+    const rawRubric = (submission.question?.rubric ||
+      rawSnap.rubric ||
+      (rawSnap.evaluation as { rubric?: RubricInput } | undefined)?.rubric) as
+      | RubricInput
+      | undefined;
 
     const subjectName = submission.attempt?.exam?.subject?.name || null;
     const chapterName = submission.attempt?.exam?.chapter?.name || null;
