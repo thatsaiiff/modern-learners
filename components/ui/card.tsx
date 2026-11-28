@@ -21,14 +21,17 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 
 const VARIANTS: Record<CardVariant, string> = {
   raised:
-    "bg-white/85 backdrop-blur-xl border border-white/70 ring-1 ring-ink-200/70 " +
-    "shadow-[0_10px_30px_-10px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9)]",
-  flat: "bg-white/75 backdrop-blur-md border border-ink-200/80 shadow-flat",
+    "bg-[#0f1428]/70 backdrop-blur-2xl border border-white/15 " +
+    "shadow-[0_18px_46px_-18px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.16)]",
+  flat:
+    "bg-[#0d1224]/55 backdrop-blur-xl border border-white/10 " +
+    "shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]",
   interactive:
-    "bg-white/85 backdrop-blur-xl border border-white/70 ring-1 ring-ink-200/70 " +
-    "shadow-[0_10px_30px_-10px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] " +
-    "hover:border-brand-200 hover:bg-white/95 hover:shadow-lifted " +
-    "transition-[background-color,border-color,box-shadow] duration-fast ease-base",
+    "bg-[#0f1428]/70 backdrop-blur-2xl border border-white/15 " +
+    "shadow-[0_18px_46px_-18px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.16)] " +
+    "hover:-translate-y-0.5 hover:border-indigo-400/40 hover:bg-[#141b36]/80 " +
+    "hover:shadow-[0_24px_54px_-16px_rgba(99,102,241,0.28),inset_0_1px_0_rgba(255,255,255,0.24)] " +
+    "transition-[transform,background-color,border-color,box-shadow] duration-base ease-base",
 };
 
 export function Card({ className, variant = "raised", ...props }: CardProps) {

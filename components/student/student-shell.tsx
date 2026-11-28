@@ -93,7 +93,7 @@ export function StudentShell({ session, children }: StudentShellProps) {
     <div className="flex min-h-screen flex-col bg-surface-page pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
       {/* Header. Opaque and flat — DESIGN.md section 2.1 reserves translucency and
           blur for an open overlay, and section 1 targets low-end devices. */}
-      <header className="sticky top-0 z-40 border-b border-ink-200/80 bg-white/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#090d1c]/75 backdrop-blur-2xl shadow-[inset_0_-1px_0_rgba(255,255,255,0.06)]">
         <div className="mx-auto flex h-15 max-w-5xl items-center justify-between gap-2 px-3.5 sm:h-16 sm:px-6">
           <Link
             href="/student"
@@ -130,8 +130,8 @@ export function StudentShell({ session, children }: StudentShellProps) {
                     aria-current={isActive ? "page" : undefined}
                     className={`inline-flex min-h-11 items-center gap-1.5 rounded-control px-2.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
                       isActive
-                        ? "bg-brand-50 font-bold text-brand-700"
-                        : "text-ink-700 hover:bg-surface-sunken hover:text-ink-900"
+                        ? "bg-indigo-500/20 font-bold text-indigo-200 border border-indigo-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                        : "text-slate-300 hover:bg-white/10 hover:text-white"
                     }`}
                   >
                     <span className={isActive ? "text-brand-600" : "text-ink-500"} aria-hidden="true">
@@ -165,7 +165,7 @@ export function StudentShell({ session, children }: StudentShellProps) {
       {mobileOverflow.length > 0 && (
         <nav
           aria-label="Student, more"
-          className="sticky top-15 z-30 flex gap-1 overflow-x-auto border-b border-ink-200 bg-surface-raised px-3.5 py-1.5 sm:hidden"
+          className="sticky top-15 z-30 flex gap-1 overflow-x-auto border-b border-white/10 bg-[#090d1c]/75 backdrop-blur-xl px-3.5 py-1.5 sm:hidden"
         >
           {mobileOverflow.map((item) => {
             const isActive = item.key === activeKey;
@@ -176,8 +176,8 @@ export function StudentShell({ session, children }: StudentShellProps) {
                 aria-current={isActive ? "page" : undefined}
                 className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-2.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
                   isActive
-                    ? "bg-brand-50 font-bold text-brand-700"
-                    : "text-ink-700 hover:bg-surface-sunken"
+                    ? "bg-indigo-500/20 font-bold text-indigo-200 border border-indigo-400/30"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 <span className={isActive ? "text-brand-600" : "text-ink-500"} aria-hidden="true">
@@ -200,7 +200,7 @@ export function StudentShell({ session, children }: StudentShellProps) {
       */}
       <nav
         aria-label="Student"
-        className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(4rem+env(safe-area-inset-bottom))] items-stretch justify-around border-t border-ink-200/80 bg-white/85 backdrop-blur-xl px-1 pb-[env(safe-area-inset-bottom)] sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(4rem+env(safe-area-inset-bottom))] items-stretch justify-around border-t border-white/10 bg-[#090d1c]/85 backdrop-blur-2xl px-1 pb-[env(safe-area-inset-bottom)] sm:hidden"
       >
         {mobileTabs.map((tab) => {
           const isActive = tab.key === activeKey;

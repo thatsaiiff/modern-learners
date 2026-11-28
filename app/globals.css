@@ -13,23 +13,20 @@
  * a media query.
  */
 :root {
-  --motion-fast: 120ms;
-  --motion-base: 180ms;
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
   --ease-base: cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* Referenced by the `border-border`-style defaults below and by utilities
-     that need a raw token value. */
-  --brand-600: #4f46e5;
-  --ink-900: #0f172a;
-  --surface-page: #f8fafc;
-  --surface-raised: #ffffff;
+  --brand-600: #6366f1;
+  --ink-900: #f8fafc;
+  --surface-page: #060813;
+  --surface-raised: rgba(15, 20, 40, 0.72);
 }
 
 html {
-  /* Anchor jumps and programmatic scrollIntoView must clear the sticky header,
-     otherwise a focused field or an in-page heading lands underneath it. */
   scroll-padding-top: 4.5rem;
   overscroll-behavior-y: contain;
+  color-scheme: dark;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -39,19 +36,146 @@ html {
 }
 
 body {
-  color: var(--ink-900);
-  background-color: var(--surface-page);
+  color: #f8fafc;
+  background-color: #060813;
   background-image:
-    radial-gradient(60% 45% at 85% 0%, rgba(99, 102, 241, 0.08), transparent 70%),
-    radial-gradient(50% 40% at 10% 15%, rgba(56, 189, 248, 0.07), transparent 65%),
-    radial-gradient(45% 35% at 90% 90%, rgba(168, 85, 247, 0.05), transparent 65%);
+    radial-gradient(62% 48% at 84% 6%, rgba(99, 102, 241, 0.24), transparent 70%),
+    radial-gradient(50% 42% at 12% 18%, rgba(56, 189, 248, 0.14), transparent 65%),
+    radial-gradient(48% 40% at 88% 88%, rgba(168, 85, 247, 0.14), transparent 68%),
+    radial-gradient(42% 36% at 18% 84%, rgba(245, 158, 11, 0.08), transparent 65%),
+    linear-gradient(180deg, #080b18 0%, #050710 55%, #04050c 100%);
+  background-attachment: fixed;
   overscroll-behavior-y: contain;
-  /* The font stack itself is supplied by next/font on <html> (see app/layout.tsx),
-     which resolves the variable at build time. This is the fallback chain. */
   font-family: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system,
     BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Deep Dark Liquid Glass Semantic Token & Control Layer (Portals, Practice, Auth) */
+body:not(:has(.lg-root)) .bg-surface-page {
+  background-color: #060813 !important;
+}
+
+body:not(:has(.lg-root)) .bg-surface-raised,
+body:not(:has(.lg-root)) .bg-white {
+  background-color: rgba(15, 20, 40, 0.72) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  backdrop-filter: blur(22px) saturate(165%);
+}
+
+body:not(:has(.lg-root)) .bg-surface-sunken,
+body:not(:has(.lg-root)) .bg-slate-50,
+body:not(:has(.lg-root)) .bg-slate-100 {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+body:not(:has(.lg-root)) .text-ink-900,
+body:not(:has(.lg-root)) .text-slate-900,
+body:not(:has(.lg-root)) .text-gray-900 {
+  color: #f8fafc !important;
+}
+
+body:not(:has(.lg-root)) .text-ink-700,
+body:not(:has(.lg-root)) .text-slate-700,
+body:not(:has(.lg-root)) .text-slate-800 {
+  color: #cbd5e1 !important;
+}
+
+body:not(:has(.lg-root)) .text-ink-500,
+body:not(:has(.lg-root)) .text-slate-500,
+body:not(:has(.lg-root)) .text-slate-600 {
+  color: #94a3b8 !important;
+}
+
+body:not(:has(.lg-root)) .text-ink-400 {
+  color: #64748b !important;
+}
+
+body:not(:has(.lg-root)) .border-ink-200,
+body:not(:has(.lg-root)) .border-slate-200 {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+body:not(:has(.lg-root)) .border-ink-100,
+body:not(:has(.lg-root)) .border-slate-100 {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+body:not(:has(.lg-root)) .border-ink-300,
+body:not(:has(.lg-root)) .border-slate-300 {
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+body:not(:has(.lg-root)) .bg-brand-50 {
+  background-color: rgba(99, 102, 241, 0.16) !important;
+}
+body:not(:has(.lg-root)) .border-brand-100,
+body:not(:has(.lg-root)) .border-brand-200 {
+  border-color: rgba(129, 140, 248, 0.3) !important;
+}
+body:not(:has(.lg-root)) .text-brand-600,
+body:not(:has(.lg-root)) .text-brand-700,
+body:not(:has(.lg-root)) .text-brand-950 {
+  color: #a5b4fc !important;
+}
+
+body:not(:has(.lg-root)) .bg-success-bg {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+body:not(:has(.lg-root)) .text-success-fg {
+  color: #34d399 !important;
+}
+body:not(:has(.lg-root)) .border-success-border {
+  border-color: rgba(52, 211, 153, 0.32) !important;
+}
+
+body:not(:has(.lg-root)) .bg-warning-bg {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+body:not(:has(.lg-root)) .text-warning-fg {
+  color: #fbbf24 !important;
+}
+body:not(:has(.lg-root)) .border-warning-border {
+  border-color: rgba(251, 191, 36, 0.32) !important;
+}
+
+body:not(:has(.lg-root)) .bg-danger-bg {
+  background-color: rgba(244, 63, 94, 0.14) !important;
+}
+body:not(:has(.lg-root)) .text-danger-fg {
+  color: #fb7185 !important;
+}
+body:not(:has(.lg-root)) .border-danger-border {
+  border-color: rgba(251, 113, 133, 0.32) !important;
+}
+
+body:not(:has(.lg-root)) .bg-info-bg {
+  background-color: rgba(99, 102, 241, 0.16) !important;
+}
+body:not(:has(.lg-root)) .text-info-fg {
+  color: #a5b4fc !important;
+}
+body:not(:has(.lg-root)) .border-info-border {
+  border-color: rgba(129, 140, 248, 0.32) !important;
+}
+
+body:not(:has(.lg-root)) input:not([type="checkbox"]):not([type="radio"]),
+body:not(:has(.lg-root)) select,
+body:not(:has(.lg-root)) textarea {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  color: #f8fafc !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+body:not(:has(.lg-root)) input::placeholder,
+body:not(:has(.lg-root)) textarea::placeholder {
+  color: #64748b !important;
+}
+
+body:not(:has(.lg-root)) select option {
+  background-color: #0b1022;
+  color: #f8fafc;
 }
 
 /* Eliminate the 300ms mobile tap delay and tap highlight flash on interactive controls. */
@@ -85,7 +209,7 @@ textarea,
   inset: -4px -24px -4px -4px;
   width: calc(100% + 28px);
   height: calc(100% + 8px);
-  color: rgba(15, 23, 42, 0.08);
+  color: rgba(129, 140, 248, 0.24);
   transform-origin: left center;
   transform: translateX(-105%) scaleX(0.85);
   opacity: 0;

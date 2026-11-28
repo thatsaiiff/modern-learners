@@ -180,8 +180,8 @@ export function AdminShell({ session, children }: AdminShellProps) {
   const navLinkClasses = (isActive: boolean) =>
     `flex min-h-[44px] items-center gap-3 rounded-control px-3.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
       isActive
-        ? "bg-brand-50 font-bold text-brand-700"
-        : "text-ink-700 hover:bg-surface-sunken hover:text-ink-900"
+        ? "bg-indigo-500/20 font-bold text-indigo-200 border border-indigo-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+        : "text-slate-300 hover:bg-white/10 hover:text-white"
     }`;
 
   const brandMark = (
@@ -197,7 +197,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       {/* Mobile app bar */}
-      <header className="sticky top-0 z-40 flex h-15 items-center justify-between border-b border-ink-200/80 bg-white/80 backdrop-blur-xl px-4 md:hidden">
+      <header className="sticky top-0 z-40 flex h-15 items-center justify-between border-b border-white/10 bg-[#090d1c]/75 backdrop-blur-2xl px-4 md:hidden">
         <div className="flex min-w-0 items-center gap-2.5">
           {brandMark}
           <div className="min-w-0">
@@ -248,7 +248,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
             role="dialog"
             aria-modal="true"
             aria-label="Admin navigation"
-            className="relative z-10 flex max-h-full w-72 max-w-[85vw] animate-drawer-in flex-col justify-between border-r border-ink-200 bg-surface-raised p-4 shadow-overlay outline-none"
+            className="relative z-10 flex max-h-full w-72 max-w-[85vw] animate-drawer-in flex-col justify-between border-r border-white/10 bg-[#090d1c]/90 backdrop-blur-2xl p-4 shadow-overlay outline-none"
           >
             <div>
               <div className="mb-3 flex items-center justify-between border-b border-ink-200 pb-4">
@@ -312,7 +312,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
       )}
 
       {/* Desktop sidebar */}
-      <aside className="hidden shrink-0 flex-col justify-between border-r border-ink-200/80 bg-white/80 backdrop-blur-xl md:flex md:w-64">
+      <aside className="hidden shrink-0 flex-col justify-between border-r border-white/10 bg-[#090d1c]/75 backdrop-blur-2xl md:flex md:w-64">
         <div>
           <div className="flex items-center gap-3 border-b border-ink-200 p-5">
             {brandMark}

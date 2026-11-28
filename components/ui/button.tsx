@@ -41,26 +41,30 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-brand-600 text-white shadow-lifted hover:bg-brand-700 active:bg-brand-700 " +
-    "disabled:bg-ink-200 disabled:text-ink-500 disabled:shadow-flat",
+    "bg-gradient-to-b from-indigo-500 to-indigo-600 text-white " +
+    "shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_10px_28px_-8px_rgba(99,102,241,0.65)] " +
+    "hover:from-indigo-400 hover:to-indigo-500 active:from-indigo-600 active:to-indigo-700 " +
+    "disabled:from-slate-700 disabled:to-slate-800 disabled:text-slate-400 disabled:shadow-flat",
   secondary:
-    "bg-surface-sunken text-ink-900 border border-ink-200 hover:bg-ink-200 " +
-    "active:bg-ink-300 disabled:text-ink-400 disabled:bg-surface-sunken",
+    "bg-white/10 backdrop-blur-xl text-slate-100 border border-white/20 " +
+    "shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] " +
+    "hover:bg-white/15 hover:border-white/30 active:bg-white/20 disabled:text-slate-500 disabled:bg-white/5",
   outline:
-    "bg-surface-raised text-ink-700 border border-ink-300 hover:bg-surface-sunken " +
-    "hover:border-ink-400 active:bg-ink-200 disabled:text-ink-400 disabled:bg-surface-raised",
+    "bg-white/5 backdrop-blur-xl text-slate-100 border border-white/20 " +
+    "shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] " +
+    "hover:bg-white/12 hover:border-white/35 active:bg-white/20 disabled:text-slate-500 disabled:bg-white/5",
   ghost:
-    "bg-transparent text-ink-700 hover:bg-surface-sunken active:bg-ink-200 " +
-    "disabled:text-ink-400",
+    "bg-transparent text-slate-200 hover:bg-white/10 active:bg-white/15 " +
+    "disabled:text-slate-500",
   danger:
-    "bg-danger-bg text-danger-fg border border-danger-border hover:bg-danger-border " +
-    "active:bg-danger-border disabled:text-ink-400 disabled:bg-surface-sunken " +
-    "disabled:border-ink-200",
+    "bg-rose-500/20 backdrop-blur-xl text-rose-200 border border-rose-400/35 " +
+    "hover:bg-rose-500/30 active:bg-rose-500/40 disabled:text-slate-500 disabled:bg-white/5 " +
+    "disabled:border-white/10",
   // A link is navigation-adjacent and must not carry a control's box metrics, so
   // it opts out of the 44px floor while keeping the 44px line box for hit area.
   link:
-    "inline-btn min-h-0 h-auto p-0 bg-transparent text-brand-600 underline-offset-4 " +
-    "hover:underline active:text-brand-700 disabled:text-ink-400 disabled:no-underline",
+    "inline-btn min-h-0 h-auto p-0 bg-transparent text-indigo-300 underline-offset-4 " +
+    "hover:underline active:text-indigo-200 disabled:text-slate-500 disabled:no-underline",
 };
 
 const SIZES: Record<ButtonSize, string> = {
