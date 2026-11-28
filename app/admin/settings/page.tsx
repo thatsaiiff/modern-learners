@@ -375,6 +375,32 @@ export default function AdminSettingsPage() {
                   </select>
                 </div>
               </div>
+
+              <div className="pt-2">
+                <div className="p-4 rounded-control border border-ink-200 bg-surface-sunken flex items-center justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <span className="text-body-sm font-bold text-ink-900 block">
+                      Auto-Evaluate Subjective Answers on Submit
+                    </span>
+                    <span className="text-label text-ink-500 block">
+                      Automatically generate advisory AI mark proposals when a student submits typed subjective answers. Teacher review is still required before official publication.
+                    </span>
+                  </div>
+                  <SymbioteToggle
+                    checked={config.examRules.autoEvaluateSubjective}
+                    ariaLabel="Auto-evaluate subjective answers on submit"
+                    onChange={(checked) =>
+                      setConfig({
+                        ...config,
+                        examRules: {
+                          ...config.examRules,
+                          autoEvaluateSubjective: checked,
+                        },
+                      })
+                    }
+                  />
+                </div>
+              </div>
             </CardContent>
           </Card>
         )}

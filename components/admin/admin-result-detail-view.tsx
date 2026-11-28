@@ -45,6 +45,55 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
   const [modalAction, setModalAction] = useState<"CORRECT" | "VOID" | "RESTORE" | null>(null);
   const [reviewSubmissionId, setReviewSubmissionId] = useState<string | null>(null);
   const [isEvaluatingPending, setIsEvaluatingPending] = useState(false);
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+  const [editMarksValue, setEditMarksValue] = useState<string>("");
+  const [editReasonValue, setEditReasonValue] = useState<string>("");
+  const [isSavingQuestionMark, setIsSavingQuestionMark] = useState(false);
+
+  const handleOpenQuestionEdit = (examQuestionId: string, currentMarks: number) => {
+    setEditingQuestionId(examQuestionId);
+    setEditMarksValue(String(currentMarks));
+    setEditReasonValue("");
+  };
+
+  const handleSaveQuestionMark = async (examQuestionId: string, maxMarks: number) => {
+    const parsedMarks = Number(editMarksValue);
+    if (Number.isNaN(parsedMarks) || parsedMarks < 0 || parsedMarks > maxMarks) {
+      toast.error("Invalid marks", `Enter a value between 0 and ${maxMarks}.`);
+      return;
+    }
+    if (editReasonValue.trim().length < 3) {
+      toast.error("Reason required", "Enter at least 3 characters explaining the mark adjustment.");
+      return;
+    }
+
+    try {
+      setIsSavingQuestionMark(true);
+      const res = await fetch(
+        `/api/admin/results/${result.id}/questions/${examQuestionId}/marks`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ marks: parsedMarks, reason: editReasonValue.trim() }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error("Adjustment failed", json.error || "Could not update question marks.");
+        return;
+      }
+      toast.success(
+        "Question marks updated",
+        `Total score recalculated to ${json.data.updatedResult.rawMarks} / ${result.maximumMarks}.`
+      );
+      setEditingQuestionId(null);
+      router.refresh();
+    } catch {
+      toast.error("Adjustment failed", "Network error while updating question marks.");
+    } finally {
+      setIsSavingQuestionMark(false);
+    }
+  };
 
   const pendingReviewCount = reviewTargets.filter((t) => !t.reviewed).length;
 
@@ -419,7 +468,7 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
                   <Badge variant="default">{q.type?.toUpperCase()}</Badge>
                   {q.topic && <Badge variant="outline">{q.topic}</Badge>}
                 </div>
-                <div className="flex items-center space-x-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-body-sm">
                     {q.marksAwarded} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
                   </span>
@@ -430,8 +479,74 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
                   ) : (
                     <Badge variant="default">Unanswered</Badge>
                   )}
+                  {!isVoided && q.examQuestionId && editingQuestionId !== q.examQuestionId && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleOpenQuestionEdit(q.examQuestionId!, q.marksAwarded)}
+                      className="h-9 px-2.5 text-label font-bold"
+                    >
+                      <Edit3 className="h-3 w-3 mr-1" />
+                      Adjust
+                    </Button>
+                  )}
                 </div>
               </div>
+
+              {!isVoided && q.examQuestionId && editingQuestionId === q.examQuestionId && (
+                <div className="rounded-control border border-brand-200 bg-brand-50/70 p-3 space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-2.5">
+                    <div>
+                      <label className="block text-label font-bold text-ink-700 mb-1">
+                        Marks (0–{q.maxMarks})
+                      </label>
+                      <input
+                        type="number"
+                        step="0.25"
+                        min={0}
+                        max={q.maxMarks}
+                        value={editMarksValue}
+                        onChange={(e) => setEditMarksValue(e.target.value)}
+                        className="h-10 w-full rounded-control border border-ink-300 bg-surface-raised px-2.5 font-mono text-body-sm font-bold text-ink-900 focus:border-brand-600 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-label font-bold text-ink-700 mb-1">
+                        Adjustment Reason
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g., Partial credit for correct formula"
+                        value={editReasonValue}
+                        onChange={(e) => setEditReasonValue(e.target.value)}
+                        className="h-10 w-full rounded-control border border-ink-300 bg-surface-raised px-2.5 text-body-sm text-ink-900 focus:border-brand-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setEditingQuestionId(null)}
+                      disabled={isSavingQuestionMark}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      isLoading={isSavingQuestionMark}
+                      loadingLabel="Saving"
+                      onClick={() => handleSaveQuestionMark(q.examQuestionId!, q.maxMarks)}
+                    >
+                      Save Marks
+                    </Button>
+                  </div>
+                </div>
+              )}
 
               <div
                 className="text-body sm:text-body-md text-ink-900 font-medium leading-relaxed"

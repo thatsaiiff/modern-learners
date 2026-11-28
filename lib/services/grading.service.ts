@@ -92,6 +92,7 @@ export interface ResultDetailsData {
   };
   questions: Array<{
     index: number;
+    examQuestionId?: string;
     customId?: string;
     type?: string;
     topic?: string;
@@ -601,6 +602,7 @@ export async function getResultDetails(
 
     return {
       index: idx + 1,
+      examQuestionId: aq.examQuestionId,
       customId: snap?.customId,
       type: snap?.type,
       topic,

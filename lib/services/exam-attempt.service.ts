@@ -3,6 +3,7 @@ import { AttemptStatus, AssignmentStatus, StudentStatus, Prisma } from "@prisma/
 import { logAudit } from "./audit.service";
 import { evaluateAndCreateResult } from "./grading.service";
 import { materialiseTypedSubmissions } from "./typed-submission.service";
+import { subjectiveEvaluationService } from "./subjective-evaluation.service";
 
 export interface SaveAnswerInput {
   attemptId: string;
@@ -536,7 +537,7 @@ export async function submitAttempt(
     Math.floor((submittedAt.getTime() - new Date(attempt.startedAt).getTime()) / 1000)
   );
 
-  return await prisma.$transaction(async (tx) => {
+  const outcome = await prisma.$transaction(async (tx) => {
     const updatedAttempt = await tx.examAttempt.update({
       where: { id: attemptId },
       data: {
@@ -600,6 +601,7 @@ export async function submitAttempt(
       // Surfaced so the student can be told honestly that some answers are still
       // awaiting review, rather than being shown a score that will change.
       pendingSubjectiveReview: typed.submissionIds.length,
+      submissionIdsToEvaluate: typed.submissionIds.map((s) => s.submissionId),
       resultId: result.id,
       score: result.rawMarks,
       percentage: result.percentage,
@@ -607,4 +609,27 @@ export async function submitAttempt(
       passed: result.passed,
     };
   });
+
+  // Advisory-only auto-AI evaluation on submit when enabled in system settings.
+  // Never blocks or fails student submission, and never publishes official marks.
+  if (outcome.submissionIdsToEvaluate.length > 0) {
+    try {
+      const rulesSetting = await prisma.systemSetting?.findUnique({
+        where: { key: "DEFAULT_EXAM_RULES" },
+      });
+      const rules = (rulesSetting?.value as Record<string, unknown> | null) ?? null;
+      if (rules?.autoEvaluateSubjective === true) {
+        await Promise.allSettled(
+          outcome.submissionIdsToEvaluate.map((submissionId) =>
+            subjectiveEvaluationService.evaluateSubmissionDirect(submissionId)
+          )
+        );
+      }
+    } catch (err) {
+      console.error("Auto-AI evaluation on submit skipped/failed:", err);
+    }
+  }
+
+  const { submissionIdsToEvaluate: _ignored, ...publicOutcome } = outcome;
+  return publicOutcome;
 }

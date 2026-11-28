@@ -18,6 +18,8 @@ import {
   Settings,
   HelpCircle,
   ClipboardList,
+  ClipboardCheck,
+  ListChecks,
   RotateCcw,
   LogOut,
   Menu,
@@ -51,6 +53,8 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   Settings,
   HelpCircle,
   ClipboardList,
+  ClipboardCheck,
+  ListChecks,
   RotateCcw,
 };
 

@@ -22,6 +22,7 @@ export interface SystemConfig {
     defaultMultiAttemptRule: MultiAttemptRule;
     negativeMarkingDefaultEnabled: boolean;
     negativeMarkValueDefault: number;
+    autoEvaluateSubjective: boolean;
   };
   privacy: {
     leaderboardEnabled: boolean;
@@ -77,6 +78,7 @@ export async function getAllSystemSettings(): Promise<SystemConfig> {
       defaultMultiAttemptRule: (examRules.defaultMultiAttemptRule as MultiAttemptRule) || MultiAttemptRule.BEST,
       negativeMarkingDefaultEnabled: (examRules.negativeMarkingDefaultEnabled as boolean) ?? false,
       negativeMarkValueDefault: (examRules.negativeMarkValueDefault as number) ?? 0.25,
+      autoEvaluateSubjective: (examRules.autoEvaluateSubjective as boolean) ?? false,
     },
     privacy: {
       leaderboardEnabled: (lbEnabledSetting?.value as boolean) ?? true,

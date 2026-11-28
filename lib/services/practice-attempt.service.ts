@@ -877,6 +877,51 @@ export async function submitPracticeAttempt(
   const { grade, performanceLabel } = determineGrade(percentage, []);
   const passed = percentage >= 80;
 
+  // Build structured diagnostic feedback from question outcomes for the practice result view.
+  const topicBuckets = new Map<string, { total: number; correct: number }>();
+  snapshotRows.forEach((row, idx) => {
+    const snap = row.questionSnapshot as Record<string, unknown> | null;
+    const topic = (typeof snap?.topic === "string" && snap.topic.trim()) || paper.topic || "General";
+    const bucket = topicBuckets.get(topic) ?? { total: 0, correct: 0 };
+    bucket.total += 1;
+    if (performance[idx]?.isCorrect) bucket.correct += 1;
+    topicBuckets.set(topic, bucket);
+  });
+
+  const strengths: string[] = [];
+  const focusAreas: string[] = [];
+  for (const [topic, stats] of topicBuckets.entries()) {
+    const acc = Math.round((stats.correct / Math.max(1, stats.total)) * 100);
+    if (acc >= 80) {
+      strengths.push(`${topic} (${acc}% accuracy)`);
+    } else {
+      focusAreas.push(`${topic} (${stats.correct}/${stats.total} correct — ${acc}%)`);
+    }
+  }
+
+  const aiTutorFeedback = {
+    summary:
+      percentage >= 90
+        ? `Strong mastery on ${paper.title}. Keep reinforcing speed and edge-case accuracy.`
+        : percentage >= 80
+        ? `Solid performance on ${paper.title}. Review the ${wrongCount + unansweredCount} missed or skipped question(s) to push past 90%.`
+        : `Good practice run on ${paper.title}. Focus on rebuilding fundamentals in your weaker topics before retrying.`,
+    strengths,
+    focusAreas,
+    studyTips:
+      focusAreas.length > 0
+        ? [
+            `Re-read explanations for missed questions in ${focusAreas[0].split(" (")[0]}.`,
+            unansweredCount > 0
+              ? `Try attempting all ${unansweredCount} skipped question(s) without time pressure.`
+              : "Review each wrong option to understand the underlying misconception.",
+          ]
+        : [
+            "Challenge yourself with a higher-difficulty practice paper next.",
+            "Try timed mode to sharpen recall speed.",
+          ],
+  };
+
   const durationSeconds = Math.max(
     0,
     Math.round((submittedAt.getTime() - attempt.startedAt.getTime()) / 1000)
@@ -910,6 +955,7 @@ export async function submitPracticeAttempt(
         correctCount,
         wrongCount,
         unansweredCount,
+        aiTutorFeedback,
         // Server-controlled and structurally isolated: PracticeResult is a
         // separate table from the official Result, and this column is never read
         // by any official metric query.
@@ -962,6 +1008,7 @@ export async function getPracticeResult(resultId: string, studentId: string) {
       correctCount: true,
       wrongCount: true,
       unansweredCount: true,
+      aiTutorFeedback: true,
       isOfficial: true,
       createdAt: true,
       practicePaper: {
@@ -1063,6 +1110,7 @@ export async function getPracticeResult(resultId: string, studentId: string) {
       correctCount: result.correctCount,
       wrongCount: result.wrongCount,
       unansweredCount: result.unansweredCount,
+      aiTutorFeedback: result.aiTutorFeedback,
       // Surfaced so the UI can be explicit that this is never official.
       isOfficial: result.isOfficial,
       createdAt: result.createdAt,

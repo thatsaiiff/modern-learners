@@ -238,6 +238,7 @@ export const ADMIN_NAV: NavItem[] = [
   { key: "exams", label: "Exams", href: "/admin/exams", icon: "ClipboardList", surfaces: ["sidebar", "drawer"] },
   { key: "exam-import", label: "Import HTML", href: "/admin/exams/import", icon: "Upload", surfaces: ["sidebar", "drawer"] },
   { key: "results", label: "Results", href: "/admin/results", icon: "Award", surfaces: ["sidebar", "drawer"] },
+  { key: "evaluations", label: "Evaluations", href: "/admin/evaluations", icon: "ClipboardCheck", surfaces: ["sidebar", "drawer"] },
   { key: "practice", label: "Practice", href: "/admin/practice", icon: "ListChecks", surfaces: ["sidebar", "drawer"] },
   { key: "retakes", label: "Retakes", href: "/admin/retakes", icon: "RotateCcw", surfaces: ["sidebar", "drawer"] },
   { key: "leaderboard", label: "Leaderboard", href: "/admin/leaderboard", icon: "Trophy", surfaces: ["sidebar", "drawer"] },

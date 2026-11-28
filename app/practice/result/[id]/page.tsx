@@ -10,6 +10,7 @@ import {
   MinusCircle,
   ShieldCheck,
   ClipboardList,
+  Sparkles,
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +31,12 @@ interface ResultPayload {
     correctCount: number;
     wrongCount: number;
     unansweredCount: number;
+    aiTutorFeedback?: {
+      summary?: string;
+      strengths?: string[];
+      focusAreas?: string[];
+      studyTips?: string[];
+    } | null;
     isOfficial: boolean;
     createdAt: string;
   };
@@ -206,6 +213,60 @@ export default function PracticeResultPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* AI Tutor Diagnostic & Study Tips */}
+      {result.aiTutorFeedback && (
+        <Card className="border-brand-200 bg-brand-50/40">
+          <CardHeader className="p-4 border-b border-brand-100 flex flex-row items-center gap-2">
+            <Sparkles className="h-4 w-4 text-brand-600" />
+            <CardTitle className="text-body font-bold text-ink-900">
+              AI Tutor Diagnostic & Study Tips
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 space-y-3 text-body-sm">
+            {result.aiTutorFeedback.summary && (
+              <p className="text-ink-800 font-medium leading-relaxed">
+                {result.aiTutorFeedback.summary}
+              </p>
+            )}
+            {result.aiTutorFeedback.strengths && result.aiTutorFeedback.strengths.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-label font-bold uppercase tracking-wide text-success-fg">
+                  Strengths
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {result.aiTutorFeedback.strengths.map((s) => (
+                    <Badge key={s} variant="success">
+                      {s}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+            {result.aiTutorFeedback.focusAreas && result.aiTutorFeedback.focusAreas.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-label font-bold uppercase tracking-wide text-warning-fg">
+                  Topics to Review
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {result.aiTutorFeedback.focusAreas.map((f) => (
+                    <Badge key={f} variant="warning">
+                      {f}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+            {result.aiTutorFeedback.studyTips && result.aiTutorFeedback.studyTips.length > 0 && (
+              <ul className="list-disc pl-5 space-y-1 text-ink-700">
+                {result.aiTutorFeedback.studyTips.map((tip, i) => (
+                  <li key={i}>{tip}</li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Question-level performance.
           Shows the student's OWN answer, the verdict and marks awarded.
