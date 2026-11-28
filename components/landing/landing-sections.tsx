@@ -122,8 +122,7 @@ export function Hero() {
             style={{ ["--lg-hero-delay" as string]: 2 }}
           >
             <p className="lg-lede">
-              Assigned examinations with a live countdown, deterministic grading for objective
-              questions, and teacher-reviewed marks for everything that needs judgement.
+              Live Exams · Instant Grading · Teacher Review
             </p>
 
             <div className="lg-hero-ctas">
@@ -137,7 +136,7 @@ export function Hero() {
             </div>
 
             <p className="lg-body-text">
-              Classes 6–10 · Mathematics, Physics, Chemistry, Biology, Computer Applications
+              Classes 6–10 · Science &amp; Maths
             </p>
           </div>
         </div>

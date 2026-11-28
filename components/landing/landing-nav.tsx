@@ -320,7 +320,7 @@ export function LandingNav() {
           </nav>
 
           <div className="lg-menu-foot">
-            <span>Classes 6–10 · Mathematics, Physics, Chemistry, Biology, Computer Applications</span>
+            <span>Classes 6–10 · Science &amp; Maths</span>
             <span style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
               <Link
                 href={studentLogin.href}
