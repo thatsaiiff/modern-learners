@@ -91,7 +91,7 @@ export function StudentShell({ session, children }: StudentShellProps) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-surface-page pb-20 sm:pb-0">
+    <div className="flex min-h-screen flex-col bg-surface-page pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
       {/* Header. Opaque and flat — DESIGN.md section 2.1 reserves translucency and
           blur for an open overlay, and section 1 targets low-end devices. */}
       <header className="sticky top-0 z-40 border-b border-ink-200 bg-surface-raised">
@@ -197,7 +197,7 @@ export function StudentShell({ session, children }: StudentShellProps) {
       */}
       <nav
         aria-label="Student"
-        className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-stretch justify-around border-t border-ink-200 bg-surface-raised px-1 sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(4rem+env(safe-area-inset-bottom))] items-stretch justify-around border-t border-ink-200 bg-surface-raised px-1 pb-[env(safe-area-inset-bottom)] sm:hidden"
       >
         {mobileTabs.map((tab) => {
           const isActive = tab.key === activeKey;

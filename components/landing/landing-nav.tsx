@@ -184,7 +184,12 @@ export function LandingNav() {
 
   return (
     <>
-      <header className="lg-header" data-scrolled={scrolled ? "true" : "false"}>
+      <header
+        className="lg-header"
+        data-scrolled={scrolled ? "true" : "false"}
+        aria-hidden={open || undefined}
+        inert={open}
+      >
         <div className="lg-container">
           <div className="lg-header-inner">
             <Link href="/" className="lg-brand">

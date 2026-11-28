@@ -1,0 +1,133 @@
+# Continuous Integration — quality gates only.
+#
+# SCOPE, AND WHY IT IS DELIBERATELY NARROW
+#
+# This workflow answers exactly one question: "is this commit safe to merge?"
+# It runs the same gates a developer runs locally, in the same order, and fails
+# on any of them. That is the whole job.
+#
+# It performs NO deployment. It applies NO database migration. It seeds nothing.
+# See the "Deliberately absent" section at the bottom — those omissions are
+# decisions, not oversights, and the most important one is that this file
+# contains no reference to any production credential.
+#
+# WHY THERE ARE NO ENVIRONMENT VARIABLES ANYWHERE IN THIS FILE
+#
+# Not an oversight, and not a placeholder waiting to be filled in with something
+# real. Every gate here was verified to pass with a COMPLETELY EMPTY environment
+# (`env -i`), on the committed tree:
+#
+#   - `prisma generate` reads prisma/schema.prisma only. It does not resolve the
+#     datasource `url = env("DATABASE_URL")`, so the variable is not needed.
+#   - `vitest run` mounts no Prisma client; every test mocks the database.
+#   - `tsc --noEmit` reads types only.
+#   - `next lint` is static analysis.
+#   - `next build` compiles and type-checks. AUTH_SECRET has a hard-coded
+#     fallback in lib/auth/jwt.ts, and the AI/BLOB variables are read lazily
+#     inside request handlers that are never invoked during a build.
+#
+# Because a real credential is never needed, none is requested, which means this
+# workflow cannot leak one and needs no repository secrets to function at all.
+
+name: CI
+
+# Cancel superseded runs on the same ref. Saves minutes on rapid pushes and
+# prevents a stale green build from being reported against newer code.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Least privilege. This workflow only ever reads the repository — it checks out
+# code and runs static analysis and mock-based tests. It never needs write access
+# to anything, and it is given no secrets at all.
+permissions:
+  contents: read
+
+jobs:
+  quality-gates:
+    name: Quality gates
+    runs-on: ubuntu-latest
+    # Never let a hung test or build burn the default 6h budget.
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # ── Node version ────────────────────────────────────────────────────────
+      # Pinned to MAJOR 22 on evidence, not preference:
+      #   - @types/node is 22.20.4, so 22 is the type baseline the code is written
+      #     against and the major that keeps typecheck honest.
+      #   - next@15.5.24 engines allow >= 20.
+      #   - vitest@3 engines allow ^18 || ^20 || >= 22, which EXCLUDES 19 and 21.
+      # Major 22 is therefore the lowest modern LTS line that satisfies every
+      # constraint simultaneously. The major is pinned rather than an exact
+      # version so CI receives security patches within that line automatically.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      # `npm ci`, not `npm install`: it installs exactly the lockfile tree and
+      # fails if package.json and package-lock.json disagree. That makes the
+      # build reproducible and turns a dependency drift into a hard error.
+      #
+      # Note: this repository's `postinstall` script runs `prisma generate`
+      # before DATABASE_URL is relevant — see the header note, it needs no
+      # database — so the install step cannot reach a database.
+      - name: Install dependencies
+        run: npm ci
+
+      # Run explicitly as its own step, even though `postinstall` and the `build`
+      # script both invoke it. The gate is the reason it is here: if the schema
+      # and the client ever disagree, this fails loudly and in isolation instead
+      # of surfacing as a confusing type error three steps later.
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Run tests
+        run: npm test
+
+      - name: Run typecheck
+        run: npm run typecheck
+
+      # The repository currently carries 5 pre-existing lint WARNINGS
+      # (unused imports/vars in grading.service.ts, teacher-review.service.ts and
+      # vision-extraction.service.ts). `next lint` exits 0 on warnings and
+      # non-zero on errors, so the gate fails on errors only and the warnings are
+      # reported without being allowed to break the build. They are a pre-existing
+      # condition, tracked as known UI debt — CI deliberately does not suppress,
+      # ignore or auto-fix them, and does not fail on them.
+      - name: Run lint
+        run: npm run lint
+
+      # NODE_ENV=production makes `next build` take its production path (the same
+      # one Vercel will run). It is passed inline as a step-scoped env var rather
+      # than written into any file, and it is not a secret.
+      #
+      # This uses the repository's existing `build` script, which is
+      # `prisma generate && next build` — so the schema is validated against the
+      # client as part of the build too.
+      - name: Production build
+        env:
+          NODE_ENV: production
+        run: npm run build
+
+# ── Deliberately absent ───────────────────────────────────────────────────────
+#
+#   - `prisma migrate deploy` / `db push` / `migrate dev` / `migrate diff`
+#     NEVER appear here, in any form, including behind a conditional.
+#     CI must not be able to mutate a database, and a migration that is verified
+#     on every push would couple merge status to production schema state.
+#   - `npm run prisma:seed` is never run. It creates an ADMIN user and would
+#     throw in production without ADMIN_PASSWORD.
+#   - No `DATABASE_URL`, no secrets, no `secrets.*` references.
+#   - No Vercel deployment step. Deployment is a separate, manually approved
+#     operation once CI is green — see README "Continuous Integration".

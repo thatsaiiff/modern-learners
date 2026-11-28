@@ -101,3 +101,90 @@ npm run build
 - **Answer Key Security**: Correct answers and scoring metadata are stripped from student delivery payloads before submission.
 - **Untrusted HTML Sanitization**: Uploaded HTML question papers are parsed through Cheerio and sanitized using strict DOMPurify rules, stripping all executable JavaScript, iframes, and inline event handlers.
 - **Non-Destructive Lifecycle**: Academic promotions and rollbacks maintain complete historical continuity; past exam attempts, enrollments, and report cards remain permanently accessible.
+
+---
+
+## 🔄 Continuous Integration
+
+`.github/workflows/ci.yml` replaces the manual verification sequence. It runs the
+same gates a developer runs locally, in the same order, and **fails the check on
+any of them**.
+
+### When it runs
+
+| Trigger | Purpose |
+|---|---|
+| Pull request targeting `main` | Merge gate |
+| Push to `main` | Confirms the branch tip is green |
+| Direct push to any other branch | **Does not run** — PRs cover review branches |
+
+Superseded runs on the same ref are cancelled automatically, so a rapid series of
+pushes cannot report a stale green result against newer code.
+
+### What it checks
+
+In this exact order:
+
+1. **`npm ci`** — installs the exact `package-lock.json` tree; fails if the
+   lockfile and `package.json` disagree.
+2. **`npx prisma generate`** — regenerates the client from `prisma/schema.prisma`
+   and fails loudly if schema and client drift apart.
+3. **`npm test`** — the full Vitest suite (`vitest run`).
+4. **`npm run typecheck`** — `tsc --noEmit`.
+5. **`npm run lint`** — `next lint`.
+6. **`NODE_ENV=production npm run build`** — production compilation.
+
+Steps 3–6 are the existing `package.json` scripts, unchanged. No new scripts were
+added.
+
+### CI needs no database and no secrets
+
+The pipeline passes with a **completely empty environment**. This was verified on
+the committed tree with `env -i`, not assumed:
+
+- `prisma generate` reads `prisma/schema.prisma` only and never resolves the
+  datasource `url = env("DATABASE_URL")`.
+- No test constructs a real `PrismaClient`; every test mocks the database.
+- `AUTH_SECRET` has a hard-coded fallback in `lib/auth/jwt.ts`.
+- The AI and Blob token variables are read lazily inside request handlers, which
+  a build never invokes.
+
+The workflow therefore requests **no repository secrets** and declares
+`permissions: contents: read`. It cannot leak a credential because it never holds
+one.
+
+Node is pinned to **major 22**, chosen from evidence: `@types/node` is `22.20.4`,
+`next@15.5.24` requires `>= 20`, and `vitest@3` requires `^18 || ^20 || >= 22`
+(which excludes 19 and 21).
+
+### Lint warnings do not fail the build
+
+The repository currently carries **5 pre-existing lint warnings** (unused
+imports/variables in `grading.service.ts`, `teacher-review.service.ts` and
+`vision-extraction.service.ts`), tracked as known UI debt. `next lint` exits
+non-zero only on **errors**, so those warnings are reported and do not block
+merging. CI does not suppress, auto-fix or ignore them.
+
+### Production database migrations are intentionally NOT performed by CI
+
+CI **never** runs `prisma migrate deploy`, `db push`, `migrate dev`, `migrate diff`
+or `prisma:seed` — not in any branch, step or conditional.
+
+This is deliberate. A migration applied on every push would couple merge status to
+production schema state and would let an ordinary pull request mutate a real
+database. Schema changes reach production through a separate, deliberate,
+manually reviewed operation.
+
+> **Operational note.** Production was provisioned with `prisma db push`, so it has
+> no `_prisma_migrations` bookkeeping table. Running `migrate deploy` against it
+> as-is would attempt to replay the entire migration history. That repair is a
+> separate controlled task and must be resolved before migrations are first applied
+> in production. See `docs/VERCEL_NEON_DEPLOYMENT.md` and
+> `docs/PRODUCTION_CHECKLIST.md`.
+
+### Vercel deployment is handled separately
+
+This workflow **does not deploy**. Once CI is verified green, deployment remains a
+separate, manually approved step so that a failing build can never ship and no
+deployment credentials live in the CI configuration. See
+`docs/DEPLOYMENT_REQUIREMENTS.md`.

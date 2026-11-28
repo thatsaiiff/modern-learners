@@ -29,17 +29,41 @@ html {
   /* Anchor jumps and programmatic scrollIntoView must clear the sticky header,
      otherwise a focused field or an in-page heading lands underneath it. */
   scroll-padding-top: 4.5rem;
+  overscroll-behavior-y: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 body {
   color: var(--ink-900);
   background: var(--surface-page);
+  overscroll-behavior-y: contain;
   /* The font stack itself is supplied by next/font on <html> (see app/layout.tsx),
      which resolves the variable at build time. This is the fallback chain. */
   font-family: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system,
     BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Eliminate the 300ms mobile tap delay and tap highlight flash on interactive controls. */
+button,
+a,
+input,
+select,
+textarea,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[role="region"],
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
 }
 
 /*

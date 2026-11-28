@@ -16,10 +16,12 @@ import {
   RotateCcw,
   ShieldAlert,
   Info,
+  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/components/ui/toast";
 import { presentResultStatus } from "@/lib/result-status";
 import { CorrectResultModal } from "./correct-result-modal";
 import { SubjectiveReviewModal } from "./subjective-review-modal";
@@ -37,10 +39,44 @@ interface AdminResultDetailViewProps {
 
 export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultDetailViewProps) {
   const router = useRouter();
+  const toast = useToast();
   const { result, exam, student, analysis, questions } = data;
 
   const [modalAction, setModalAction] = useState<"CORRECT" | "VOID" | "RESTORE" | null>(null);
   const [reviewSubmissionId, setReviewSubmissionId] = useState<string | null>(null);
+  const [isEvaluatingPending, setIsEvaluatingPending] = useState(false);
+
+  const pendingReviewCount = reviewTargets.filter((t) => !t.reviewed).length;
+
+  const handleEvaluatePending = async () => {
+    try {
+      setIsEvaluatingPending(true);
+      const res = await fetch(`/api/admin/results/${result.id}/evaluate-pending`, {
+        method: "POST",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error("AI evaluation failed", json.error || "Please try again.");
+        return;
+      }
+      const { evaluatedCount, failedCount } = json.data;
+      if (evaluatedCount > 0) {
+        toast.success(
+          `AI evaluated ${evaluatedCount} submission${evaluatedCount === 1 ? "" : "s"}`,
+          failedCount > 0 ? `${failedCount} could not be evaluated.` : "Ready for teacher review."
+        );
+      } else if (failedCount > 0) {
+        toast.error("AI evaluation failed", `${failedCount} submission(s) could not be evaluated.`);
+      } else {
+        toast.info("All pending submissions already have AI proposals or reviews.");
+      }
+      router.refresh();
+    } catch {
+      toast.error("AI evaluation failed", "Network error while contacting server.");
+    } finally {
+      setIsEvaluatingPending(false);
+    }
+  };
 
   const targetByIndex = new Map(reviewTargets.map((t) => [t.index, t]));
 
@@ -65,7 +101,20 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
           Back to Results
         </Link>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {!isVoided && pendingReviewCount > 0 && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleEvaluatePending}
+              isLoading={isEvaluatingPending}
+              loadingLabel="Running AI evaluation"
+              className="text-body-sm font-bold"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-brand-600" />
+              Evaluate Pending with AI ({pendingReviewCount})
+            </Button>
+          )}
           {isVoided ? (
             <Button
               type="button"

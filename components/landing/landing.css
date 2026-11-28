@@ -657,7 +657,7 @@
 .lg-menu-list {
   list-style: none;
   margin: 0;
-  padding: clamp(1.5rem, 4vw, 3rem) 0 0;
+  padding: clamp(0.75rem, 2.2vh, 2rem) 0 0;
   display: flex;
   flex-direction: column;
 }
@@ -667,19 +667,19 @@
 }
 
 /*
- * Menu typography. The line is the design: at 11vw the longest label
- * ("Performance") still clears 360px, and the vertical padding keeps each row a
- * comfortable thumb target rather than a dense link list.
+ * Menu typography. Scales with both viewport width and height so all six
+ * items plus the sign-in footer fit inside a 1440x900 desktop viewport as
+ * cleanly as on a 390x844 phone without clipping the bottom item.
  */
 .lg-menu-link {
   display: flex;
   align-items: baseline;
   gap: clamp(0.75rem, 2vw, 1.5rem);
   min-height: 44px;
-  padding-block: clamp(0.5rem, 1.4vw, 1rem);
+  padding-block: clamp(0.45rem, 1.1vh, 0.85rem);
   color: var(--lg-ivory);
   font-family: var(--lg-font-display);
-  font-size: clamp(2.1rem, 11vw, 5.5rem);
+  font-size: clamp(1.65rem, min(7vw, 5.8vh), 4rem);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: -0.02em;
@@ -721,7 +721,7 @@
   justify-content: space-between;
   gap: 1rem;
   margin-top: auto;
-  padding-block: clamp(1.5rem, 4vw, 2.5rem);
+  padding-block: clamp(1rem, 2.4vh, 1.75rem);
   border-top: 1px solid var(--lg-line-faint);
   color: var(--lg-faint);
   font-size: 0.72rem;

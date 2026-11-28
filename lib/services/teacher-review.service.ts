@@ -1,5 +1,5 @@
 import prisma from "@/lib/prisma";
-import { TeacherReviewAction, EvaluationJobStatus, ResultStatus, Prisma } from "@prisma/client";
+import { TeacherReviewAction, Prisma } from "@prisma/client";
 import { logAudit } from "./audit.service";
 import { evaluateAndCreateResult } from "./grading.service";
 

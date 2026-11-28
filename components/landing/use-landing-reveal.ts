@@ -75,30 +75,59 @@ export function useLandingReveal({ deps = [] }: RevealOptions = {}) {
 
     let remaining = targets.length;
 
+    const revealElement = (el: HTMLElement) => {
+      if (el.dataset.revealed === "true") return;
+      el.dataset.revealed = "true";
+      remaining -= 1;
+    };
+
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
-          (entry.target as HTMLElement).dataset.revealed = "true";
+          revealElement(entry.target as HTMLElement);
           observer.unobserve(entry.target);
-          remaining -= 1;
         }
         if (remaining <= 0) observer.disconnect();
       },
       {
-        /*
-         * `rootMargin` bottom negative means an element must be ~12% inside the
-         * viewport before it reveals, so a section does not start animating while
-         * it is still off the bottom edge and the user is mid-scroll through it.
-         * A small positive bottom gives slightly early reveals, which feels more
-         * responsive than late ones.
-         */
         rootMargin: "0px 0px -12% 0px",
         threshold: 0.01,
       }
     );
 
     for (const el of targets) observer.observe(el);
+
+    let rafId = 0;
+    const revealVisibleOrPassed = () => {
+      rafId = 0;
+      const thresholdY = window.innerHeight * 1.15;
+      for (const el of targets) {
+        if (el.dataset.revealed === "true") continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= thresholdY) {
+          revealElement(el);
+          observer.unobserve(el);
+        }
+      }
+      if (remaining <= 0) {
+        observer.disconnect();
+        window.removeEventListener("scroll", onScroll);
+        window.removeEventListener("hashchange", onHashChange);
+      }
+    };
+
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(revealVisibleOrPassed);
+    };
+
+    const onHashChange = () => {
+      requestAnimationFrame(revealVisibleOrPassed);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("hashchange", onHashChange);
 
     /*
      * A user can flip the OS motion preference while the page is open. When they
@@ -107,13 +136,16 @@ export function useLandingReveal({ deps = [] }: RevealOptions = {}) {
      */
     const onChange = () => {
       if (!reduced.matches) return;
-      for (const el of targets) el.dataset.revealed = "true";
+      for (const el of targets) revealElement(el);
       observer.disconnect();
     };
     reduced.addEventListener("change", onChange);
 
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       observer.disconnect();
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("hashchange", onHashChange);
       reduced.removeEventListener("change", onChange);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

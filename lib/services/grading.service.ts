@@ -353,15 +353,6 @@ export async function evaluateAndCreateResult(
   // question's snapshot as `examQuestion.questionSnapshot || aq.questionSnapshot`
   // (line 316 below), so the gate must be given the exam questions too or the two
   // can disagree about which questions are subjective.
-  const subjectiveQuestionIds = getSubjectiveExamQuestionIds({
-    attemptQuestions: attempt.attemptQuestions,
-    examQuestions: exam.examQuestions,
-    subjectiveSubmissions: subjectiveSubmissions,
-  });
-
-  // Shared predicate so this gate and updateOfficialAttemptSelection's candidate
-  // filter can never drift apart. Behaviour is identical to the previous inline
-  // check: every long_answer needs a submission carrying at least one review.
   const isOfficial = isAttemptSubjectiveReviewComplete({
     attemptQuestions: attempt.attemptQuestions,
     examQuestions: exam.examQuestions,

@@ -1,9 +1,9 @@
 import prisma from "@/lib/prisma";
-import { EvaluationJobStatus, Prisma } from "@prisma/client";
+import { EvaluationJobStatus } from "@prisma/client";
 import { aiGateway } from "@/lib/ai";
 import { MODEL_ROUTES } from "@/lib/ai/config";
 import { DocumentStorageService } from "@/lib/services/document-storage.service";
-import { buildVisionSystemPrompt, buildVisionUserPrompt, VISION_PROMPT_VERSION } from "@/lib/ai/evaluation/vision-prompts";
+import { buildVisionSystemPrompt, VISION_PROMPT_VERSION } from "@/lib/ai/evaluation/vision-prompts";
 import { structuredExtractionSchema } from "@/lib/ai/evaluation/ser-schema";
 
 export async function processVisionExtractionJob(submissionId: string) {
