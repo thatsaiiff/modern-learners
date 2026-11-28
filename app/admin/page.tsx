@@ -44,7 +44,7 @@ export default async function AdminDashboardPage() {
 
         <div className="flex items-center space-x-2.5">
           <Link href="/admin/exams/import">
-            <Button size="sm" className="space-x-1.5 bg-brand-600 hover:bg-brand-700">
+            <Button size="sm" className="space-x-1.5">
               <Upload className="h-4 w-4" />
               <span>Upload HTML Exam</span>
             </Button>

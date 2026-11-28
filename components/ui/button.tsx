@@ -41,24 +41,26 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-gradient-to-b from-indigo-500 to-indigo-600 text-white " +
-    "shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_10px_28px_-8px_rgba(99,102,241,0.65)] " +
-    "hover:from-indigo-400 hover:to-indigo-500 active:from-indigo-600 active:to-indigo-700 " +
-    "disabled:from-slate-700 disabled:to-slate-800 disabled:text-slate-400 disabled:shadow-flat",
+    "bg-gradient-to-b from-indigo-400/90 via-indigo-500/85 to-indigo-600/90 backdrop-blur-2xl text-white " +
+    "border border-white/35 " +
+    "shadow-[inset_0_1px_1px_rgba(255,255,255,0.52),inset_0_-1px_1px_rgba(15,23,42,0.28),0_10px_28px_-6px_rgba(99,102,241,0.65)] " +
+    "hover:from-indigo-400 hover:via-indigo-500 hover:to-indigo-600 active:from-indigo-600 active:to-indigo-700 " +
+    "disabled:from-slate-700/70 disabled:to-slate-800/70 disabled:text-slate-400 disabled:border-white/10 disabled:shadow-flat",
   secondary:
-    "bg-white/10 backdrop-blur-xl text-slate-100 border border-white/20 " +
-    "shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] " +
-    "hover:bg-white/15 hover:border-white/30 active:bg-white/20 disabled:text-slate-500 disabled:bg-white/5",
+    "bg-white/[0.14] backdrop-blur-2xl text-white border border-white/25 " +
+    "shadow-[inset_0_1px_1px_rgba(255,255,255,0.38),inset_0_-1px_0_rgba(255,255,255,0.08),0_6px_20px_-6px_rgba(0,0,0,0.45)] " +
+    "hover:bg-white/[0.20] hover:border-white/35 active:bg-white/[0.26] disabled:text-slate-400 disabled:bg-white/5",
   outline:
-    "bg-white/5 backdrop-blur-xl text-slate-100 border border-white/20 " +
-    "shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] " +
-    "hover:bg-white/12 hover:border-white/35 active:bg-white/20 disabled:text-slate-500 disabled:bg-white/5",
+    "bg-white/[0.09] backdrop-blur-2xl text-white border border-white/25 " +
+    "shadow-[inset_0_1px_1px_rgba(255,255,255,0.30),inset_0_-1px_0_rgba(255,255,255,0.06),0_6px_18px_-6px_rgba(0,0,0,0.4)] " +
+    "hover:bg-white/[0.16] hover:border-white/40 active:bg-white/[0.22] disabled:text-slate-400 disabled:bg-white/5",
   ghost:
-    "bg-transparent text-slate-200 hover:bg-white/10 active:bg-white/15 " +
+    "bg-transparent text-slate-100 hover:bg-white/[0.12] hover:text-white active:bg-white/[0.18] " +
     "disabled:text-slate-500",
   danger:
-    "bg-rose-500/20 backdrop-blur-xl text-rose-200 border border-rose-400/35 " +
-    "hover:bg-rose-500/30 active:bg-rose-500/40 disabled:text-slate-500 disabled:bg-white/5 " +
+    "bg-rose-500/25 backdrop-blur-2xl text-rose-100 border border-rose-300/40 " +
+    "shadow-[inset_0_1px_1px_rgba(255,255,255,0.28),0_6px_18px_-6px_rgba(244,63,94,0.35)] " +
+    "hover:bg-rose-500/35 hover:border-rose-300/55 active:bg-rose-500/45 disabled:text-slate-400 disabled:bg-white/5 " +
     "disabled:border-white/10",
   // A link is navigation-adjacent and must not carry a control's box metrics, so
   // it opts out of the 44px floor while keeping the 44px line box for hit area.

@@ -1,8 +1,33 @@
 import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+const customTwMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      "font-size": [
+        {
+          text: [
+            "label",
+            "body-sm",
+            "body",
+            "body-md",
+            "title-sm",
+            "title",
+            "title-lg",
+            "display",
+            "display-lg",
+            "display-xl",
+          ],
+        },
+      ],
+      rounded: [{ rounded: ["base", "control", "panel", "pill"] }],
+      shadow: [{ shadow: ["flat", "raised", "lifted", "overlay"] }],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
+  return customTwMerge(clsx(inputs));
 }
 
 export function formatRollNumber(classNum: number, sessionName: string, roll: number): string {
