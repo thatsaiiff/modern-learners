@@ -197,7 +197,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       {/* Mobile app bar */}
-      <header className="sticky top-0 z-40 flex h-15 items-center justify-between border-b border-ink-200 bg-surface-raised px-4 md:hidden">
+      <header className="sticky top-0 z-40 flex h-15 items-center justify-between border-b border-ink-200/80 bg-white/80 backdrop-blur-xl px-4 md:hidden">
         <div className="flex min-w-0 items-center gap-2.5">
           {brandMark}
           <div className="min-w-0">
@@ -312,7 +312,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
       )}
 
       {/* Desktop sidebar */}
-      <aside className="hidden shrink-0 flex-col justify-between border-r border-ink-200 bg-surface-raised md:flex md:w-64">
+      <aside className="hidden shrink-0 flex-col justify-between border-r border-ink-200/80 bg-white/80 backdrop-blur-xl md:flex md:w-64">
         <div>
           <div className="flex items-center gap-3 border-b border-ink-200 p-5">
             {brandMark}

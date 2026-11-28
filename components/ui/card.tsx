@@ -20,11 +20,14 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const VARIANTS: Record<CardVariant, string> = {
-  raised: "bg-surface-raised border border-ink-200 shadow-raised",
-  flat: "bg-surface-raised border border-ink-200 shadow-flat",
+  raised:
+    "bg-white/85 backdrop-blur-xl border border-white/70 ring-1 ring-ink-200/70 " +
+    "shadow-[0_10px_30px_-10px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9)]",
+  flat: "bg-white/75 backdrop-blur-md border border-ink-200/80 shadow-flat",
   interactive:
-    "bg-surface-raised border border-ink-200 shadow-raised " +
-    "hover:border-brand-200 hover:shadow-lifted " +
+    "bg-white/85 backdrop-blur-xl border border-white/70 ring-1 ring-ink-200/70 " +
+    "shadow-[0_10px_30px_-10px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] " +
+    "hover:border-brand-200 hover:bg-white/95 hover:shadow-lifted " +
     "transition-[background-color,border-color,box-shadow] duration-fast ease-base",
 };
 

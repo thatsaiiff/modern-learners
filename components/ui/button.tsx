@@ -115,7 +115,6 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       type={type ?? "button"}
       disabled={disabled || isLoading}
       aria-busy={isLoading || undefined}
-      data-liquid-gl={variant === "link" ? undefined : "button"}
       className={cn(
         "liquid-gl-btn relative overflow-hidden inline-flex select-none items-center justify-center whitespace-nowrap rounded-control",
         "font-semibold text-body",

@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Oswald } from "next/font/google";
 import { ToastProvider } from "@/components/ui/toast";
-import { LiquidGlGlobal } from "@/components/ui/liquid-gl-layer";
 import "./globals.css";
 
 /**
@@ -94,7 +93,6 @@ export default function RootLayout({
           raise one without owning a toast container.
         */}
         <ToastProvider>
-          <LiquidGlGlobal />
           {children}
         </ToastProvider>
       </body>
