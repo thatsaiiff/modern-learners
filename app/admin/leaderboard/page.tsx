@@ -10,6 +10,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SymbioteToggle } from "@/components/ui/symbiote-toggle";
 import { TableStateRow } from "@/components/admin/table-state";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -320,55 +321,51 @@ export default function AdminLeaderboardPage() {
           )}
 
           <div className="space-y-3 pt-2">
-            <label className="flex items-center justify-between p-3 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
+            <label className="flex items-center justify-between gap-4 p-3 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
               <div>
                 <span className="font-bold text-body-sm text-ink-900 block">Enable Public Leaderboard</span>
                 <span className="text-body-sm text-ink-500">Allow students to view rankings</span>
               </div>
-              <input
-                type="checkbox"
+              <SymbioteToggle
                 checked={settings.enabled}
-                onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })}
-                className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
+                ariaLabel="Enable Public Leaderboard"
+                onChange={(checked) => setSettings({ ...settings, enabled: checked })}
               />
             </label>
 
-            <label className="flex items-center justify-between p-3 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
+            <label className="flex items-center justify-between gap-4 p-3 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
               <div>
                 <span className="font-bold text-body-sm text-ink-900 block">Show Student Names</span>
                 <span className="text-body-sm text-ink-500">Display names instead of &quot;Student #Rank&quot;</span>
               </div>
-              <input
-                type="checkbox"
+              <SymbioteToggle
                 checked={settings.showName}
-                onChange={(e) => setSettings({ ...settings, showName: e.target.checked })}
-                className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
+                ariaLabel="Show Student Names"
+                onChange={(checked) => setSettings({ ...settings, showName: checked })}
               />
             </label>
 
-            <label className="flex items-center justify-between p-3 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
+            <label className="flex items-center justify-between gap-4 p-3 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
               <div>
                 <span className="font-bold text-body-sm text-ink-900 block">Show Roll Numbers</span>
                 <span className="text-body-sm text-ink-500">Display academic roll numbers</span>
               </div>
-              <input
-                type="checkbox"
+              <SymbioteToggle
                 checked={settings.showRollNumber}
-                onChange={(e) => setSettings({ ...settings, showRollNumber: e.target.checked })}
-                className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
+                ariaLabel="Show Roll Numbers"
+                onChange={(checked) => setSettings({ ...settings, showRollNumber: checked })}
               />
             </label>
 
-            <label className="flex items-center justify-between p-3 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
+            <label className="flex items-center justify-between gap-4 p-3 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
               <div>
                 <span className="font-bold text-body-sm text-ink-900 block">Show Total Marks</span>
                 <span className="text-body-sm text-ink-500">Display raw accumulated marks</span>
               </div>
-              <input
-                type="checkbox"
+              <SymbioteToggle
                 checked={settings.showMarks}
-                onChange={(e) => setSettings({ ...settings, showMarks: e.target.checked })}
-                className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
+                ariaLabel="Show Total Marks"
+                onChange={(checked) => setSettings({ ...settings, showMarks: checked })}
               />
             </label>
           </div>

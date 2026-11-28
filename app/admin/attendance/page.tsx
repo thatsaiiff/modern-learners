@@ -8,6 +8,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SymbioteToggle } from "@/components/ui/symbiote-toggle";
 import { ErrorState } from "@/components/ui/error-state";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -346,17 +347,16 @@ export default function AdminAttendancePage() {
             </div>
           </div>
 
-          <label className="flex items-center space-x-3 p-3 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
-            <input
-              type="checkbox"
-              checked={studentCheckIn}
-              onChange={(e) => setStudentCheckIn(e.target.checked)}
-              className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
-            />
+          <label className="flex items-center justify-between gap-4 p-3 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
             <div>
               <span className="font-bold text-body-sm text-ink-900 block">Allow Student Self Check-In</span>
               <span className="text-body-sm text-ink-500">Students can mark attendance during this window</span>
             </div>
+            <SymbioteToggle
+              checked={studentCheckIn}
+              ariaLabel="Allow Student Self Check-In"
+              onChange={(checked) => setStudentCheckIn(checked)}
+            />
           </label>
 
           <div className="flex justify-end space-x-2 pt-3 border-t border-ink-100">

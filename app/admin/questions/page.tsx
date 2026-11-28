@@ -87,14 +87,17 @@ export default function QuestionBankPage() {
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-ink-200 pb-4">
         <div>
-          <h2 className="text-title-lg font-extrabold text-ink-900 tracking-tight flex items-center">
+          <p className="text-label font-bold uppercase tracking-wider text-brand-600">
+            Curriculum · Question Repository
+          </p>
+          <h2 className="text-title-lg font-extrabold text-ink-900 tracking-tight flex items-center mt-0.5">
             <HelpCircle className="h-6 w-6 mr-2 text-brand-600" />
             Question Bank
           </h2>
           <p className="text-body-sm sm:text-body text-ink-500 mt-1">
-            Browse and manage questions across subjects, chapters, topics, and difficulties
+            Browse and manage all 7 official question types across subjects, chapters, and difficulties
           </p>
         </div>
       </div>
@@ -137,6 +140,9 @@ export default function QuestionBankPage() {
               <option value="TRUE_FALSE">True / False</option>
               <option value="MULTIPLE_CORRECT">Multiple Correct</option>
               <option value="NUMERICAL">Numerical</option>
+              <option value="FILL_IN_BLANK">Fill in the Blank</option>
+              <option value="SHORT_ANSWER">Short Answer</option>
+              <option value="LONG_ANSWER">Long Answer</option>
             </select>
 
             <select

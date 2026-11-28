@@ -13,6 +13,7 @@ import {
   Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SymbioteToggle } from "@/components/ui/symbiote-toggle";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -402,13 +403,13 @@ export default function CreateExamFromPaperPage() {
 
             {/* Advanced Options */}
             <div className="pt-3 border-t border-ink-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="flex items-center space-x-2 p-3 rounded-control border border-ink-200 bg-surface-sunken/50 text-body-sm">
-                <label className="flex items-center space-x-2 cursor-pointer">
-                  <input
-                    type="checkbox"
+              <div className="flex items-center justify-between gap-2 p-3 rounded-control border border-ink-200 bg-surface-sunken/50 text-body-sm">
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <SymbioteToggle
                     checked={negativeMarking}
-                    onChange={(e) => setNegativeMarking(e.target.checked)}
-                    className="h-4 w-4 rounded border-ink-300 text-brand-600"
+                    ariaLabel="Negative Marking"
+                    width="3.25rem"
+                    onChange={(checked) => setNegativeMarking(checked)}
                   />
                   <span className="font-semibold text-ink-900">Negative Marking</span>
                 </label>
@@ -424,24 +425,24 @@ export default function CreateExamFromPaperPage() {
                 )}
               </div>
 
-              <label className="flex items-center space-x-2.5 p-3 rounded-control border border-ink-200 bg-surface-sunken/50 cursor-pointer text-body-sm">
-                <input
-                  type="checkbox"
-                  checked={randomizeQuestions}
-                  onChange={(e) => setRandomizeQuestions(e.target.checked)}
-                  className="h-4 w-4 rounded border-ink-300 text-brand-600"
-                />
+              <label className="flex items-center justify-between gap-2.5 p-3 rounded-control border border-ink-200 bg-surface-sunken/50 cursor-pointer text-body-sm">
                 <span className="font-semibold text-ink-900">Randomize Questions</span>
+                <SymbioteToggle
+                  checked={randomizeQuestions}
+                  ariaLabel="Randomize Questions"
+                  width="3.25rem"
+                  onChange={(checked) => setRandomizeQuestions(checked)}
+                />
               </label>
 
-              <label className="flex items-center space-x-2.5 p-3 rounded-control border border-ink-200 bg-surface-sunken/50 cursor-pointer text-body-sm">
-                <input
-                  type="checkbox"
-                  checked={randomizeOptions}
-                  onChange={(e) => setRandomizeOptions(e.target.checked)}
-                  className="h-4 w-4 rounded border-ink-300 text-brand-600"
-                />
+              <label className="flex items-center justify-between gap-2.5 p-3 rounded-control border border-ink-200 bg-surface-sunken/50 cursor-pointer text-body-sm">
                 <span className="font-semibold text-ink-900">Randomize Options</span>
+                <SymbioteToggle
+                  checked={randomizeOptions}
+                  ariaLabel="Randomize Options"
+                  width="3.25rem"
+                  onChange={(checked) => setRandomizeOptions(checked)}
+                />
               </label>
             </div>
           </CardContent>

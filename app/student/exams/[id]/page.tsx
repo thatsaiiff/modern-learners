@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { LoadingState } from "@/components/ui/loading-state";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SymbioteAnswerFx } from "@/components/ui/symbiote-answer-fx";
 
 interface OptionItem {
   id: string;
@@ -765,16 +766,17 @@ return (
                         currentQ.type === "multiple_correct"
                       )
                     }
-                    className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-control border-2 p-3.5 text-left transition-colors duration-fast ease-base ${
+                    className={`relative overflow-hidden flex min-h-[52px] w-full items-center justify-between gap-3 rounded-control border-2 p-3.5 text-left transition-colors duration-fast ease-base ${
                       isSelected
                         ? "border-brand-600 bg-brand-50 font-semibold text-brand-950"
                         : "border-ink-200 bg-surface-raised text-ink-900 hover:border-ink-300 hover:bg-surface-sunken"
                     }`}
                   >
-                    <span className="flex min-w-0 items-center gap-3">
+                    <SymbioteAnswerFx selected={Boolean(isSelected)} />
+                    <span className="relative z-10 flex min-w-0 items-center gap-3">
                       <span
                         aria-hidden="true"
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-base text-body-sm font-bold ${
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-base text-body-sm font-bold transition-colors duration-fast ${
                           isSelected ? "bg-brand-600 text-white" : "bg-surface-sunken text-ink-700"
                         }`}
                       >
@@ -784,7 +786,7 @@ return (
                     </span>
 
                     {isSelected && (
-                      <Check className="ml-2 h-5 w-5 shrink-0 text-brand-600" aria-hidden="true" />
+                      <Check className="relative z-10 ml-2 h-5 w-5 shrink-0 text-brand-600" aria-hidden="true" />
                     )}
                   </button>
                 );
@@ -815,13 +817,14 @@ return (
                     type="button"
                     aria-pressed={Boolean(isSelected)}
                     onClick={() => handleTrueFalseSelect(currentQ.questionKey, key === "true")}
-                    className={`min-h-[56px] rounded-control border-2 text-title-sm font-bold transition-colors duration-fast ease-base ${
+                    className={`relative overflow-hidden min-h-[56px] rounded-control border-2 text-title-sm font-bold transition-colors duration-fast ease-base ${
                       isSelected
                         ? "border-brand-600 bg-brand-50 text-brand-950"
                         : "border-ink-200 bg-surface-raised text-ink-700 hover:border-ink-300 hover:bg-surface-sunken"
                     }`}
                   >
-                    {label}
+                    <SymbioteAnswerFx selected={Boolean(isSelected)} />
+                    <span className="relative z-10">{label}</span>
                   </button>
                 );
               })}

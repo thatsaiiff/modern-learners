@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { SymbioteToggle } from "@/components/ui/symbiote-toggle";
 import { SystemConfig } from "@/lib/services/settings.service";
 import { MultiAttemptRule } from "@prisma/client";
 
@@ -388,75 +389,71 @@ export default function AdminSettingsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="p-5 space-y-3">
-              <label className="flex items-center justify-between p-3.5 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
+              <label className="flex items-center justify-between gap-4 p-3.5 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
                 <div>
                   <span className="font-bold text-body-sm text-ink-900 block">Enable Public Leaderboards</span>
                   <span className="text-body-sm text-ink-500">Allow students to view class rankings</span>
                 </div>
-                <input
-                  type="checkbox"
+                <SymbioteToggle
                   checked={config.privacy.leaderboardEnabled}
-                  onChange={(e) =>
+                  ariaLabel="Enable Public Leaderboards"
+                  onChange={(checked) =>
                     setConfig({
                       ...config,
-                      privacy: { ...config.privacy, leaderboardEnabled: e.target.checked },
+                      privacy: { ...config.privacy, leaderboardEnabled: checked },
                     })
                   }
-                  className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
                 />
               </label>
 
-              <label className="flex items-center justify-between p-3.5 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
+              <label className="flex items-center justify-between gap-4 p-3.5 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
                 <div>
                   <span className="font-bold text-body-sm text-ink-900 block">Display Student Names</span>
                   <span className="text-body-sm text-ink-500">Show names instead of masked anonymous IDs</span>
                 </div>
-                <input
-                  type="checkbox"
+                <SymbioteToggle
                   checked={config.privacy.showName}
-                  onChange={(e) =>
+                  ariaLabel="Display Student Names"
+                  onChange={(checked) =>
                     setConfig({
                       ...config,
-                      privacy: { ...config.privacy, showName: e.target.checked },
+                      privacy: { ...config.privacy, showName: checked },
                     })
                   }
-                  className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
                 />
               </label>
 
-              <label className="flex items-center justify-between p-3.5 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
+              <label className="flex items-center justify-between gap-4 p-3.5 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
                 <div>
                   <span className="font-bold text-body-sm text-ink-900 block">Display Roll Numbers</span>
                   <span className="text-body-sm text-ink-500">Show academic roll numbers</span>
                 </div>
-                <input
-                  type="checkbox"
+                <SymbioteToggle
                   checked={config.privacy.showRollNumber}
-                  onChange={(e) =>
+                  ariaLabel="Display Roll Numbers"
+                  onChange={(checked) =>
                     setConfig({
                       ...config,
-                      privacy: { ...config.privacy, showRollNumber: e.target.checked },
+                      privacy: { ...config.privacy, showRollNumber: checked },
                     })
                   }
-                  className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
                 />
               </label>
 
-              <label className="flex items-center justify-between p-3.5 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
+              <label className="flex items-center justify-between gap-4 p-3.5 rounded-control border border-ink-200 cursor-pointer hover:bg-surface-sunken">
                 <div>
                   <span className="font-bold text-body-sm text-ink-900 block">Display Total Marks</span>
                   <span className="text-body-sm text-ink-500">Show accumulated score values</span>
                 </div>
-                <input
-                  type="checkbox"
+                <SymbioteToggle
                   checked={config.privacy.showMarks}
-                  onChange={(e) =>
+                  ariaLabel="Display Total Marks"
+                  onChange={(checked) =>
                     setConfig({
                       ...config,
-                      privacy: { ...config.privacy, showMarks: e.target.checked },
+                      privacy: { ...config.privacy, showMarks: checked },
                     })
                   }
-                  className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
                 />
               </label>
             </CardContent>

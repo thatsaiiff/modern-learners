@@ -66,6 +66,34 @@ textarea,
   -webkit-overflow-scrolling: touch;
 }
 
+/* Symbiote Answer Selection FX — GPU-composited organic ink spread on student option cards */
+.symbiote-answer-fx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.symbiote-answer-wave {
+  position: absolute;
+  inset: -4px -24px -4px -4px;
+  width: calc(100% + 28px);
+  height: calc(100% + 8px);
+  color: rgba(15, 23, 42, 0.08);
+  transform-origin: left center;
+  transform: translateX(-105%) scaleX(0.85);
+  opacity: 0;
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 360ms ease-out;
+}
+
+.symbiote-answer-fx[data-selected="true"] .symbiote-answer-wave {
+  transform: translateX(0) scaleX(1.06);
+  opacity: 1;
+}
+
 /*
  * DESIGN.md section 8: prefers-reduced-motion is mandatory, and reduced motion
  * is a supported mode rather than a degraded one.

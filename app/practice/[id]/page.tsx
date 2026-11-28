@@ -21,6 +21,7 @@ import { Modal } from "@/components/ui/modal";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SymbioteAnswerFx } from "@/components/ui/symbiote-answer-fx";
 
 interface DeliveredQuestion {
   questionIndex: number;
@@ -641,22 +642,23 @@ export default function PracticeRunnerPage() {
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => toggleOption(currentQ.questionIndex, currentQ.type, opt.id)}
-                    className={`flex min-h-[52px] w-full items-start gap-3 rounded-control border-2 p-3.5 text-left transition-colors duration-fast ease-base disabled:cursor-not-allowed disabled:opacity-60 ${
+                    className={`relative overflow-hidden flex min-h-[52px] w-full items-start gap-3 rounded-control border-2 p-3.5 text-left transition-colors duration-fast ease-base disabled:cursor-not-allowed disabled:opacity-60 ${
                       isSelected
                         ? "border-brand-600 bg-brand-50 font-semibold text-brand-950"
                         : "border-ink-200 bg-surface-raised text-ink-900 hover:border-ink-300 hover:bg-surface-sunken"
                     }`}
                   >
+                    <SymbioteAnswerFx selected={isSelected} />
                     <span
                       aria-hidden="true"
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center border-2 ${
+                      className={`relative z-10 mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center border-2 transition-colors duration-fast ${
                         currentQ.type === "multiple_correct" ? "rounded-base" : "rounded-pill"
                       } ${isSelected ? "border-brand-600 bg-brand-600" : "border-ink-300"}`}
                     >
                       {isSelected && <Check className="h-3.5 w-3.5 text-white" />}
                     </span>
                     <span
-                      className="min-w-0 flex-1 text-body leading-snug [&_b]:font-bold [&_p]:my-1"
+                      className="relative z-10 min-w-0 flex-1 text-body leading-snug [&_b]:font-bold [&_p]:my-1"
                       dangerouslySetInnerHTML={{ __html: opt.text }}
                     />
                   </button>
@@ -682,13 +684,14 @@ export default function PracticeRunnerPage() {
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => toggleOption(currentQ.questionIndex, "true_false", val)}
-                    className={`min-h-[56px] rounded-control border-2 text-title-sm font-bold capitalize transition-colors duration-fast ease-base disabled:cursor-not-allowed disabled:opacity-60 ${
+                    className={`relative overflow-hidden min-h-[56px] rounded-control border-2 text-title-sm font-bold capitalize transition-colors duration-fast ease-base disabled:cursor-not-allowed disabled:opacity-60 ${
                       isSelected
                         ? "border-brand-600 bg-brand-50 text-brand-950"
                         : "border-ink-200 bg-surface-raised text-ink-700 hover:border-ink-300 hover:bg-surface-sunken"
                     }`}
                   >
-                    {val}
+                    <SymbioteAnswerFx selected={isSelected} />
+                    <span className="relative z-10">{val}</span>
                   </button>
                 );
               })}

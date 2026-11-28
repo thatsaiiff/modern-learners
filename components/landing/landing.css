@@ -786,6 +786,9 @@
   justify-content: flex-end;
   padding-top: calc(4.25rem + env(safe-area-inset-top));
   padding-bottom: var(--lg-pad-bottom);
+  background-image:
+    radial-gradient(ellipse 75% 55% at 72% 28%, rgba(201, 169, 98, 0.09), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 18% 72%, rgba(99, 102, 241, 0.08), transparent 70%);
   overflow: hidden;
 }
 

@@ -4,7 +4,6 @@ import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  GraduationCap,
   LogOut,
   BookOpen,
   Award,
@@ -100,8 +99,12 @@ export function StudentShell({ session, children }: StudentShellProps) {
             href="/student"
             className="flex min-w-0 items-center gap-2.5 transition-opacity duration-fast ease-base hover:opacity-90 sm:gap-3"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-600 text-white">
-              <GraduationCap className="h-5 w-5" aria-hidden="true" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-600 text-white shadow-lifted">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <path d="M2 12.5 9 2l7 10.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="M4.6 12.5h8.8" stroke="currentColor" strokeWidth="1.5" />
+                <circle cx="9" cy="15" r="1.4" fill="currentColor" />
+              </svg>
             </div>
             <div className="min-w-0 flex-1">
               <span className="block truncate text-body font-bold leading-tight text-ink-900 sm:max-w-[300px]">
