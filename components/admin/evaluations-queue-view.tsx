@@ -29,7 +29,32 @@ export function EvaluationsQueueView({ items }: EvaluationsQueueViewProps) {
   const [filter, setFilter] = useState<"all" | "with_ai" | "needs_ai">("all");
   const [selectedExam, setSelectedExam] = useState<string>("all");
   const [evaluatingId, setEvaluatingId] = useState<string | null>(null);
+  const [batchProcessing, setBatchProcessing] = useState(false);
   const [reviewSubmissionId, setReviewSubmissionId] = useState<string | null>(null);
+
+  const needsAiCount = items.filter((i) => !i.hasAIProposal).length;
+
+  const handleBatchProcess = async () => {
+    try {
+      setBatchProcessing(true);
+      const res = await fetch("/api/admin/evaluations/process-pending", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error("Batch AI run failed", data.error || "Please try again.");
+        return;
+      }
+      const { evaluatedCount, failedCount } = data.data;
+      toast.success(
+        `Processed ${evaluatedCount} submission${evaluatedCount === 1 ? "" : "s"}`,
+        failedCount > 0 ? `${failedCount} failed — check OmniRoute status.` : "All proposals ready for review."
+      );
+      router.refresh();
+    } catch {
+      toast.error("Batch AI run failed", "Network error while contacting server.");
+    } finally {
+      setBatchProcessing(false);
+    }
+  };
 
   const exams = useMemo(() => {
     const map = new Map<string, string>();
@@ -84,7 +109,20 @@ export function EvaluationsQueueView({ items }: EvaluationsQueueViewProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {needsAiCount > 0 && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              isLoading={batchProcessing}
+              loadingLabel="Processing AI batch"
+              onClick={handleBatchProcess}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-brand-600" />
+              Process Pending with AI ({needsAiCount})
+            </Button>
+          )}
           <Badge variant={items.length > 0 ? "warning" : "success"}>
             {items.length} Pending Review{items.length === 1 ? "" : "s"}
           </Badge>

@@ -13,6 +13,8 @@ import {
   CalendarCheck2,
   NotebookPen,
   ClipboardList,
+  ListChecks,
+  Sparkles,
 } from "lucide-react";
 import { StudentSessionPayload } from "@/lib/auth/types";
 import {
@@ -39,6 +41,8 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   CalendarCheck2,
   NotebookPen,
   ClipboardList,
+  ListChecks,
+  Sparkles,
 };
 
 export function StudentShell({ session, children }: StudentShellProps) {

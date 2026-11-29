@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { Hero3DBook } from "./hero-3d-book";
 import {
   ClipboardList,
   ListChecks,
@@ -80,52 +81,49 @@ function Reveal({
 export function Hero() {
   return (
     <section className="lg-hero" aria-labelledby="hero-title">
-      {/* Abstract editorial composition. The repository contains no raster
-          imagery — no `public/`, no image files, no `next/image` usage — so the
-          hero art is built from layered panels, a horizon rule and the page
-          grain. Decorative, therefore hidden from assistive technology. */}
       <div className="lg-hero-art" aria-hidden="true">
-        <div className="lg-hero-panel" />
-        <div className="lg-hero-panel" />
-        <div className="lg-hero-panel" />
         <div className="lg-hero-horizon" />
       </div>
 
       <div className="lg-container">
         <div className="lg-hero-body">
-          <div className="lg-hero-copy">
-            <div className="lg-hero-anim" style={{ ["--lg-hero-delay" as string]: 0 }}>
-              <Eyebrow>Academic Management &amp; Examination Platform</Eyebrow>
+          <div className="lg-hero-left">
+            <div className="lg-hero-copy">
+              <div className="lg-hero-anim" style={{ ["--lg-hero-delay" as string]: 0 }}>
+                <Eyebrow>Academic Management &amp; Examination Platform</Eyebrow>
+              </div>
+
+              <h1
+                id="hero-title"
+                className="lg-display lg-display-hero lg-hero-title lg-hero-anim"
+                style={{ ["--lg-hero-delay" as string]: 1 }}
+              >
+                <span className="lg-display-word">Examinations,</span>
+                <span className="lg-display-word">
+                  practice <span className="lg-hero-accent">and</span>
+                </span>
+                <span className="lg-display-word lg-hero-gold">progress.</span>
+              </h1>
             </div>
 
-            <h1
-              id="hero-title"
-              className="lg-display lg-display-hero lg-hero-title lg-hero-anim"
-              style={{ ["--lg-hero-delay" as string]: 1 }}
+            <div
+              className="lg-hero-actions lg-hero-anim"
+              style={{ ["--lg-hero-delay" as string]: 2 }}
             >
-              {/* Explicit per-line spans. A display headline must not be left to
-                  wrap by itself: at 12.5vw an auto-wrapped line breaks in a
-                  different place at every width, and mid-word breaks are
-                  guaranteed on a 360px phone. Controlling the breaks is what makes
-                  the composition identical from 360px to 1920px. */}
-              <span className="lg-display-word">Examinations,</span>
-              <span className="lg-display-word">
-                practice <span className="lg-hero-accent">and</span>
-              </span>
-              <span className="lg-display-word lg-hero-gold">progress.</span>
-            </h1>
+              <div className="lg-hero-ctas">
+                <Link href={STUDENT_LOGIN.href} className="lg-cta lg-cta-primary">
+                  {STUDENT_LOGIN.label}
+                  <ArrowRight className="lg-cta-arrow h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
           </div>
 
           <div
-            className="lg-hero-actions lg-hero-anim"
+            className="lg-hero-visual lg-hero-anim"
             style={{ ["--lg-hero-delay" as string]: 2 }}
           >
-            <div className="lg-hero-ctas">
-              <Link href={STUDENT_LOGIN.href} className="lg-cta lg-cta-primary">
-                {STUDENT_LOGIN.label}
-                <ArrowRight className="lg-cta-arrow h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
+            <Hero3DBook />
           </div>
         </div>
       </div>

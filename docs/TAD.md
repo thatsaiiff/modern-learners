@@ -2244,3 +2244,21 @@ Create HTML → Upload HTML → Parse → Assign → Student takes exam → Auto
 It should define the exact HTML structure, metadata, question IDs, options, correct answers, marks, topics, difficulty, future subjective questions, images, and randomization rules.
 
 Once we have that, you can give PRD + TAD + HTML Format Specification to OpenCode and tell it to first architect the project, rather than blindly start coding.
+
+---
+
+# Technical Architecture Addendum — V2 Expansion (November 2026)
+
+## 99. V2 Subsystems & Data Models
+- **Auth Surface Separation**: `/staff` (`app/staff/page.tsx`) renders `AdminLoginPage` directly while keeping public `PUBLIC_AUTH_NAV` free of administrative URLs.
+- **Syllabus Mastery Engine (`SyllabusPlan`, `SyllabusTopic`)**:
+  - `SyllabusTopicStatus`: `NOT_STARTED | UNDERSTAND | LEARN | TEST | REPEAT | COMPLETED | HIGHLY_DOUBTFUL | NEEDS_IMPROVEMENT | NOT_UNDERSTOOD`.
+  - Vision ingestion flows through `aiGateway.generateStructured` (`MODEL_ROUTES.VISION`) with a strict Zod schema and text-line fallback parser.
+  - Socratic ULTR scheduler calculates priority weights (`NOT_UNDERSTOOD=100`, `HIGHLY_DOUBTFUL=90`, `NEEDS_IMPROVEMENT=75`, `NOT_STARTED=60`, `UNDERSTAND/LEARN/TEST/REPEAT=40`) and assigns concrete dates/time slots before `examTargetDate`.
+- **AI Student Tutor (`StudentTutorMessage`)**:
+  - Persists multi-turn student chat history with `totalTokens` and `estimatedCostUsd` accounting.
+  - Guarded by `ai-quota.service.ts` reading `AI_PRACTICE_QUOTA_CONFIG` in `SystemSetting`.
+  - Enriches replies with matched Class 6–10 YouTube study/revision resources via `youtube-study.service.ts`.
+- **Question-Level Correction & Batch Evaluation**:
+  - `question-mark-correction.service.ts` preserves the invariant that `AIEvaluation.proposedMarks` is read-only advisory data while `AttemptAnswer.marksAwarded` / `TeacherEvaluationReview.officialMarks` drive official recalculated `Result` rows.
+  - `evaluation-queue.service.ts` + `/api/admin/evaluations/process-pending` drain pending subjective items without weakening teacher-review publication gates.

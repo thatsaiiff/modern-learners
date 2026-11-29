@@ -15,11 +15,18 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { SymbioteToggle } from "@/components/ui/symbiote-toggle";
 import { SystemConfig } from "@/lib/services/settings.service";
+import type { AiQuotaConfig } from "@/lib/services/ai-quota.service";
 import { MultiAttemptRule } from "@prisma/client";
 
 export default function AdminSettingsPage() {
   const [activeTab, setActiveTab] = useState<"general" | "grading" | "examRules" | "privacy">("general");
   const [config, setConfig] = useState<SystemConfig | null>(null);
+  const [aiQuota, setAiQuota] = useState<AiQuotaConfig>({
+    quotasEnabled: true,
+    dailyTutorLimit: 25,
+    dailySyllabusUploadsLimit: 5,
+    monthlyBudgetUsd: 25,
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
@@ -29,13 +36,24 @@ export default function AdminSettingsPage() {
     async function loadSettings() {
       try {
         setIsLoading(true);
-        const res = await fetch("/api/admin/settings");
+        const [res, aiRes] = await Promise.all([
+          fetch("/api/admin/settings"),
+          fetch("/api/admin/ai-usage"),
+        ]);
         const data = await res.json();
         if (!res.ok || !data.success) {
           throw new Error(data.error || "Could not load settings.");
         }
         setErrorMsg(null);
         setConfig(data.settings);
+        try {
+          const aiJson = await aiRes.json();
+          if (aiRes.ok && aiJson.success && aiJson.data?.config) {
+            setAiQuota(aiJson.data.config);
+          }
+        } catch {
+          // Non-fatal: defaults remain displayed
+        }
       } catch (err) {
         // Rendered as a banner below. Without this the page would show an EMPTY
         // configuration form, which reads as "everything is set to nothing" and
@@ -57,15 +75,28 @@ export default function AdminSettingsPage() {
       setErrorMsg(null);
       setSaveSuccess(null);
 
-      const res = await fetch("/api/admin/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(config),
-      });
+      const [res, aiRes] = await Promise.all([
+        fetch("/api/admin/settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(config),
+        }),
+        fetch("/api/admin/ai-usage", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(aiQuota),
+        }),
+      ]);
 
       const data = await res.json();
       if (!res.ok || !data.success) {
         setErrorMsg(data.error || "Failed to update settings.");
+        setIsSaving(false);
+        return;
+      }
+      if (!aiRes.ok) {
+        const aiErr = await aiRes.json().catch(() => ({}));
+        setErrorMsg(aiErr.error || "Saved system rules, but AI quota save failed.");
         setIsSaving(false);
         return;
       }
@@ -376,7 +407,7 @@ export default function AdminSettingsPage() {
                 </div>
               </div>
 
-              <div className="pt-2">
+              <div className="pt-2 space-y-4">
                 <div className="p-4 rounded-control border border-ink-200 bg-surface-sunken flex items-center justify-between gap-4">
                   <div className="space-y-0.5">
                     <span className="text-body-sm font-bold text-ink-900 block">
@@ -399,6 +430,76 @@ export default function AdminSettingsPage() {
                       })
                     }
                   />
+                </div>
+
+                <div className="p-4 rounded-control border border-ink-200 bg-surface-sunken space-y-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <span className="text-body-sm font-bold text-ink-900 block">
+                        Enforce Per-Student AI Quotas (Phase AI-01K)
+                      </span>
+                      <span className="text-label text-ink-500 block">
+                        Rate-limit daily student AI Tutor questions &amp; syllabus uploads via OmniRoute
+                      </span>
+                    </div>
+                    <SymbioteToggle
+                      checked={aiQuota.quotasEnabled}
+                      ariaLabel="Enforce per-student AI quotas"
+                      onChange={(checked) => setAiQuota({ ...aiQuota, quotasEnabled: checked })}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-label font-bold text-ink-700 mb-1">
+                        Daily Tutor Queries / Student
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={500}
+                        value={aiQuota.dailyTutorLimit}
+                        onChange={(e) =>
+                          setAiQuota({ ...aiQuota, dailyTutorLimit: parseInt(e.target.value, 10) || 25 })
+                        }
+                        className="h-11 w-full rounded-control border px-3 font-mono text-body-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-label font-bold text-ink-700 mb-1">
+                        Daily Syllabus Uploads / Student
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={aiQuota.dailySyllabusUploadsLimit}
+                        onChange={(e) =>
+                          setAiQuota({
+                            ...aiQuota,
+                            dailySyllabusUploadsLimit: parseInt(e.target.value, 10) || 5,
+                          })
+                        }
+                        className="h-11 w-full rounded-control border px-3 font-mono text-body-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-label font-bold text-ink-700 mb-1">
+                        Monthly AI Budget Cap (USD)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={5000}
+                        step="1"
+                        value={aiQuota.monthlyBudgetUsd}
+                        onChange={(e) =>
+                          setAiQuota({ ...aiQuota, monthlyBudgetUsd: parseFloat(e.target.value) || 25 })
+                        }
+                        className="h-11 w-full rounded-control border px-3 font-mono text-body-sm"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             </CardContent>

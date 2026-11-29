@@ -52,6 +52,16 @@ interface AdminAnalyticsOverviewData {
 export default function AdminAnalyticsPage() {
   const [data, setData] = useState<AdminAnalyticsOverviewData | null>(null);
   const [attentionStudents, setAttentionStudents] = useState<StudentAttentionProfile[]>([]);
+  const [aiUsage, setAiUsage] = useState<{
+    currentMonthSpendUsd: number;
+    config: { monthlyBudgetUsd: number; dailyTutorLimit: number };
+    budgetUtilizationPercent: number;
+    totalEvaluationCalls: number;
+    totalTutorMessages: number;
+    totalTutorTokens: number;
+    totalSyllabusPlans: number;
+    omnirouteConfigured: boolean;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   /**
    * Load failure, surfaced rather than swallowed.
@@ -69,13 +79,20 @@ export default function AdminAnalyticsPage() {
     async function loadAnalytics() {
       try {
         setIsLoading(true);
-        const [ovRes, attRes] = await Promise.all([
+        const [ovRes, attRes, aiRes] = await Promise.all([
           fetch("/api/analytics/admin/overview"),
           fetch("/api/analytics/admin/needs-attention"),
+          fetch("/api/admin/ai-usage"),
         ]);
 
         const ovData = await ovRes.json();
         const attData = await attRes.json();
+        let aiJson: { success?: boolean; data?: typeof aiUsage } = {};
+        try {
+          aiJson = await aiRes.json();
+        } catch {
+          aiJson = {};
+        }
 
         if (!ovRes.ok || !ovData.success) {
           throw new Error(ovData.error || "Could not load the analytics overview.");
@@ -86,6 +103,7 @@ export default function AdminAnalyticsPage() {
         // The needs-attention list is supplementary: a failure here must not blank
         // out the overview, which is the load-bearing part of this page.
         if (attData.success) setAttentionStudents(attData.students);
+        if (aiJson.success && aiJson.data) setAiUsage(aiJson.data);
       } catch (err) {
         setLoadError(err instanceof Error ? err.message : "Could not load analytics.");
       } finally {
@@ -348,6 +366,57 @@ export default function AdminAnalyticsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* AI Cost Accounting & OmniRoute Quota Analytics (Phase AI-01K) */}
+      {aiUsage && (
+        <Card>
+          <CardHeader className="p-5 border-b border-ink-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <CardTitle className="text-body-md font-bold flex items-center">
+              <Sparkles className="h-4 w-4 mr-2 text-brand-600" />
+              OmniRoute AI Cost &amp; Quota Accounting
+            </CardTitle>
+            <Badge variant={aiUsage.omnirouteConfigured ? "success" : "warning"}>
+              {aiUsage.omnirouteConfigured ? "OmniRoute Connected" : "OmniRoute Key Not Set"}
+            </Badge>
+          </CardHeader>
+          <CardContent className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div>
+              <p className="text-label font-semibold uppercase text-ink-500">Month AI Spend</p>
+              <p className="text-title-lg font-extrabold text-ink-900 tabular-nums mt-1">
+                ${aiUsage.currentMonthSpendUsd.toFixed(2)}
+              </p>
+              <p className="text-label text-ink-500">
+                {aiUsage.budgetUtilizationPercent}% of ${aiUsage.config.monthlyBudgetUsd} budget
+              </p>
+            </div>
+            <div>
+              <p className="text-label font-semibold uppercase text-ink-500">AI Evaluations</p>
+              <p className="text-title-lg font-extrabold text-brand-600 tabular-nums mt-1">
+                {aiUsage.totalEvaluationCalls}
+              </p>
+              <p className="text-label text-ink-500">Subjective proposals</p>
+            </div>
+            <div>
+              <p className="text-label font-semibold uppercase text-ink-500">AI Tutor Replies</p>
+              <p className="text-title-lg font-extrabold text-ink-900 tabular-nums mt-1">
+                {aiUsage.totalTutorMessages}
+              </p>
+              <p className="text-label text-ink-500">
+                {aiUsage.totalTutorTokens.toLocaleString()} tokens used
+              </p>
+            </div>
+            <div>
+              <p className="text-label font-semibold uppercase text-ink-500">Syllabus Plans</p>
+              <p className="text-title-lg font-extrabold text-success-fg tabular-nums mt-1">
+                {aiUsage.totalSyllabusPlans}
+              </p>
+              <p className="text-label text-ink-500">
+                Quota: {aiUsage.config.dailyTutorLimit}/day per student
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

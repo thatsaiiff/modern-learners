@@ -179,6 +179,20 @@ export const STUDENT_NAV: NavItem[] = [
     surfaces: ["mobile", "desktop"],
   },
   {
+    key: "syllabus",
+    label: "Syllabus",
+    href: "/student/syllabus",
+    icon: "ListChecks",
+    surfaces: ["mobile-bar", "desktop"],
+  },
+  {
+    key: "tutor",
+    label: "AI Tutor",
+    href: "/student/tutor",
+    icon: "Sparkles",
+    surfaces: ["mobile-bar", "desktop"],
+  },
+  {
     key: "attendance",
     label: "Attendance",
     href: "/student/attendance",

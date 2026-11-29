@@ -1337,3 +1337,43 @@ Then we can give all three to OpenCode.
 That will dramatically reduce the chance of OpenCode creating a beautiful-looking website whose underlying exam/result architecture becomes impossible to maintain later.
 
 And yes: with your existing OpenCode + OmniRoute setup, this is absolutely a reasonable project to build with an AI coding agent. The key is to have the architecture and contracts defined first, rather than relying on the agent to invent the system while coding.
+
+---
+
+# V2 Product Expansion (Updated November 2026)
+
+## 11. Security, Portal Routing & Liquid Glass Experience (UI v2)
+- **Single Public Portal Entry**: Public landing page showcases a futuristic interactive 3D WebGL Book hero alongside a single high-contrast `Login` CTA (`/auth/student-login`). All staff/admin entry links are removed from public landing navigation.
+- **Hidden Staff Endpoint (`/staff`)**: Faculty and administrators sign in via dedicated route `/staff` (or `/auth/admin-login`) with strict server-side HTTP-only session gating.
+- **Dual Dark & Light Liquid Glass System**: System supports dark obsidian aurora (`default`) and clean light academic frosted glass, controlled everywhere via a persistent `<SymbioteToggle>` theme switcher (`Dark` / `Light`), React Bits shimmer/specular buttons (`.rb-btn`), and organic Symbiote ink-spread option animations.
+
+## 12. End-to-End Student Mastery System (Socratic ULTR Loop)
+Instead of passive rote memorization, Modern Learners guides students from initial topic intake through exam readiness using the **Socratic ULTR Mastery Cycle**:
+1. **Inquire (Socratic *Elenchus*)**: Before diving into passive notes, students surface what they actually know and uncover gaps via AI Tutor diagnostic "Why?" prompts.
+2. **Understand**: First-principles explanation paired with topic-matched **YouTube Study & Revision** videos and syllabus breakdown.
+3. **Learn & Teach Back (Feynman Synthesis)**: Students synthesize notes in their own words and tag topics accurately (`Completed`, `Highly Doubtful`, `Needs Improvement`, `Not Understood`).
+4. **Test (Active Retrieval)**: Attempt topic-focused questions in the isolated Practice domain or assigned live exams.
+5. **Evaluate & Repeat (Spaced Repetition)**: Topics flagged `Not Understood`, `Highly Doubtful`, or `Needs Improvement` are prioritized into automated **Day +1 → Day +3 → Day +7 → Pre-Exam** review slots until mastery.
+
+## 13. Syllabus Image Uploader, Completion Tracker & Smart Study Planner
+- **Multimodal Syllabus Ingestion**: Students upload an image (or paste text) of their school/tuition syllabus; **OmniRoute Vision (`auto/vision`)** extracts units, chapters, and individual topics into a persistent `SyllabusPlan` & `SyllabusTopic` checklist.
+- **Topic Health Tracking**:
+  - Live **Completion Rate (%)** & **Topics Left** metrics.
+  - Explicit doubt tagging by the student: `Completed`, `Understood`, `Needs Improvement`, `Highly Doubtful`, `Not Understood`.
+- **Automated Schedule Assignment (Day, Date & Time)**:
+  - Students specify an optional `Exam Target Date` and daily study minutes (`e.g. 60 min/day`).
+  - The planner assigns concrete **calendar dates, weekday labels, and time blocks** (`e.g., Tue, Dec 2 · 6:00 PM – 6:45 PM`), scheduling `Not Understood` and `Highly Doubtful` topics earliest with spaced `Repeat` intervals.
+
+## 14. AI Doubt Solver Chatbot, YouTube Study Revision & Help Hub (`/student/tutor`)
+- **OmniRoute-Powered Student AI Tutor**: Context-aware Socratic & Direct tutoring chatbot powered by OmniRoute (`OMNIROUTE_BASE_URL` / `OMNIROUTE_API_KEY`), pre-loaded with the student's class (6–10), subject, and syllabus status (`Highly Doubtful` / `Not Understood` quick chips).
+- **Topic-Matched YouTube Study & Revision Feeds**: Curated Class 6–10 Mathematics, Physics, Chemistry, Biology, and Computer Applications (BlueJ/Java) revision video playlists & quick search cards linked directly to syllabus topics and AI tutor answers.
+- **Help & Exam Readiness Guide**: Built-in exam rules guide, PIN/check-in help, and troubleshooting FAQ.
+
+## 15. AI Cost Accounting, Per-Student Quotas & Evaluation Queue Worker
+- **Student AI Quotas (`AI_PRACTICE_QUOTA_CONFIG`)**: Admin-configurable daily AI tutor/syllabus query caps and monthly budget monitoring surfaced in `/admin/settings` and `/admin/analytics`.
+- **Cross-Exam Teacher Evaluation Queue (`/admin/evaluations`) & Batch Worker**: Teachers review pending subjective answers across all exams in one workspace, run single or batch AI evaluation jobs (`POST /api/admin/evaluations/process-pending`), and adjust per-question marks (`PATCH /api/admin/results/[id]/questions/[questionId]/marks`). AI proposals remain strictly advisory until explicit teacher sign-off.
+
+## 16. Post-Web Native Android APK Roadmap (Phase 9)
+After web stabilization:
+- Package the production platform via **Capacitor** into a dedicated **Modern Learners Android APK** for students.
+- Native device capabilities: Camera integration for direct syllabus & handwritten answer sheet capture, local reminder notifications for assigned syllabus study dates/times, offline exam/answer draft persistence sync, and Android App Links for fast deep navigation.

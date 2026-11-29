@@ -210,6 +210,9 @@ model Student {
   ownedPracticePapers PracticePaper[]     @relation("StudentPracticeOwner")
   practiceAttempts    PracticeAttempt[]   @relation("StudentPracticeAttempts")
   practiceResults     PracticeResult[]    @relation("StudentPracticeResults")
+  syllabusPlans       SyllabusPlan[]      @relation("StudentSyllabusPlans")
+  syllabusTopics      SyllabusTopic[]     @relation("StudentSyllabusTopics")
+  tutorMessages       StudentTutorMessage[] @relation("StudentTutorMessages")
 
   @@index([status])
 }
@@ -1104,4 +1107,82 @@ model SubmissionMapping {
 
   @@unique([submissionId, extractionId])
   @@index([extractionId])
+}
+
+// ============================================================================
+// SYLLABUS MASTERY PLANNER & SOCRATIC ULTR TRACKER
+// ============================================================================
+
+enum SyllabusTopicStatus {
+  NOT_STARTED
+  UNDERSTAND
+  LEARN
+  TEST
+  REPEAT
+  COMPLETED
+  HIGHLY_DOUBTFUL
+  NEEDS_IMPROVEMENT
+  NOT_UNDERSTOOD
+}
+
+model SyllabusPlan {
+  id             String          @id @default(uuid())
+  studentId      String
+  title          String
+  subjectName    String
+  examTargetDate DateTime?
+  dailyMinutes   Int             @default(60)
+  sourceMimeType String?
+  rawExtraction  Json?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  student        Student         @relation("StudentSyllabusPlans", fields: [studentId], references: [id], onDelete: Cascade)
+  topics         SyllabusTopic[]
+
+  @@index([studentId])
+}
+
+model SyllabusTopic {
+  id               String              @id @default(uuid())
+  planId           String
+  studentId        String
+  unitName         String?
+  title            String
+  orderIndex       Int                 @default(0)
+  status           SyllabusTopicStatus @default(NOT_STARTED)
+  currentStage     String              @default("INQUIRE") // INQUIRE | UNDERSTAND | LEARN | TEST | REPEAT
+  assignedDate     DateTime?
+  assignedTimeSlot String?             // e.g. "06:00 PM - 06:45 PM"
+  estimatedMinutes Int                 @default(45)
+  studentNotes     String?
+  youtubeQuery     String?
+  socraticPrompt   String?
+  completedAt      DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  plan             SyllabusPlan        @relation(fields: [planId], references: [id], onDelete: Cascade)
+  student          Student             @relation("StudentSyllabusTopics", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([planId, orderIndex])
+  @@index([studentId, status])
+}
+
+model StudentTutorMessage {
+  id               String   @id @default(uuid())
+  studentId        String
+  topicId          String?
+  role             String   // "user" | "assistant"
+  mode             String   @default("SOCRATIC") // "SOCRATIC" | "DIRECT"
+  content          String
+  youtubeQueries   Json?
+  modelName        String?
+  totalTokens      Int?
+  estimatedCostUsd Float?
+  createdAt        DateTime @default(now())
+
+  student          Student  @relation("StudentTutorMessages", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
 }
