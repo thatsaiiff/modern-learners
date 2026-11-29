@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { SymbioteToggle } from "@/components/ui/symbiote-toggle";
 import { LoadingState } from "@/components/ui/loading-state";
+import { MarkdownProse } from "@/components/ui/markdown-prose";
 import { useToast } from "@/components/ui/toast";
 import type { StudyVideoResource } from "@/lib/services/youtube-study.service";
 
@@ -303,9 +304,13 @@ export default function StudentTutorHubPage() {
                       <div className="flex items-center justify-between gap-2 text-label font-bold uppercase text-ink-500">
                         <span>{m.role === "user" ? "You" : `AI Mentor • ${m.mode}`}</span>
                       </div>
-                      <div className="whitespace-pre-wrap text-body-sm text-ink-900 leading-relaxed">
-                        {m.content}
-                      </div>
+                      {m.role === "assistant" ? (
+                        <MarkdownProse content={m.content} />
+                      ) : (
+                        <div className="whitespace-pre-wrap text-body-sm text-ink-900 leading-relaxed">
+                          {m.content}
+                        </div>
+                      )}
                       {m.role === "assistant" && m.youtubeQueries && m.youtubeQueries.length > 0 && (
                         <div className="pt-2 border-t border-ink-100 flex flex-wrap gap-2">
                           {m.youtubeQueries.slice(0, 2).map((vid) => (

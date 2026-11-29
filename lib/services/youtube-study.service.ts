@@ -127,6 +127,16 @@ const CURATED_RESOURCES: Array<Omit<StudyVideoResource, "embedUrl"> & { keywords
   },
 ];
 
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+}
+
 export async function searchStudyVideos(params: {
   query?: string;
   subject?: string;
@@ -154,11 +164,13 @@ export async function searchStudyVideos(params: {
           .filter((item) => item.id?.videoId)
           .map((item) => ({
             id: `yt-${item.id!.videoId}`,
-            title: item.snippet?.title ?? q,
-            channelTitle: item.snippet?.channelTitle ?? "YouTube Study Video",
+            title: decodeHtmlEntities(item.snippet?.title ?? q),
+            channelTitle: decodeHtmlEntities(item.snippet?.channelTitle ?? "YouTube Study Video"),
             subject: subject || "Study Revision",
             topicTag: q,
-            description: item.snippet?.description ?? "Recommended study & revision video.",
+            description: decodeHtmlEntities(
+              item.snippet?.description ?? "Recommended study & revision video."
+            ),
             watchUrl: `https://www.youtube.com/watch?v=${item.id!.videoId}`,
             embedUrl: `https://www.youtube-nocookie.com/embed/${item.id!.videoId}`,
             revisionChecklist: [
