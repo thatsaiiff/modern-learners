@@ -294,7 +294,7 @@ export const PUBLIC_NAV: NavItem[] = [
 export const PUBLIC_AUTH_NAV: NavItem[] = [
   {
     key: "student-login",
-    label: "Student Login",
+    label: "Login",
     href: "/auth/student-login",
     icon: "GraduationCap",
     surfaces: ["public"],
@@ -303,9 +303,9 @@ export const PUBLIC_AUTH_NAV: NavItem[] = [
   {
     key: "staff-login",
     label: "Staff Login",
-    href: "/auth/admin-login",
+    href: "/staff",
     icon: "ShieldCheck",
-    surfaces: ["public"],
+    surfaces: [],
     match: "exact",
   },
 ];

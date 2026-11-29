@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PUBLIC_AUTH_NAV, PUBLIC_NAV, isNavItemActive } from "@/components/navigation/manifest";
 import { usePathname } from "next/navigation";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 /**
  * Public landing navigation: a transparent header over the hero, plus a
@@ -180,7 +181,6 @@ export function LandingNav() {
 
   const sections = PUBLIC_NAV;
   const studentLogin = PUBLIC_AUTH_NAV.find((i) => i.key === "student-login")!;
-  const staffLogin = PUBLIC_AUTH_NAV.find((i) => i.key === "staff-login")!;
 
   return (
     <>
@@ -223,6 +223,7 @@ export function LandingNav() {
             </nav>
 
             <div className="lg-header-actions">
+              <ThemeToggle compact />
               <Link href={studentLogin.href} className="lg-cta lg-cta-primary lg-header-cta">
                 {studentLogin.label}
               </Link>
@@ -320,7 +321,7 @@ export function LandingNav() {
           </nav>
 
           <div className="lg-menu-foot">
-            <span>Classes 6–10 · Science &amp; Maths</span>
+            <ThemeToggle />
             <span style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
               <Link
                 href={studentLogin.href}
@@ -329,14 +330,6 @@ export function LandingNav() {
                 tabIndex={open ? 0 : -1}
               >
                 {studentLogin.label}
-              </Link>
-              <Link
-                href={staffLogin.href}
-                className="lg-menu-cta"
-                onClick={close}
-                tabIndex={open ? 0 : -1}
-              >
-                {staffLogin.label}
               </Link>
             </span>
           </div>

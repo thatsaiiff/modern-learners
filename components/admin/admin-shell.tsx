@@ -32,6 +32,7 @@ import {
   type NavItem,
 } from "@/components/navigation/manifest";
 import { useToast } from "@/components/ui/toast";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 interface AdminShellProps {
   session: AdminSessionPayload;
@@ -179,9 +180,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
 
   const navLinkClasses = (isActive: boolean) =>
     `flex min-h-[44px] items-center gap-3 rounded-control px-3.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
-      isActive
-        ? "bg-indigo-500/20 font-bold text-indigo-200 border border-indigo-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
-        : "text-slate-300 hover:bg-white/10 hover:text-white"
+      isActive ? "ml-nav-active" : "ml-nav-link"
     }`;
 
   const brandMark = (
@@ -197,7 +196,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       {/* Mobile app bar */}
-      <header className="sticky top-0 z-40 flex h-15 items-center justify-between border-b border-white/10 bg-[#090d1c]/75 backdrop-blur-2xl px-4 md:hidden">
+      <header className="ml-glass-shell sticky top-0 z-40 flex h-15 items-center justify-between border-b px-4 md:hidden">
         <div className="flex min-w-0 items-center gap-2.5">
           {brandMark}
           <div className="min-w-0">
@@ -210,7 +209,9 @@ export function AdminShell({ session, children }: AdminShellProps) {
           </div>
         </div>
 
-        <button
+        <div className="flex items-center gap-1.5">
+          <ThemeToggle compact />
+          <button
           ref={toggleRef}
           type="button"
           onClick={() => setIsMobileDrawerOpen((open) => !open)}
@@ -227,6 +228,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
             <Menu className="h-6 w-6" aria-hidden="true" />
           )}
         </button>
+        </div>
       </header>
 
       {/* Mobile drawer */}
@@ -248,7 +250,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
             role="dialog"
             aria-modal="true"
             aria-label="Admin navigation"
-            className="relative z-10 flex max-h-full w-72 max-w-[85vw] animate-drawer-in flex-col justify-between border-r border-white/10 bg-[#090d1c]/90 backdrop-blur-2xl p-4 shadow-overlay outline-none"
+            className="ml-glass-shell relative z-10 flex max-h-full w-72 max-w-[85vw] animate-drawer-in flex-col justify-between border-r p-4 shadow-overlay outline-none"
           >
             <div>
               <div className="mb-3 flex items-center justify-between border-b border-ink-200 pb-4">
@@ -312,7 +314,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
       )}
 
       {/* Desktop sidebar */}
-      <aside className="hidden shrink-0 flex-col justify-between border-r border-white/10 bg-[#090d1c]/75 backdrop-blur-2xl md:flex md:w-64">
+      <aside className="ml-glass-shell hidden shrink-0 flex-col justify-between border-r md:flex md:w-64">
         <div>
           <div className="flex items-center gap-3 border-b border-ink-200 p-5">
             {brandMark}
@@ -351,11 +353,13 @@ export function AdminShell({ session, children }: AdminShellProps) {
           </nav>
         </div>
 
-        <div className="flex items-center justify-between border-t border-ink-200 p-4">
-          <div className="mr-2 min-w-0 text-body-sm">
-            <p className="truncate font-bold text-ink-900">{session.name}</p>
-            <p className="text-label font-semibold uppercase text-ink-500">{session.role}</p>
-          </div>
+        <div className="space-y-3 border-t border-ink-200 p-4">
+          <ThemeToggle className="w-full justify-between" />
+          <div className="flex items-center justify-between">
+            <div className="mr-2 min-w-0 text-body-sm">
+              <p className="truncate font-bold text-ink-900">{session.name}</p>
+              <p className="text-label font-semibold uppercase text-ink-500">{session.role}</p>
+            </div>
           <button
             type="button"
             onClick={handleLogout}
@@ -365,6 +369,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
             <LogOut className="h-5 w-5" aria-hidden="true" />
             <span className="sr-only-focusable">Logout</span>
           </button>
+          </div>
         </div>
       </aside>
 

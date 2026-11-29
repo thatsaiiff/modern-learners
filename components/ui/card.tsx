@@ -20,18 +20,9 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const VARIANTS: Record<CardVariant, string> = {
-  raised:
-    "bg-white/[0.06] backdrop-blur-2xl backdrop-saturate-150 border border-white/[0.16] " +
-    "shadow-[0_18px_46px_-18px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(255,255,255,0.05)]",
-  flat:
-    "bg-white/[0.04] backdrop-blur-xl border border-white/[0.10] " +
-    "shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]",
-  interactive:
-    "bg-white/[0.06] backdrop-blur-2xl backdrop-saturate-150 border border-white/[0.16] " +
-    "shadow-[0_18px_46px_-18px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.22)] " +
-    "hover:-translate-y-0.5 hover:border-indigo-300/45 hover:bg-white/[0.10] " +
-    "hover:shadow-[0_24px_54px_-16px_rgba(99,102,241,0.32),inset_0_1px_0_rgba(255,255,255,0.30)] " +
-    "transition-[transform,background-color,border-color,box-shadow] duration-base ease-base",
+  raised: "ml-glass-card",
+  flat: "ml-glass-card-flat",
+  interactive: "ml-glass-card ml-glass-card-interactive",
 };
 
 export function Card({ className, variant = "raised", ...props }: CardProps) {

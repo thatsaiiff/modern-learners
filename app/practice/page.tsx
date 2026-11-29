@@ -436,8 +436,8 @@ return (
             onClick={() => setTab(t.key)}
             className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-control px-3 text-body-sm font-bold transition-colors duration-fast ease-base ${
               tab === t.key
-                ? "bg-surface-raised text-ink-900 shadow-raised"
-                : "text-ink-700 hover:bg-ink-100"
+                ? "ml-nav-active shadow-raised"
+                : "ml-nav-link"
             }`}
           >
             {t.label}

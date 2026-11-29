@@ -6,6 +6,7 @@ import Link from "next/link";
 import { GraduationCap, ArrowLeft, KeyRound, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 export default function StudentLoginPage() {
   const router = useRouter();
@@ -56,17 +57,20 @@ export default function StudentLoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-surface-sunken flex flex-col justify-between p-4 sm:p-6">
+    <div className="min-h-screen flex flex-col justify-between p-4 sm:p-6">
       <div className="max-w-md w-full mx-auto pt-6 sm:pt-12">
-        <Link
-          href="/"
-          className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 mb-6 transition"
-        >
-          <ArrowLeft className="h-4 w-4 mr-1" />
-          Back to Home
-        </Link>
+        <div className="mb-6 flex items-center justify-between gap-2">
+          <Link
+            href="/"
+            className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition"
+          >
+            <ArrowLeft className="h-4 w-4 mr-1" />
+            Back to Home
+          </Link>
+          <ThemeToggle compact />
+        </div>
 
-        <div className="rounded-panel sm:rounded-panel border border-ink-200/80 bg-surface-raised p-6 sm:p-8 shadow-elevated">
+        <div className="ml-glass-card rounded-panel p-6 sm:p-8 shadow-elevated">
           <div className="text-center mb-6">
             <div className="h-12 w-12 rounded-panel bg-brand-600 text-white flex items-center justify-center font-bold shadow-raised mx-auto mb-3">
               <GraduationCap className="h-7 w-7" />

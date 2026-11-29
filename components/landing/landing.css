@@ -1418,24 +1418,25 @@
     display: flex;
   }
 
-  /* Hero: copy left, art right. The offset columns create the asymmetry. */
+  /* Hero: editorial headline anchored cleanly on left, single crisp CTA positioned prominently below */
   .lg-hero-body {
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    align-items: end;
+    align-items: start;
   }
 
   .lg-hero-copy {
-    grid-column: 1 / span 7;
+    grid-column: 1 / span 10;
   }
 
   .lg-hero-actions {
-    grid-column: 8 / span 5;
-    justify-self: end;
-    text-align: right;
+    grid-column: 1 / span 7;
+    justify-self: start;
+    text-align: left;
+    margin-top: 0.25rem;
   }
 
   .lg-hero-actions .lg-hero-ctas {
-    justify-content: flex-end;
+    justify-content: flex-start;
   }
 
   .lg-hero-title {

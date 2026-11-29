@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Oswald } from "next/font/google";
 import { ToastProvider } from "@/components/ui/toast";
+import { ThemeProvider } from "@/components/ui/theme-provider";
 import "./globals.css";
 
 /**
@@ -93,7 +94,7 @@ export default function RootLayout({
           raise one without owning a toast container.
         */}
         <ToastProvider>
-          {children}
+          <ThemeProvider>{children}</ThemeProvider>
         </ToastProvider>
       </body>
     </html>

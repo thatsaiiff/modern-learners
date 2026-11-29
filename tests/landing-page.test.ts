@@ -302,33 +302,21 @@ describe("landing page — semantics and accessibility", () => {
      */
     const manifest = readFileSync(join(process.cwd(), "components/navigation/manifest.ts"), "utf8");
     expect(manifest).toContain('href: "/auth/student-login"');
-    expect(manifest).toContain('href: "/auth/admin-login"');
+    expect(manifest).toContain('href: "/staff"');
 
-    // And both routes exist.
-    for (const route of ["student-login", "admin-login"]) {
-      expect(
-        existsSync(join(process.cwd(), `app/auth/${route}/page.tsx`)),
-        `no page for /auth/${route}`
-      ).toBe(true);
-    }
+    // Both public student login and hidden staff route exist.
+    expect(existsSync(join(process.cwd(), "app/auth/student-login/page.tsx"))).toBe(true);
+    expect(existsSync(join(process.cwd(), "app/auth/admin-login/page.tsx"))).toBe(true);
+    expect(existsSync(join(process.cwd(), "app/staff/page.tsx"))).toBe(true);
 
-    // The landing page links them through the manifest.
+    // The landing page links through the manifest and keeps staff login hidden from public chrome.
     expect(CODE).toMatch(/PUBLIC_AUTH_NAV/);
+    expect(CODE).not.toContain("STAFF_LOGIN");
   });
 
-  it("clearly distinguishes student from staff access", () => {
-    /*
-     * AMENDED (was four literal label checks).
-     *
-     * The portal CARD copy is gone; the two DESTINATIONS are still distinct, and
-     * each now has exactly one label used everywhere it appears — which is
-     * stronger than the old rule, because drift is no longer possible. The
-     * assertion now checks that the manifest declares two distinct
-     * authentication destinations with different labels, and that the page says
-     * which credentials each one needs.
-     */
+  it("clearly labels Login for students while hiding staff links publicly", () => {
     const manifest = readFileSync(join(process.cwd(), "components/navigation/manifest.ts"), "utf8");
-    expect(manifest).toMatch(/label: "Student Login"/);
+    expect(manifest).toMatch(/label: "Login"/);
     expect(manifest).toMatch(/label: "Staff Login"/);
 
     // Each destination explains its own credentials, so nobody guesses.
@@ -336,34 +324,13 @@ describe("landing page — semantics and accessibility", () => {
     expect(TEXT).toContain("pin");
   });
 
-  it("gives exactly one primary action per destination region", () => {
-    /*
-     * AMENDED (was: exactly one `variant: "primary"` on the whole page).
-     *
-     * The rule DESIGN.md section 9 protects is "one primary per region, so the
-     * choice is not a coin flip" — it was never "one primary per page". The page
-     * now has two regions that each offer the same two destinations (the hero and
-     * the closing CTA), and in each the student path is the filled primary while
-     * staff is the outlined secondary.
-     *
-     * Counting globally would now fail, so the assertion counts per region: every
-     * primary must be paired with exactly one secondary, and the primary must
-     * always be the same destination.
-     */
+  it("keeps a single primary Login CTA per landing region with no exposed secondary staff button", () => {
     const primaries = (CODE.match(/lg-cta-primary/g) ?? []).length;
     const secondaries = (CODE.match(/lg-cta-secondary/g) ?? []).length;
 
-    // Two regions: hero and final CTA. The header CTA is also a primary, so the
-    // totals are 3 primaries against 2 secondaries.
+    // Header CTA + Hero CTA + Final CTA = 3 primary Login buttons, 0 public staff buttons.
     expect(primaries).toBe(3);
-    expect(secondaries).toBe(2);
-
-    // Every secondary is a staff destination: no region offers two primaries.
-    const secondaryBlocks = CODE.match(/lg-cta lg-cta-secondary[\s\S]{0,220}?<\/Link>/g) ?? [];
-    expect(secondaryBlocks.length).toBe(2);
-    for (const b of secondaryBlocks) {
-      expect(b, "a secondary action is not the staff destination").toContain("STAFF_LOGIN");
-    }
+    expect(secondaries).toBe(0);
   });
 
   it("hides every decorative glyph from assistive tech", () => {

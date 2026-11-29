@@ -36,7 +36,6 @@ import { PUBLIC_AUTH_NAV, PUBLIC_NAV } from "@/components/navigation/manifest";
  */
 
 const STUDENT_LOGIN = PUBLIC_AUTH_NAV.find((i) => i.key === "student-login")!;
-const STAFF_LOGIN = PUBLIC_AUTH_NAV.find((i) => i.key === "staff-login")!;
 
 /* ── Shared primitives ─────────────────────────────────────────────────────── */
 
@@ -121,23 +120,12 @@ export function Hero() {
             className="lg-hero-actions lg-hero-anim"
             style={{ ["--lg-hero-delay" as string]: 2 }}
           >
-            <p className="lg-lede">
-              Live Exams · Instant Grading · Teacher Review
-            </p>
-
             <div className="lg-hero-ctas">
               <Link href={STUDENT_LOGIN.href} className="lg-cta lg-cta-primary">
                 {STUDENT_LOGIN.label}
                 <ArrowRight className="lg-cta-arrow h-4 w-4" aria-hidden="true" />
               </Link>
-              <Link href={STAFF_LOGIN.href} className="lg-cta lg-cta-secondary">
-                {STAFF_LOGIN.label}
-              </Link>
             </div>
-
-            <p className="lg-body-text">
-              Classes 6–10 · Science &amp; Maths
-            </p>
           </div>
         </div>
       </div>
@@ -638,9 +626,6 @@ export function FinalCta() {
                 {STUDENT_LOGIN.label}
                 <ArrowRight className="lg-cta-arrow h-4 w-4" aria-hidden="true" />
               </Link>
-              <Link href={STAFF_LOGIN.href} className="lg-cta lg-cta-secondary">
-                {STAFF_LOGIN.label}
-              </Link>
             </div>
           </Reveal>
         </div>
@@ -654,7 +639,6 @@ export function FinalCta() {
 export function LandingFooter() {
   const sections = PUBLIC_NAV;
   const studentLogin = PUBLIC_AUTH_NAV.find((i) => i.key === "student-login")!;
-  const staffLogin = PUBLIC_AUTH_NAV.find((i) => i.key === "staff-login")!;
 
   return (
     <footer className="lg-footer">
@@ -688,11 +672,6 @@ export function LandingFooter() {
               <li>
                 <Link href={studentLogin.href} className="lg-footer-link">
                   {studentLogin.label}
-                </Link>
-              </li>
-              <li>
-                <Link href={staffLogin.href} className="lg-footer-link">
-                  {staffLogin.label}
                 </Link>
               </li>
             </ul>
