@@ -181,9 +181,9 @@ describe("landing page — honesty", () => {
      * The INTENT is preserved and expressed more precisely: all three words are
      * present as the page's <h1>, and each headline line is its own element.
      */
-    expect(TEXT).toContain("examinations");
+    expect(TEXT).toContain("learn");
     expect(TEXT).toContain("practice");
-    expect(TEXT).toContain("progress");
+    expect(TEXT).toContain("master");
     // Each line is an explicit block, not a wrap the browser chose.
     expect((CODE.match(/lg-display-word/g) ?? []).length).toBeGreaterThanOrEqual(8);
   });

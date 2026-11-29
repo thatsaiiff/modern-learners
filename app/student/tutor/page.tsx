@@ -5,6 +5,8 @@ import Link from "next/link";
 import {
   HelpCircle,
   MessageSquare,
+  Mic,
+  MicOff,
   PlayCircle,
   Send,
   Sparkles,
@@ -45,6 +47,15 @@ interface QuotaInfo {
   remainingToday: number;
 }
 
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&#39;|&#x27;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">");
+}
+
 export default function StudentTutorHubPage() {
   const toast = useToast();
 
@@ -61,6 +72,76 @@ export default function StudentTutorHubPage() {
   const [selectedTopicId, setSelectedTopicId] = useState<string>("");
   const [subjectHint, setSubjectHint] = useState<string>("Science & Mathematics");
   const [sending, setSending] = useState(false);
+
+  // Voice dictation state (English & Hindi)
+  const [voiceLang, setVoiceLang] = useState<"en-IN" | "hi-IN">("en-IN");
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = React.useRef<{ stop: () => void } | null>(null);
+
+  const toggleVoiceInput = () => {
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        continuous: boolean;
+        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        continuous: boolean;
+        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      toast.error(
+        "Voice typing unavailable",
+        "Your browser does not support voice recognition. Try Chrome or Safari."
+      );
+      return;
+    }
+
+    const recognition = new SpeechRec();
+    recognition.lang = voiceLang;
+    recognition.interimResults = true;
+    recognition.continuous = false;
+
+    const baseText = question.trim() ? `${question.trim()} ` : "";
+    recognition.onresult = (event) => {
+      let transcript = "";
+      for (let i = 0; i < event.results.length; i++) {
+        transcript += event.results[i][0]?.transcript ?? "";
+      }
+      setQuestion(baseText + transcript);
+    };
+    recognition.onerror = () => {
+      setIsListening(false);
+      toast.error("Voice error", "Could not hear clearly. Please try again.");
+    };
+    recognition.onend = () => {
+      setIsListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    setIsListening(true);
+    recognition.start();
+  };
 
   // Video hub state
   const [videoQuery, setVideoQuery] = useState("");
@@ -322,7 +403,7 @@ export default function StudentTutorHubPage() {
                               className="rb-btn rb-btn-outline inline-flex items-center gap-1.5 rounded-control px-2.5 py-1.5 text-label font-bold"
                             >
                               <PlayCircle className="h-3.5 w-3.5 shrink-0" />
-                              <span className="truncate max-w-[220px]">{vid.title}</span>
+                              <span className="truncate max-w-[220px]">{decodeEntities(vid.title)}</span>
                             </a>
                           ))}
                         </div>
@@ -333,14 +414,39 @@ export default function StudentTutorHubPage() {
               )}
 
               <form onSubmit={handleAsk} className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-ink-100">
-                <input
-                  type="text"
-                  placeholder="Ask your question or paste a step you're stuck on..."
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  disabled={sending}
-                  className="h-11 flex-1 rounded-control border px-3.5 text-body-sm"
-                />
+                <div className="flex flex-1 items-center gap-1.5">
+                  <select
+                    value={voiceLang}
+                    onChange={(e) => setVoiceLang(e.target.value as "en-IN" | "hi-IN")}
+                    aria-label="Voice dictation language"
+                    className="h-11 rounded-control border px-2 text-label font-bold shrink-0"
+                  >
+                    <option value="en-IN">EN</option>
+                    <option value="hi-IN">HI (हिन्दी)</option>
+                  </select>
+                  <Button
+                    type="button"
+                    variant={isListening ? "danger" : "outline"}
+                    size="icon"
+                    onClick={toggleVoiceInput}
+                    aria-label={isListening ? "Stop voice typing" : "Start voice typing"}
+                    title={isListening ? "Stop listening" : "Dictate question"}
+                  >
+                    {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  </Button>
+                  <input
+                    type="text"
+                    placeholder={
+                      isListening
+                        ? `Listening (${voiceLang === "hi-IN" ? "Hindi" : "English"})...`
+                        : "Ask your question or tap mic to dictate..."
+                    }
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    disabled={sending}
+                    className="h-11 flex-1 min-w-0 rounded-control border px-3.5 text-body-sm"
+                  />
+                </div>
                 <Button
                   type="submit"
                   variant="primary"
@@ -404,11 +510,11 @@ export default function StudentTutorHubPage() {
                     <span className="text-label font-semibold text-ink-500">{v.channelTitle}</span>
                   </div>
                   <CardTitle className="text-body font-bold text-ink-900 mt-1">
-                    {v.title}
+                    {decodeEntities(v.title)}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-4 pt-0 space-y-3">
-                  <p className="text-body-sm text-ink-500">{v.description}</p>
+                  <p className="text-body-sm text-ink-500">{decodeEntities(v.description)}</p>
                   {v.embedUrl && (
                     <div className="aspect-video w-full overflow-hidden rounded-control border border-ink-200">
                       <iframe

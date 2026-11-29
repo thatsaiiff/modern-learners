@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { Hero3DBook } from "./hero-3d-book";
 import {
   ClipboardList,
   ListChecks,
@@ -82,6 +81,16 @@ export function Hero() {
   return (
     <section className="lg-hero" aria-labelledby="hero-title">
       <div className="lg-hero-art" aria-hidden="true">
+        <div className="lg-hero-book-bg">
+          <img
+            src="/images/hero-book.jpg"
+            alt=""
+            className="lg-hero-book-img"
+            loading="eager"
+            decoding="async"
+          />
+          <span className="lg-hero-book-tag">Socratic Mastery · Classes 6–10</span>
+        </div>
         <div className="lg-hero-horizon" />
       </div>
 
@@ -98,11 +107,11 @@ export function Hero() {
                 className="lg-display lg-display-hero lg-hero-title lg-hero-anim"
                 style={{ ["--lg-hero-delay" as string]: 1 }}
               >
-                <span className="lg-display-word">Examinations,</span>
+                <span className="lg-display-word">Learn,</span>
                 <span className="lg-display-word">
                   practice <span className="lg-hero-accent">and</span>
                 </span>
-                <span className="lg-display-word lg-hero-gold">progress.</span>
+                <span className="lg-display-word lg-hero-gold">master.</span>
               </h1>
             </div>
 
@@ -117,13 +126,6 @@ export function Hero() {
                 </Link>
               </div>
             </div>
-          </div>
-
-          <div
-            className="lg-hero-visual lg-hero-anim"
-            style={{ ["--lg-hero-delay" as string]: 2 }}
-          >
-            <Hero3DBook />
           </div>
         </div>
       </div>
