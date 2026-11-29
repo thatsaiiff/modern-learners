@@ -875,47 +875,32 @@
   );
 }
 
-.lg-hero-book-bg {
+.lg-hero-brain-stage {
   position: absolute;
-  right: -4%;
+  right: -2%;
   top: 50%;
-  width: min(64vw, 820px);
-  aspect-ratio: 16 / 10;
-  transform: translateY(-48%) perspective(1200px) rotateY(-24deg) rotateX(12deg) rotateZ(-8deg);
-  border-radius: 28px;
-  overflow: hidden;
-  opacity: 0.42;
-  filter: saturate(1.18) contrast(1.06);
-  box-shadow:
-    0 32px 80px -24px rgb(0 0 0 / 0.85),
-    inset 0 1px 0 rgb(255 255 255 / 0.24);
-  mask-image: radial-gradient(ellipse 86% 84% at 54% 50%, #000 56%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 86% 84% at 54% 50%, #000 56%, transparent 100%);
-  pointer-events: none;
+  width: min(62vw, 760px);
+  height: min(76vh, 660px);
+  transform: translateY(-50%);
+  pointer-events: auto;
+  touch-action: pan-y;
 }
 
-.lg-hero-book-img {
+.lg-hero-brain-canvas {
   width: 100%;
   height: 100%;
-  object-fit: cover;
   display: block;
 }
 
-.lg-hero-book-tag {
-  position: absolute;
-  bottom: 14%;
-  right: 12%;
-  padding: 0.45rem 0.9rem;
-  border-radius: 9999px;
-  border: 1px solid rgb(255 255 255 / 0.26);
-  background: rgb(8 11 22 / 0.62);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  color: var(--lg-gold-lite);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+@media (max-width: 900px) {
+  .lg-hero-brain-stage {
+    right: 50%;
+    top: 44%;
+    width: min(96vw, 520px);
+    height: min(56vh, 460px);
+    transform: translate(50%, -50%);
+    opacity: 0.52;
+  }
 }
 
 .lg-hero-body {

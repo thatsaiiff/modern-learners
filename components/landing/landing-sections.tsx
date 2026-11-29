@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
 } from "lucide-react";
 import { PUBLIC_AUTH_NAV, PUBLIC_NAV } from "@/components/navigation/manifest";
+import { HeroParticleBrain } from "@/components/landing/hero-particle-brain";
 
 /**
  * Landing page content.
@@ -81,16 +82,7 @@ export function Hero() {
   return (
     <section className="lg-hero" aria-labelledby="hero-title">
       <div className="lg-hero-art" aria-hidden="true">
-        <div className="lg-hero-book-bg">
-          <img
-            src="/images/hero-book.jpg"
-            alt=""
-            className="lg-hero-book-img"
-            loading="eager"
-            decoding="async"
-          />
-          <span className="lg-hero-book-tag">Socratic Mastery · Classes 6–10</span>
-        </div>
+        <HeroParticleBrain />
         <div className="lg-hero-horizon" />
       </div>
 

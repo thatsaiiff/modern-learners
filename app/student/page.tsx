@@ -6,6 +6,7 @@ import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { StudentCommandCenter } from "@/components/student/student-command-center";
 
 /**
  * Student dashboard.
@@ -83,6 +84,12 @@ export default async function StudentDashboardPage() {
           ))}
         </dl>
       </header>
+
+      <StudentCommandCenter
+        studentName={session?.name ?? "Student"}
+        completedExamsCount={assignedData.completed.length}
+        openExamsCount={openCount}
+      />
 
       {/* ── Primary: what needs doing now ──────────────────────────────────── */}
       <section aria-labelledby="open-exams" className="space-y-3">
