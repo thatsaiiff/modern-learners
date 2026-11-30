@@ -436,6 +436,35 @@ html[data-theme="light"] .ml-glass-glider {
   display: none;
 }
 
+/* iOS Animoji-style gentle hover & natural eye blink (respects reduced motion) */
+.ml-animoji-float {
+  animation: ml-animoji-bob 3.4s ease-in-out infinite;
+  transform-origin: 60px 60px;
+}
+
+.ml-animoji-blink {
+  animation: ml-animoji-blink 4.8s ease-in-out infinite;
+  transform-origin: 60px 56px;
+}
+
+@keyframes ml-animoji-bob {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(0.8deg);
+  }
+}
+
+@keyframes ml-animoji-blink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+
 .ml-theme-pill {
   background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.18);

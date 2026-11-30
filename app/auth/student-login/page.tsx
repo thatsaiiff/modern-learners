@@ -4,17 +4,16 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  GraduationCap,
   ArrowLeft,
   ArrowRight,
-  KeyRound,
   AlertCircle,
   Pencil,
   Loader2,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClasses } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { StudentMascot } from "@/components/auth/student-mascot";
 
 const ROLL_COMPLETE_REGEX = /^\d{2}-\d{4}-\d{3}$/;
 
@@ -136,24 +135,33 @@ export default function StudentLoginPage() {
         <div className="mb-6 flex items-center justify-between gap-2">
           <Link
             href="/"
-            className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition"
+            className={buttonClasses({
+              variant: "outline",
+              size: "sm",
+              className: "rounded-pill px-4 gap-1.5 backdrop-blur-2xl",
+            })}
           >
-            <ArrowLeft className="h-4 w-4 mr-1" />
-            Back to Home
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Back to Home</span>
           </Link>
           <ThemeToggle compact />
         </div>
 
         <div className="ml-glass-card rounded-panel p-6 sm:p-8 shadow-elevated animate-scale-in">
           <div className="text-center mb-6">
-            <div className="h-12 w-12 rounded-panel bg-brand-600 text-white flex items-center justify-center font-bold shadow-raised mx-auto mb-3">
-              <GraduationCap className="h-7 w-7" />
-            </div>
-            <h1 className="text-title font-extrabold text-ink-900 tracking-tight">Student Portal</h1>
+            <StudentMascot
+              step={step}
+              isLoading={isLoading}
+              hasError={Boolean(error)}
+              rollProgress={Math.min(1, rollNumber.length / 11)}
+            />
+            <h1 className="text-title font-extrabold text-ink-900 tracking-tight">
+              {step === "roll" ? "Roll Number" : "4 Digit PIN"}
+            </h1>
             <p className="text-body-sm text-ink-500 mt-1">
               {step === "roll"
-                ? "Enter your Roll Number to unlock your PIN pad"
-                : "Enter your 4-digit numeric PIN — signs you in for 24 hours"}
+                ? "Enter your academic roll number"
+                : "Enter your PIN to continue"}
             </p>
           </div>
 
@@ -208,7 +216,7 @@ export default function StudentLoginPage() {
                 </button>
               </div>
 
-              {/* 4-Digit Numeric PIN Pad (guaranteed numeric keyboard on iOS/Android) */}
+              {/* 4-Digit Numeric PIN Pad (opens numeric keypad on all mobile devices) */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -217,11 +225,8 @@ export default function StudentLoginPage() {
                 className="space-y-4"
               >
                 <div>
-                  <label
-                    htmlFor="student-pin-input"
-                    className="block text-label font-semibold uppercase tracking-wider text-ink-500 mb-2.5 text-center"
-                  >
-                    4-Digit PIN
+                  <label htmlFor="student-pin-input" className="sr-only">
+                    4 Digit PIN
                   </label>
 
                   <div
@@ -240,7 +245,7 @@ export default function StudentLoginPage() {
                       disabled={isLoading}
                       autoComplete="one-time-code"
                       enterKeyHint="go"
-                      aria-label="4-digit numeric PIN"
+                      aria-label="4 Digit PIN"
                       className="absolute inset-0 z-10 h-full w-full opacity-0 text-[16px] cursor-pointer"
                     />
                     {[0, 1, 2, 3].map((slot) => {
@@ -268,19 +273,12 @@ export default function StudentLoginPage() {
                     })}
                   </div>
 
-                  <p className="text-body-sm text-ink-500 mt-3 flex items-center justify-center gap-1.5 font-medium text-center">
-                    {isLoading ? (
-                      <>
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-500" />
-                        <span>Signing you in…</span>
-                      </>
-                    ) : (
-                      <>
-                        <KeyRound className="h-3.5 w-3.5 shrink-0" />
-                        <span>Auto-signs in after 4th digit (24h session)</span>
-                      </>
-                    )}
-                  </p>
+                  {isLoading && (
+                    <p className="text-body-sm text-ink-500 mt-3 flex items-center justify-center gap-1.5 font-medium text-center">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-500" />
+                      <span>Signing in…</span>
+                    </p>
+                  )}
                 </div>
               </form>
             </div>
