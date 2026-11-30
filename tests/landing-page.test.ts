@@ -49,6 +49,7 @@ const LANDING_TSX = [
   "app/page.tsx",
   "components/landing/landing-nav.tsx",
   "components/landing/landing-sections.tsx",
+  "components/landing/landing-enter-link.tsx",
   "components/landing/landing-motion-root.tsx",
   "components/landing/use-landing-reveal.ts",
 ];
@@ -314,9 +315,9 @@ describe("landing page — semantics and accessibility", () => {
     expect(CODE).not.toContain("STAFF_LOGIN");
   });
 
-  it("clearly labels Login for students while hiding staff links publicly", () => {
+  it("clearly labels Enter for students while hiding staff links publicly", () => {
     const manifest = readFileSync(join(process.cwd(), "components/navigation/manifest.ts"), "utf8");
-    expect(manifest).toMatch(/label: "Login"/);
+    expect(manifest).toMatch(/label: "Enter"/);
     expect(manifest).toMatch(/label: "Staff Login"/);
 
     // Each destination explains its own credentials, so nobody guesses.

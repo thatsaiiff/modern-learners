@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { PUBLIC_AUTH_NAV, PUBLIC_NAV } from "@/components/navigation/manifest";
 import { HeroParticleBrain } from "@/components/landing/hero-particle-brain";
+import { LandingEnterLink } from "@/components/landing/landing-enter-link";
 
 /**
  * Landing page content.
@@ -112,10 +113,10 @@ export function Hero() {
               style={{ ["--lg-hero-delay" as string]: 2 }}
             >
               <div className="lg-hero-ctas">
-                <Link href={STUDENT_LOGIN.href} className="lg-cta lg-cta-primary">
+                <LandingEnterLink href={STUDENT_LOGIN.href} className="lg-cta lg-cta-primary">
                   {STUDENT_LOGIN.label}
                   <ArrowRight className="lg-cta-arrow h-4 w-4" aria-hidden="true" />
-                </Link>
+                </LandingEnterLink>
               </div>
             </div>
           </div>
@@ -614,10 +615,10 @@ export function FinalCta() {
 
           <Reveal delay={2}>
             <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-              <Link href={STUDENT_LOGIN.href} className="lg-cta lg-cta-primary">
+              <LandingEnterLink href={STUDENT_LOGIN.href} className="lg-cta lg-cta-primary">
                 {STUDENT_LOGIN.label}
                 <ArrowRight className="lg-cta-arrow h-4 w-4" aria-hidden="true" />
-              </Link>
+              </LandingEnterLink>
             </div>
           </Reveal>
         </div>
@@ -662,9 +663,9 @@ export function LandingFooter() {
             <p className="lg-footer-heading">Sign in</p>
             <ul className="lg-footer-list">
               <li>
-                <Link href={studentLogin.href} className="lg-footer-link">
+                <LandingEnterLink href={studentLogin.href} className="lg-footer-link">
                   {studentLogin.label}
-                </Link>
+                </LandingEnterLink>
               </li>
             </ul>
           </nav>

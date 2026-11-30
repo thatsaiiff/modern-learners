@@ -103,7 +103,7 @@ describe("JWT Session Tokens", () => {
     const token = await createStudentToken(studentData);
     expect(typeof token).toBe("string");
 
-    const verified = await verifyJWT<StudentSessionPayload>(token);
+    const verified = await verifyJWT<StudentSessionPayload & { iat?: number; exp?: number }>(token);
     expect(verified).not.toBeNull();
     expect(verified?.type).toBe("student");
     expect(verified?.studentId).toBe("stu-123-uuid");
@@ -111,6 +111,7 @@ describe("JWT Session Tokens", () => {
     expect(verified?.rollNumber).toBe("08-2627-001");
     expect(verified?.classNumber).toBe(8);
     expect(verified?.role).toBe("STUDENT");
+    expect((verified?.exp ?? 0) - (verified?.iat ?? 0)).toBe(86400);
   });
 
   it("should return null for tampered or invalid JWT tokens", async () => {

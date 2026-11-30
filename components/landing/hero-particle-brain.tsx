@@ -239,9 +239,16 @@ export function HeroParticleBrain() {
     let h = 1;
     let dpr = 1;
     let count = 0;
+    let scrollFactor = 0;
     let points: BrainPoint[] = [];
 
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    const updateScroll = () => {
+      const heroHeight = Math.max(window.innerHeight * 0.9, 520);
+      scrollFactor = clamp(window.scrollY / heroHeight, 0, 1.25);
+      if (motion.matches) draw(0, true);
+    };
 
     const draw = (dt: number, still: boolean) => {
       if (!points.length) return;
@@ -249,34 +256,37 @@ export function HeroParticleBrain() {
       ctx.clearRect(0, 0, w, h);
 
       const reduced = motion.matches;
+      const scrollSpin = reduced ? 0 : scrollFactor * 0.42;
       const targetYaw =
         -0.2 +
+        scrollSpin +
         (opts.rotate && !reduced ? 0.18 * Math.sin(t * 0.4) : 0) +
-        (pointer.active && !reduced ? (pointer.x / w - 0.5) * 0.24 : 0);
+        (pointer.active && !reduced ? (pointer.x / w - 0.5) * 0.28 : 0);
       const targetPitch =
         -0.08 +
         (opts.rotate && !reduced ? 0.075 * Math.cos(t * 0.33) : 0) +
-        (pointer.active && !reduced ? (pointer.y / h - 0.5) * 0.15 : 0);
+        (pointer.active && !reduced ? (pointer.y / h - 0.5) * 0.16 : 0);
 
-      yaw += (targetYaw - yaw) * (still ? 1 : 0.045 * dt);
-      pitch += (targetPitch - pitch) * (still ? 1 : 0.045 * dt);
-      pointer.strength += (Number(pointer.active) - pointer.strength) * (still ? 1 : 0.085 * dt);
+      yaw += (targetYaw - yaw) * (still ? 1 : 0.055 * dt);
+      pitch += (targetPitch - pitch) * (still ? 1 : 0.055 * dt);
+      pointer.strength += (Number(pointer.active) - pointer.strength) * (still ? 1 : 0.1 * dt);
 
       const cy = Math.cos(yaw);
       const sy = Math.sin(yaw);
       const cx = Math.cos(pitch);
       const sx = Math.sin(pitch);
-      const scale = Math.min(w / 3.18, h / 2.35);
+      const expand = reduced ? 1 : 1 + scrollFactor * 0.34;
+      const scale = Math.min(w / 3.05, h / 2.25) * (reduced ? 1 : 1 + scrollFactor * 0.22);
       const centerX = w * 0.5;
       const centerY = h * 0.49;
-      const radius = Math.max(70, Math.min(155, w * 0.19));
+      const radius = Math.max(85, Math.min(185, w * 0.23));
       const step = still ? 0 : dt;
 
       for (const q of points) {
         const drift = reduced ? 0 : Math.sin(t * 0.8 + q.phase) * 0.012;
-        const x = q.x + (q.kind === "ambient" ? drift * 5 : drift);
-        const y = q.y + (q.kind === "ambient" ? Math.cos(t * 0.5 + q.phase) * 0.07 : drift * 0.6);
-        const z = q.z;
+        const x = (q.x + (q.kind === "ambient" ? drift * 5 : drift)) * expand;
+        const y = (q.y + (q.kind === "ambient" ? Math.cos(t * 0.5 + q.phase) * 0.07 : drift * 0.6)) * expand;
+        const z = q.z * expand;
 
         const X = x * cy + z * sy;
         let Z = -x * sy + z * cy;
@@ -420,12 +430,28 @@ export function HeroParticleBrain() {
       }
     };
 
+    const host = (canvas.closest("section") as HTMLElement | null) ?? canvas;
+
+    const touchMove = (e: TouchEvent) => {
+      if (!opts.interactive || e.touches.length === 0) return;
+      const r = canvas.getBoundingClientRect();
+      pointer.x = e.touches[0].clientX - r.left;
+      pointer.y = e.touches[0].clientY - r.top;
+      pointer.active = true;
+      pointer.touch = true;
+      pointer.strength = Math.max(pointer.strength, 0.85);
+      if (motion.matches) draw(0, true);
+    };
+
+    updateScroll();
     motion.addEventListener?.("change", handleMotion);
-    canvas.addEventListener("pointermove", move, { passive: true });
-    canvas.addEventListener("pointerdown", down, { passive: true });
-    canvas.addEventListener("pointerleave", leave, { passive: true });
-    canvas.addEventListener("pointerup", up, { passive: true });
-    canvas.addEventListener("pointercancel", leave, { passive: true });
+    host.addEventListener("pointermove", move, { passive: true });
+    host.addEventListener("pointerdown", down, { passive: true });
+    host.addEventListener("pointerleave", leave, { passive: true });
+    host.addEventListener("pointerup", up, { passive: true });
+    host.addEventListener("pointercancel", leave, { passive: true });
+    host.addEventListener("touchmove", touchMove, { passive: true });
+    window.addEventListener("scroll", updateScroll, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
 
     const ro = new ResizeObserver(resize);
@@ -452,11 +478,13 @@ export function HeroParticleBrain() {
       io.disconnect();
       motion.removeEventListener?.("change", handleMotion);
       document.removeEventListener("visibilitychange", onVisibility);
-      canvas.removeEventListener("pointermove", move);
-      canvas.removeEventListener("pointerdown", down);
-      canvas.removeEventListener("pointerleave", leave);
-      canvas.removeEventListener("pointerup", up);
-      canvas.removeEventListener("pointercancel", leave);
+      window.removeEventListener("scroll", updateScroll);
+      host.removeEventListener("pointermove", move);
+      host.removeEventListener("pointerdown", down);
+      host.removeEventListener("pointerleave", leave);
+      host.removeEventListener("pointerup", up);
+      host.removeEventListener("pointercancel", leave);
+      host.removeEventListener("touchmove", touchMove);
     };
   }, []);
 

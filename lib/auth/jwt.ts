@@ -35,5 +35,5 @@ export async function createAdminToken(payload: Omit<AdminSessionPayload, "type"
 }
 
 export async function createStudentToken(payload: Omit<StudentSessionPayload, "type">): Promise<string> {
-  return signJWT({ ...payload, type: "student" }, "7d");
+  return signJWT({ ...payload, type: "student" }, "1d");
 }

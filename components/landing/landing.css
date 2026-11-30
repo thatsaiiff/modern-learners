@@ -36,14 +36,11 @@
  */
 
 .lg-root {
-  /* ── Stage: near-black, never flat #000 ────────────────────────────────────
-     A pure black field reads as "screen off" and shows every banding artefact.
-     These carry a slight blue-violet bias so the purple accent sits IN the
-     background rather than on top of it. */
-  --lg-stage: #050507;
-  --lg-stage-soft: #0a0a0f;
-  --lg-surface: #101016;
-  --lg-surface-raised: #16161d;
+  /* ── Stage: near-black obsidian matching the particle brain reference ──────── */
+  --lg-stage: #030305;
+  --lg-stage-soft: #07070b;
+  --lg-surface: #0b0b11;
+  --lg-surface-raised: #111119;
 
   /* ── Ink: warm ivory, the primary type colour ─────────────────────────────
      Warm rather than pure white: #FFFFFF on near-black is clinical and buzzes,
@@ -160,27 +157,17 @@
   pointer-events: none;
   background:
     radial-gradient(
-      62% 48% at 78% 12%,
-      rgb(129 140 248 / 0.34) 0%,
-      rgb(93 63 163 / 0.16) 44%,
+      48% 42% at 74% 34%,
+      rgb(226 169 40 / 0.08) 0%,
+      rgb(93 63 163 / 0.08) 44%,
       transparent 74%
     ),
     radial-gradient(
-      48% 40% at 18% 22%,
-      rgb(56 189 248 / 0.14) 0%,
-      transparent 66%
-    ),
-    radial-gradient(
-      54% 44% at 12% 76%,
-      rgb(245 158 11 / 0.14) 0%,
-      transparent 66%
-    ),
-    radial-gradient(
-      50% 42% at 85% 84%,
-      rgb(168 85 247 / 0.14) 0%,
+      42% 36% at 24% 78%,
+      rgb(93 63 163 / 0.06) 0%,
       transparent 68%
     ),
-    linear-gradient(180deg, #090d1c 0%, #070913 48%, #04050b 100%);
+    linear-gradient(180deg, #030306 0%, #040407 52%, #020204 100%);
 }
 
 /* Film grain. feTurbulence at very low opacity, tiled at 180px so the repeat is
@@ -801,9 +788,8 @@
   padding-top: calc(2.5rem + env(safe-area-inset-top));
   padding-bottom: var(--lg-pad-bottom);
   background-image:
-    radial-gradient(ellipse 68% 52% at 76% 24%, rgb(129 140 248 / 0.22), transparent 68%),
-    radial-gradient(ellipse 52% 44% at 22% 72%, rgb(245 158 11 / 0.14), transparent 68%),
-    radial-gradient(ellipse 46% 38% at 54% 52%, rgb(56 189 248 / 0.12), transparent 70%);
+    radial-gradient(ellipse 46% 42% at 72% 46%, rgb(255 207 69 / 0.08), transparent 68%),
+    radial-gradient(ellipse 38% 36% at 64% 44%, rgb(166 138 255 / 0.09), transparent 72%);
   overflow: hidden;
 }
 
@@ -877,13 +863,14 @@
 
 .lg-hero-brain-stage {
   position: absolute;
-  right: -2%;
-  top: 50%;
-  width: min(62vw, 760px);
-  height: min(76vh, 660px);
+  right: 1%;
+  top: 48%;
+  width: min(60vw, 820px);
+  height: min(82vh, 720px);
   transform: translateY(-50%);
   pointer-events: auto;
   touch-action: pan-y;
+  z-index: 1;
 }
 
 .lg-hero-brain-canvas {
@@ -895,11 +882,11 @@
 @media (max-width: 900px) {
   .lg-hero-brain-stage {
     right: 50%;
-    top: 44%;
-    width: min(96vw, 520px);
+    top: 34%;
+    width: min(98vw, 540px);
     height: min(56vh, 460px);
     transform: translate(50%, -50%);
-    opacity: 0.52;
+    opacity: 0.78;
   }
 }
 
@@ -910,6 +897,7 @@
   gap: clamp(1.5rem, 3vw, 2.5rem);
   width: 100%;
   align-items: center;
+  pointer-events: none;
 }
 
 .lg-hero-left {
@@ -917,6 +905,12 @@
   z-index: 3;
   display: grid;
   gap: clamp(1.5rem, 3vw, 2.25rem);
+}
+
+.lg-hero-actions,
+.lg-hero-ctas,
+.lg-cta {
+  pointer-events: auto;
 }
 
 .lg-hero-visual {
@@ -1466,6 +1460,130 @@
   .lg-menu-link:focus-visible {
     transform: none;
   }
+
+  .lg-teleport-overlay,
+  .lg-teleport-vortex,
+  .lg-teleport-ring,
+  .lg-teleport-core {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ── Teleportation Transition ─────────────────────────────────────────────── */
+.lg-root[data-teleporting="true"] {
+  transform: scale(1.06);
+  opacity: 0;
+  transition: transform 540ms cubic-bezier(0.16, 1, 0.3, 1), opacity 480ms ease-out;
+}
+
+.lg-teleport-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: all;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 50%, rgb(166 138 255 / 0.24) 0%, #030306 72%);
+  animation: lg-tp-fade 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lg-teleport-vortex {
+  position: absolute;
+  width: 140vmax;
+  height: 140vmax;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from 0deg,
+    rgb(255 207 69 / 0.28),
+    rgb(166 138 255 / 0.32),
+    rgb(86 230 211 / 0.24),
+    rgb(255 207 69 / 0.28)
+  );
+  opacity: 0;
+  animation: lg-tp-spin 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lg-teleport-ring {
+  position: absolute;
+  width: 18vmin;
+  height: 18vmin;
+  border-radius: 9999px;
+  border: 2px solid rgb(255 207 69 / 0.72);
+  box-shadow: 0 0 36px rgb(166 138 255 / 0.55);
+  animation: lg-tp-ring 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lg-teleport-ring-2 {
+  border-color: rgb(166 138 255 / 0.85);
+  animation-delay: 65ms;
+}
+
+.lg-teleport-ring-3 {
+  border-color: rgb(86 230 211 / 0.8);
+  animation-delay: 130ms;
+}
+
+.lg-teleport-core {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 0 60px 24px rgb(166 138 255 / 0.85), 0 0 120px 56px rgb(255 207 69 / 0.5);
+  animation: lg-tp-core 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes lg-tp-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lg-tp-spin {
+  0% {
+    opacity: 0;
+    transform: scale(2.2) rotate(0deg);
+  }
+  45% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.08) rotate(160deg);
+  }
+}
+
+@keyframes lg-tp-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.15);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(7.5);
+  }
+}
+
+@keyframes lg-tp-core {
+  0% {
+    opacity: 0.3;
+    transform: scale(0.4);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(3.2);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(28);
+  }
 }
 
 /* ==========================================================================
@@ -1525,18 +1643,10 @@
     grid-template-columns: repeat(12, minmax(0, 1fr));
     align-items: center;
     gap: clamp(1.5rem, 3vw, 2.75rem);
+    pointer-events: none;
   }
 
-  .lg-hero-body {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  gap: clamp(1.5rem, 3vw, 2.5rem);
-  width: 100%;
-  align-items: center;
-}
-
-.lg-hero-left {
+  .lg-hero-left {
     grid-column: 1 / span 6;
     justify-self: start;
   }

@@ -13,6 +13,11 @@ export const COOKIE_OPTIONS = {
   maxAge: 7 * 24 * 60 * 60, // 7 days in seconds
 };
 
+export const STUDENT_COOKIE_OPTIONS = {
+  ...COOKIE_OPTIONS,
+  maxAge: 24 * 60 * 60, // 1 day only for student sessions
+};
+
 export async function setAdminSessionCookie(token: string) {
   const cookieStore = await cookies();
   cookieStore.set(ADMIN_COOKIE_NAME, token, COOKIE_OPTIONS);
@@ -20,7 +25,7 @@ export async function setAdminSessionCookie(token: string) {
 
 export async function setStudentSessionCookie(token: string) {
   const cookieStore = await cookies();
-  cookieStore.set(STUDENT_COOKIE_NAME, token, COOKIE_OPTIONS);
+  cookieStore.set(STUDENT_COOKIE_NAME, token, STUDENT_COOKIE_OPTIONS);
 }
 
 export async function clearAllSessionCookies() {

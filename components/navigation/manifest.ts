@@ -308,7 +308,7 @@ export const PUBLIC_NAV: NavItem[] = [
 export const PUBLIC_AUTH_NAV: NavItem[] = [
   {
     key: "student-login",
-    label: "Login",
+    label: "Enter",
     href: "/auth/student-login",
     icon: "GraduationCap",
     surfaces: ["public"],

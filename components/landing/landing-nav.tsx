@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PUBLIC_AUTH_NAV, PUBLIC_NAV, isNavItemActive } from "@/components/navigation/manifest";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { LandingEnterLink } from "@/components/landing/landing-enter-link";
 
 /**
  * Public landing navigation: a transparent header over the hero, plus a
@@ -224,9 +225,9 @@ export function LandingNav() {
 
             <div className="lg-header-actions">
               <ThemeToggle compact />
-              <Link href={studentLogin.href} className="lg-cta lg-cta-primary lg-header-cta">
+              <LandingEnterLink href={studentLogin.href} className="lg-cta lg-cta-primary lg-header-cta">
                 {studentLogin.label}
-              </Link>
+              </LandingEnterLink>
 
               <button
                 ref={triggerRef}
@@ -323,14 +324,14 @@ export function LandingNav() {
           <div className="lg-menu-foot">
             <ThemeToggle />
             <span style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
-              <Link
+              <LandingEnterLink
                 href={studentLogin.href}
                 className="lg-menu-cta"
-                onClick={close}
+                onBeforeNavigate={close}
                 tabIndex={open ? 0 : -1}
               >
                 {studentLogin.label}
-              </Link>
+              </LandingEnterLink>
             </span>
           </div>
         </div>
