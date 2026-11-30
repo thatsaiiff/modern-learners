@@ -2,85 +2,218 @@
 
 import { useEffect, useRef } from "react";
 
-interface Particle {
-  baseX: number;
-  baseY: number;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  rotation: number;
-  vRot: number;
-  color: string;
-  alpha: number;
-  depth: number;
-  phase: number;
-}
+const TAU = Math.PI * 2;
+const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
-const PALETTE = [
-  "#f3c85a", // warm gold
-  "#fbbf24", // amber gold
-  "#818cf8", // indigo
-  "#a78bfa", // violet
-  "#38bdf8", // cyan
-  "#f8fafc", // crisp white
+const PALETTE = ["#ffcf45", "#f4eaff", "#a68aff", "#56e6d3", "#72b8ff"];
+
+const SYMBOLS = [
+  "α", "β", "γ", "δ", "θ", "λ", "μ", "π", "ρ", "σ", "φ", "ψ", "Ω", "Δ",
+  "∑", "∫", "√", "∞", "∇", "∂", "±", "≠", "∝", "ℏ", "x²", "r²", "H₂", "O₂",
+  "Na", "Cl", "Fe", "C", "N", "H⁺", "e⁻", "CO₂", "H₂O", "DNA", "E=mc²",
+  "F=ma", "V=IR", "p=mv", "a²+b²=c²", "PV=nRT", "sin θ", "∫ f(x)dx",
+  "λ=h/p", "c=λν", "ΔG=ΔH−TΔS",
 ];
 
-/**
- * Generates points inside a stylized side-profile brain silhouette
- * normalized to [-1, 1] x [-1, 1], with denser clusters along cortical folds.
- */
-function generateBrainParticles(count: number): Particle[] {
-  const particles: Particle[] = [];
-  let attempts = 0;
+const OUTLINE: [number, number][] = [
+  [-0.22, -0.91], [0.12, -0.94], [0.46, -0.87], [0.76, -0.73],
+  [1.01, -0.52], [1.19, -0.25], [1.25, 0.03], [1.18, 0.26],
+  [0.99, 0.39], [0.73, 0.43], [0.43, 0.51], [0.12, 0.61],
+  [-0.20, 0.63], [-0.54, 0.56], [-0.86, 0.45], [-1.11, 0.30],
+  [-1.25, 0.08], [-1.28, -0.17], [-1.18, -0.42], [-0.98, -0.65],
+  [-0.68, -0.82], [-0.43, -0.89],
+];
 
-  while (particles.length < count && attempts < count * 12) {
-    attempts++;
-    const u = (Math.random() * 2 - 1) * 1.05;
-    const v = (Math.random() * 2 - 1) * 0.95;
+function rng(seed: number) {
+  return () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
-    // Main cerebrum ellipse (slightly tilted, wider at front/back)
-    const inCerebrum = (u * u) / (0.88 * 0.88) + ((v + 0.08) * (v + 0.08)) / (0.68 * 0.68) <= 1;
+function edge(a: number): [number, number] {
+  const n = OUTLINE.length;
+  const u = (((a % TAU) + TAU) % TAU) / TAU * n;
+  const i = Math.floor(u);
+  const t = u - i;
+  const p = [-1, 0, 1, 2].map((j) => OUTLINE[(i + j + n) % n]);
+  return [0, 1].map(
+    (k) =>
+      0.5 *
+      (2 * p[1][k] +
+        (-p[0][k] + p[2][k]) * t +
+        (2 * p[0][k] - 5 * p[1][k] + 4 * p[2][k] - p[3][k]) * t * t +
+        (-p[0][k] + 3 * p[1][k] - 3 * p[2][k] + p[3][k]) * t * t * t)
+  ) as [number, number];
+}
 
-    // Frontal lobe bulge (right side)
-    const inFrontal = ((u - 0.34) * (u - 0.34)) / (0.48 * 0.48) + ((v + 0.02) * (v + 0.02)) / (0.52 * 0.52) <= 1;
+interface BrainPoint {
+  x: number;
+  y: number;
+  z: number;
+  kind: "main" | "cerebellum" | "stem" | "ambient";
+  fold: number;
+  color: number;
+  index: number;
+  size: number;
+  phase: number;
+  dx: number;
+  dy: number;
+  vx: number;
+  vy: number;
+  spin: number;
+  px: number;
+  py: number;
+  depth: number;
+  persp: number;
+  influence: number;
+}
 
-    // Temporal/occipital lower curve (left-center)
-    const inCerebellum = ((u + 0.32) * (u + 0.32)) / (0.34 * 0.34) + ((v - 0.42) * (v - 0.42)) / (0.26 * 0.26) <= 1;
+function makePoints(count: number): BrainPoint[] {
+  const rand = rng(7112026);
+  const out: BrainPoint[] = [];
 
-    // Brain stem (bottom center-left)
-    const inStem = Math.abs(u + 0.04) <= 0.11 && v >= 0.42 && v <= 0.88;
+  function add(
+    x: number,
+    y: number,
+    z: number,
+    kind: BrainPoint["kind"],
+    fold: number
+  ) {
+    const noise =
+      Math.sin(x * 8 + y * 5 + z * 4) +
+      0.65 * Math.cos(x * 4 - y * 10 + z * 7) +
+      0.4 * Math.sin(z * 14 + x * 5);
+    let color =
+      noise > 0.55 ? 0 : noise < -0.82 ? 2 : noise < -0.38 ? 3 : noise > 0.02 ? 1 : 4;
+    if (rand() < 0.22) color = rand() < 0.57 ? 0 : 1;
 
-    // Carve out a subtle base notch under the frontal lobe so it reads unmistakably as a brain
-    const inBaseNotch = u > 0.12 && v > 0.44;
+    const r = rand();
+    let index =
+      r < 0.055
+        ? 39 + Math.floor(rand() * (SYMBOLS.length - 39))
+        : r < 0.37
+        ? 24 + Math.floor(rand() * 15)
+        : Math.floor(rand() * 24);
+    if (kind === "ambient") {
+      index = 39 + Math.floor(rand() * (SYMBOLS.length - 39));
+    }
 
-    if ((inCerebrum || inFrontal || inCerebellum || inStem) && !inBaseNotch) {
-      // Bias toward cortical ridges/folds using trigonometric wave density
-      const foldWave = Math.sin(u * 11 + v * 5) * Math.cos(v * 10 - u * 4);
-      if (foldWave < -0.55 && Math.random() < 0.65) continue;
+    out.push({
+      x,
+      y,
+      z,
+      kind,
+      fold,
+      color,
+      index,
+      size: (0.68 + Math.pow(rand(), 1.65) * 1.1) * (kind === "ambient" ? 1.25 : 1),
+      phase: rand() * TAU,
+      dx: 0,
+      dy: 0,
+      vx: 0,
+      vy: 0,
+      spin: (rand() - 0.5) * 0.45,
+      px: 0,
+      py: 0,
+      depth: 0,
+      persp: 1,
+      influence: 0,
+    });
+  }
 
-      const depth = 0.4 + Math.random() * 0.6;
-      const color = PALETTE[Math.floor(Math.random() * PALETTE.length)];
-      particles.push({
-        baseX: u,
-        baseY: v,
-        x: u,
-        y: v,
-        vx: 0,
-        vy: 0,
-        size: (3.2 + Math.random() * 5.8) * (0.7 + depth * 0.5),
-        rotation: Math.random() * Math.PI * 2,
-        vRot: (Math.random() - 0.5) * 0.018,
-        color,
-        alpha: 0.42 + Math.random() * 0.55,
-        depth,
-        phase: Math.random() * Math.PI * 2,
-      });
+  const main = Math.floor(count * 0.79);
+  const half = Math.floor(main / 2);
+
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < half; i++) {
+      const a = (i * 2.399963229728653 + side * 0.14) % TAU;
+      const q = (i + 0.5) / half;
+      const phi = Math.acos(1 - q);
+      const r = Math.sin(phi);
+      const [ex, ey] = edge(a);
+      let x = ex * r;
+      let y = -0.12 + (ey + 0.12) * r;
+      const f1 = Math.sin(15 * x + 2.7 * Math.sin(y * 7 + side * 0.55) + 1.5 * Math.cos(y * 12));
+      const f2 = Math.sin(13 * y + 2.5 * Math.sin(x * 8) + 0.8 * side);
+      const groove = Math.pow(Math.max(0, (f1 + f2 * 0.37) / 1.37), 5);
+      const wrinkle = 0.035 * f2 - 0.085 * groove;
+      const z = side * (0.045 + (0.68 + wrinkle) * Math.cos(phi));
+      x += 0.011 * Math.sin(a * 19 + phi * 9);
+      y += 0.012 * Math.cos(a * 15 - phi * 13);
+      if (groove > 0.74 && rand() < 0.35) continue;
+      add(x, y, z, "main", groove);
     }
   }
 
-  return particles;
+  const cb = Math.floor(count * 0.14);
+  for (let i = 0; i < cb; i++) {
+    const u = 1 - (2 * (i + 0.5)) / cb;
+    const a = i * 2.3999632297;
+    const s = Math.sqrt(1 - u * u);
+    const x = 0.77 + 0.47 * s * Math.cos(a);
+    const y = 0.51 + 0.3 * u;
+    let z = 0.45 * s * Math.sin(a);
+    const f = Math.sin(y * 64 + x * 11);
+    z *= 0.91 + 0.09 * f;
+    add(x, y, z, "cerebellum", (1 - f) * 0.28);
+  }
+
+  const stem = Math.floor(count * 0.045);
+  for (let i = 0; i < stem; i++) {
+    const t = rand();
+    const a = rand() * TAU;
+    const rad = 0.18 - 0.085 * t;
+    add(
+      0.27 + 0.15 * t + rad * Math.cos(a),
+      0.44 + t * 0.55,
+      rad * 0.85 * Math.sin(a),
+      "stem",
+      0
+    );
+  }
+
+  const ambientCount = Math.max(20, Math.floor(count * 0.025));
+  for (let i = 0; i < ambientCount; i++) {
+    const a = rand() * TAU;
+    const r = 1.23 + rand() * 0.8;
+    add(
+      Math.cos(a) * r,
+      Math.sin(a) * r * 0.81 - 0.08,
+      (rand() - 0.5) * 1.7,
+      "ambient",
+      0
+    );
+  }
+
+  return out;
+}
+
+function buildAtlas(): HTMLCanvasElement[][] {
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d");
+  if (!ctx) return [];
+  ctx.font = "500 48px Arial, sans-serif";
+  return PALETTE.map((color) =>
+    SYMBOLS.map((symbol) => {
+      const w = Math.ceil(ctx.measureText(symbol).width) + 10;
+      const p = document.createElement("canvas");
+      p.width = w;
+      p.height = 65;
+      const g = p.getContext("2d");
+      if (g) {
+        g.font = "500 48px Arial, sans-serif";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillStyle = color;
+        g.fillText(symbol, w / 2, 33);
+      }
+      return p;
+    })
+  );
 }
 
 export function HeroParticleBrain() {
@@ -89,200 +222,241 @@ export function HeroParticleBrain() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
 
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-    const particles = generateBrainParticles(440);
-    let width = 0;
-    let height = 0;
+    const opts = { density: 4500, mobileDensity: 2300, interactive: true, rotate: true };
+    const spriteAtlas = buildAtlas();
+    const pointer = { x: 0, y: 0, active: false, strength: 0, touch: false };
+    let t = 0;
+    let last = 0;
+    let yaw = -0.2;
+    let pitch = -0.08;
+    let frame = 0;
+    let alive = true;
+    let visible = true;
+    let w = 1;
+    let h = 1;
     let dpr = 1;
-    let rafId = 0;
-    let time = 0;
-    let scrollProgress = 0;
+    let count = 0;
+    let points: BrainPoint[] = [];
 
-    const pointer = {
-      x: -9999,
-      y: -9999,
-      active: false,
-      radius: 130,
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    const draw = (dt: number, still: boolean) => {
+      if (!points.length) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const reduced = motion.matches;
+      const targetYaw =
+        -0.2 +
+        (opts.rotate && !reduced ? 0.18 * Math.sin(t * 0.4) : 0) +
+        (pointer.active && !reduced ? (pointer.x / w - 0.5) * 0.24 : 0);
+      const targetPitch =
+        -0.08 +
+        (opts.rotate && !reduced ? 0.075 * Math.cos(t * 0.33) : 0) +
+        (pointer.active && !reduced ? (pointer.y / h - 0.5) * 0.15 : 0);
+
+      yaw += (targetYaw - yaw) * (still ? 1 : 0.045 * dt);
+      pitch += (targetPitch - pitch) * (still ? 1 : 0.045 * dt);
+      pointer.strength += (Number(pointer.active) - pointer.strength) * (still ? 1 : 0.085 * dt);
+
+      const cy = Math.cos(yaw);
+      const sy = Math.sin(yaw);
+      const cx = Math.cos(pitch);
+      const sx = Math.sin(pitch);
+      const scale = Math.min(w / 3.18, h / 2.35);
+      const centerX = w * 0.5;
+      const centerY = h * 0.49;
+      const radius = Math.max(70, Math.min(155, w * 0.19));
+      const step = still ? 0 : dt;
+
+      for (const q of points) {
+        const drift = reduced ? 0 : Math.sin(t * 0.8 + q.phase) * 0.012;
+        const x = q.x + (q.kind === "ambient" ? drift * 5 : drift);
+        const y = q.y + (q.kind === "ambient" ? Math.cos(t * 0.5 + q.phase) * 0.07 : drift * 0.6);
+        const z = q.z;
+
+        const X = x * cy + z * sy;
+        let Z = -x * sy + z * cy;
+        const Y = y * cx - Z * sx;
+        Z = y * sx + Z * cx;
+
+        const persp = 4.9 / (4.9 - Z);
+        const px = centerX + X * scale * persp;
+        const py = centerY + Y * scale * persp;
+        q.depth = Z;
+        q.persp = persp;
+
+        const dx = px - pointer.x;
+        const dy = py - pointer.y;
+        const d = Math.hypot(dx, dy);
+        let influence = 0;
+        let tx = 0;
+        let ty = 0;
+
+        if (d < radius && pointer.strength > 0 && q.kind !== "ambient") {
+          influence = Math.pow(1 - d / radius, 1.5) * pointer.strength;
+          const a = d > 2 ? Math.atan2(dy, dx) : q.phase;
+          const push = (pointer.touch ? 99 : 76) * influence * (0.65 + q.size * 0.35);
+          tx = Math.cos(a) * push + Math.sin(q.phase + t * 2) * 14 * influence;
+          ty = Math.sin(a) * push - 23 * influence;
+        }
+
+        if (step) {
+          q.vx = (q.vx + (tx - q.dx) * 0.07 * step) * Math.pow(0.82, step);
+          q.vy = (q.vy + (ty - q.dy) * 0.07 * step) * Math.pow(0.82, step);
+          q.dx += q.vx * step;
+          q.dy += q.vy * step;
+        } else if (reduced) {
+          q.dx = tx * 0.35;
+          q.dy = ty * 0.35;
+        }
+
+        q.px = px + q.dx;
+        q.py = py + q.dy;
+        q.influence = influence;
+      }
+
+      points.sort((a, b) => a.depth - b.depth);
+      const base = clamp(scale * 0.031, 4.6, 9.1);
+
+      for (const q of points) {
+        const spr = spriteAtlas[q.color]?.[q.index];
+        if (!spr) continue;
+        const front = clamp((q.depth + 0.8) / 1.55, 0, 1);
+        const ambient = q.kind === "ambient";
+        let size = base * q.size * q.persp * (0.77 + front * 0.32);
+        if (q.index >= 39) size *= 0.82;
+        if (ambient) size *= 1.08;
+        size *= 1 + q.influence * 0.75;
+
+        let opacity = ambient ? 0.12 + 0.14 * front : 0.15 + 0.84 * front;
+        opacity *= 1 - q.fold * 0.45;
+        if (q.kind === "stem") opacity *= 0.77;
+        opacity = clamp(opacity + q.influence * 0.38, 0, 1);
+
+        const sh = (size * 65) / 48;
+        const sw = (size * spr.width) / 48;
+        ctx.globalAlpha = opacity;
+        ctx.drawImage(spr, q.px - sw / 2, q.py - sh / 2, sw, sh);
+      }
+
+      ctx.globalAlpha = 1;
+    };
+
+    const tick = (now: number) => {
+      frame = 0;
+      if (!alive || !visible || document.hidden || motion.matches) return;
+      const dt = last ? Math.min((now - last) / 16.667, 2) : 1;
+      last = now;
+      t += dt * 0.016667;
+      draw(dt, false);
+      start();
+    };
+
+    const start = () => {
+      if (!alive || frame || !visible || document.hidden || motion.matches) return;
+      frame = requestAnimationFrame(tick);
     };
 
     const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      width = Math.max(280, rect.width);
-      height = Math.max(280, rect.height);
+      const r = canvas.getBoundingClientRect();
+      w = Math.max(1, r.width);
+      h = Math.max(1, r.height);
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      const nextCount = w < 540 ? opts.mobileDensity : opts.density;
+      if (nextCount !== count) {
+        count = nextCount;
+        points = makePoints(count);
+      }
+      draw(0, true);
     };
 
-    const updateScroll = () => {
-      const heroHeight = Math.max(window.innerHeight, 600);
-      scrollProgress = Math.min(1.5, Math.max(0, window.scrollY / heroHeight));
-    };
-
-    const setPointerFromClient = (clientX: number, clientY: number) => {
-      const rect = canvas.getBoundingClientRect();
-      pointer.x = clientX - rect.left;
-      pointer.y = clientY - rect.top;
-      pointer.active = true;
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      setPointerFromClient(e.clientX, e.clientY);
-    };
-
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length > 0) {
-        setPointerFromClient(e.touches[0].clientX, e.touches[0].clientY);
+    const handleMotion = () => {
+      if (motion.matches) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        draw(0, true);
+      } else {
+        start();
       }
     };
 
-    const onPointerLeave = () => {
-      pointer.active = false;
+    const move = (e: PointerEvent) => {
+      if (!opts.interactive) return;
+      const r = canvas.getBoundingClientRect();
+      pointer.x = e.clientX - r.left;
+      pointer.y = e.clientY - r.top;
+      pointer.active = true;
+      pointer.touch = e.pointerType === "touch";
+      if (motion.matches) draw(0, true);
     };
+
+    const leave = () => {
+      pointer.active = false;
+      if (motion.matches) draw(0, true);
+    };
+
+    const down = (e: PointerEvent) => {
+      move(e);
+      if (e.pointerType === "touch") pointer.strength = 0.8;
+    };
+
+    const up = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") leave();
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        last = 0;
+      } else {
+        start();
+      }
+    };
+
+    motion.addEventListener?.("change", handleMotion);
+    canvas.addEventListener("pointermove", move, { passive: true });
+    canvas.addEventListener("pointerdown", down, { passive: true });
+    canvas.addEventListener("pointerleave", leave, { passive: true });
+    canvas.addEventListener("pointerup", up, { passive: true });
+    canvas.addEventListener("pointercancel", leave, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+
+    const io = new IntersectionObserver((entries) => {
+      visible = entries[0].isIntersecting;
+      if (visible) start();
+      else {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        last = 0;
+      }
+    });
+    io.observe(canvas);
 
     resize();
-    updateScroll();
-
-    window.addEventListener("resize", resize);
-    window.addEventListener("scroll", updateScroll, { passive: true });
-    canvas.addEventListener("pointermove", onPointerMove);
-    canvas.addEventListener("pointerdown", onPointerMove);
-    canvas.addEventListener("pointerleave", onPointerLeave);
-    canvas.addEventListener("touchmove", onTouchMove, { passive: true });
-    canvas.addEventListener("touchend", onPointerLeave);
-
-    const drawTriangle = (
-      cx: number,
-      cy: number,
-      size: number,
-      rot: number,
-      color: string,
-      alpha: number,
-      filled: boolean
-    ) => {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(rot);
-      ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      for (let i = 0; i < 3; i++) {
-        const angle = (i * Math.PI * 2) / 3 - Math.PI / 2;
-        const px = Math.cos(angle) * size;
-        const py = Math.sin(angle) * size;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      if (filled) {
-        ctx.fillStyle = color;
-        ctx.fill();
-      } else {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.15;
-        ctx.stroke();
-      }
-      ctx.restore();
-    };
-
-    const renderFrame = () => {
-      ctx.clearRect(0, 0, width, height);
-
-      const centerX = width * 0.52;
-      const centerY = height * 0.49;
-      const scale = Math.min(width, height) * (0.42 + scrollProgress * 0.14);
-
-      // Subtle ambient radial glow behind brain
-      const grad = ctx.createRadialGradient(
-        centerX,
-        centerY,
-        scale * 0.08,
-        centerX,
-        centerY,
-        scale * 1.15
-      );
-      grad.addColorStop(0, "rgba(129, 140, 248, 0.16)");
-      grad.addColorStop(0.5, "rgba(243, 200, 90, 0.07)");
-      grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, width, height);
-
-      if (!prefersReducedMotion) {
-        time += 0.016;
-      }
-
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-
-        // Scroll-driven radial expansion + gentle organic float
-        const scrollExpand = 1 + scrollProgress * (0.35 + p.depth * 0.45);
-        const floatX = prefersReducedMotion
-          ? 0
-          : Math.sin(time * 1.1 + p.phase) * 0.014 * p.depth;
-        const floatY = prefersReducedMotion
-          ? 0
-          : Math.cos(time * 0.95 + p.phase * 1.3) * 0.014 * p.depth;
-
-        const targetX = centerX + (p.baseX * scrollExpand + floatX) * scale;
-        const targetY = centerY + (p.baseY * scrollExpand + floatY) * scale;
-
-        if (p.x === p.baseX && p.y === p.baseY) {
-          p.x = targetX;
-          p.y = targetY;
-        }
-
-        // Spring back toward target position
-        p.vx += (targetX - p.x) * 0.055;
-        p.vy += (targetY - p.y) * 0.055;
-
-        // Pointer / touch repulsion so particles flow outward
-        if (pointer.active && !prefersReducedMotion) {
-          const dx = p.x - pointer.x;
-          const dy = p.y - pointer.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < pointer.radius && dist > 0.001) {
-            const force = ((pointer.radius - dist) / pointer.radius) * 4.4 * p.depth;
-            p.vx += (dx / dist) * force;
-            p.vy += (dy / dist) * force;
-          }
-        }
-
-        p.vx *= 0.84;
-        p.vy *= 0.84;
-        p.x += p.vx;
-        p.y += p.vy;
-
-        if (!prefersReducedMotion) {
-          p.rotation += p.vRot + (Math.abs(p.vx) + Math.abs(p.vy)) * 0.012;
-        }
-
-        const filled = i % 5 === 0;
-        const fade = Math.max(0.15, p.alpha - scrollProgress * 0.22);
-        drawTriangle(p.x, p.y, p.size, p.rotation, p.color, fade, filled);
-      }
-
-      if (!prefersReducedMotion) {
-        rafId = requestAnimationFrame(renderFrame);
-      }
-    };
-
-    renderFrame();
+    start();
 
     return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener("resize", resize);
-      window.removeEventListener("scroll", updateScroll);
-      canvas.removeEventListener("pointermove", onPointerMove);
-      canvas.removeEventListener("pointerdown", onPointerMove);
-      canvas.removeEventListener("pointerleave", onPointerLeave);
-      canvas.removeEventListener("touchmove", onTouchMove);
-      canvas.removeEventListener("touchend", onPointerLeave);
+      alive = false;
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      io.disconnect();
+      motion.removeEventListener?.("change", handleMotion);
+      document.removeEventListener("visibilitychange", onVisibility);
+      canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("pointerdown", down);
+      canvas.removeEventListener("pointerleave", leave);
+      canvas.removeEventListener("pointerup", up);
+      canvas.removeEventListener("pointercancel", leave);
     };
   }, []);
 
