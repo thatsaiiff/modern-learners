@@ -21,18 +21,18 @@ export function ThemeToggle({ compact = false, className }: ThemeToggleProps) {
   return (
     <div
       className={cn(
-        "ml-theme-pill inline-flex items-center gap-2 rounded-pill px-2.5 py-1 border select-none",
+        "ml-theme-pill inline-flex items-center gap-1.5 rounded-pill px-2.5 py-1 border select-none",
         className
       )}
     >
       <Sun
         className={cn(
-          "h-3.5 w-3.5 shrink-0 transition-opacity duration-fast",
+          "pointer-events-none h-3.5 w-3.5 shrink-0 transition-opacity duration-fast",
           isDark ? "opacity-45 text-amber-300" : "opacity-100 text-amber-500"
         )}
         aria-hidden="true"
       />
-      <div className="scale-[0.42] -mx-11 -my-5 origin-center">
+      <div className="scale-[0.74] -mx-1.5 origin-center">
         <SymbioteToggle
           checked={isDark}
           ariaLabel="Switch between dark mode and light mode"
@@ -41,7 +41,7 @@ export function ThemeToggle({ compact = false, className }: ThemeToggleProps) {
       </div>
       <Moon
         className={cn(
-          "h-3.5 w-3.5 shrink-0 transition-opacity duration-fast",
+          "pointer-events-none h-3.5 w-3.5 shrink-0 transition-opacity duration-fast",
           isDark ? "opacity-100 text-indigo-300" : "opacity-45 text-slate-500"
         )}
         aria-hidden="true"
