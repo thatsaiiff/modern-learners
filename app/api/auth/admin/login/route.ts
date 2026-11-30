@@ -3,16 +3,42 @@ import { z } from "zod";
 import { authenticateAdmin } from "@/lib/auth/service";
 import { createAdminToken } from "@/lib/auth/jwt";
 import { setAdminSessionCookie } from "@/lib/auth/session";
+import {
+  getTransportPublicKey,
+  NO_STORE_HEADERS,
+  TransportDecryptionError,
+  unwrapTransportCredentials,
+} from "@/lib/auth/transport-crypto";
+
+export const dynamic = "force-dynamic";
 
 const loginSchema = z.object({
   identifier: z.string().min(1, "Username or Email is required"),
   password: z.string().min(1, "Password is required"),
 });
 
+export async function GET() {
+  return NextResponse.json(
+    { success: true, ...getTransportPublicKey() },
+    { headers: NO_STORE_HEADERS }
+  );
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const parsed = loginSchema.safeParse(body);
+    const rawBody = await req.json();
+
+    let credentialsPayload: Record<string, unknown>;
+    try {
+      credentialsPayload = unwrapTransportCredentials(rawBody);
+    } catch (err) {
+      if (err instanceof TransportDecryptionError) {
+        return NextResponse.json({ success: false, error: err.message }, { status: 400 });
+      }
+      throw err;
+    }
+
+    const parsed = loginSchema.safeParse(credentialsPayload);
 
     if (!parsed.success) {
       return NextResponse.json(

@@ -7,6 +7,7 @@ export interface AdminSessionPayload {
   username: string | null;
   email: string | null;
   name: string;
+  sv?: number;
   exp?: number;
   iat?: number;
 }

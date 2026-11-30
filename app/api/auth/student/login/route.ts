@@ -3,16 +3,42 @@ import { z } from "zod";
 import { authenticateStudent } from "@/lib/auth/service";
 import { createStudentToken } from "@/lib/auth/jwt";
 import { setStudentSessionCookie } from "@/lib/auth/session";
+import {
+  getTransportPublicKey,
+  NO_STORE_HEADERS,
+  TransportDecryptionError,
+  unwrapTransportCredentials,
+} from "@/lib/auth/transport-crypto";
+
+export const dynamic = "force-dynamic";
 
 const studentLoginSchema = z.object({
   rollNumber: z.string().min(1, "Roll number is required"),
   pin: z.string().regex(/^\d{4}$/, "PIN must be exactly 4 digits"),
 });
 
+export async function GET() {
+  return NextResponse.json(
+    { success: true, ...getTransportPublicKey() },
+    { headers: NO_STORE_HEADERS }
+  );
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const parsed = studentLoginSchema.safeParse(body);
+    const rawBody = await req.json();
+
+    let credentialsPayload: Record<string, unknown>;
+    try {
+      credentialsPayload = unwrapTransportCredentials(rawBody);
+    } catch (err) {
+      if (err instanceof TransportDecryptionError) {
+        return NextResponse.json({ success: false, error: err.message }, { status: 400 });
+      }
+      throw err;
+    }
+
+    const parsed = studentLoginSchema.safeParse(credentialsPayload);
 
     if (!parsed.success) {
       return NextResponse.json(

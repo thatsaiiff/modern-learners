@@ -3,15 +3,18 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ShieldCheck, ArrowLeft, AlertCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ArrowLeft, AlertCircle } from "lucide-react";
+import { Button, buttonClasses } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { AdminMascot } from "@/components/auth/admin-mascot";
+import { encryptCredentialsPayload } from "@/lib/auth/client-crypto";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState("");
+  const [identifier, setIdentifier] = useState("admin");
   const [password, setPassword] = useState("");
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -26,10 +29,17 @@ export default function AdminLoginPage() {
 
     try {
       setIsLoading(true);
+      const encryptedBody = await encryptCredentialsPayload(
+        {
+          identifier: identifier.trim(),
+          password,
+        },
+        "/api/auth/admin/login"
+      );
       const res = await fetch("/api/auth/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier: identifier.trim(), password }),
+        body: JSON.stringify(encryptedBody),
       });
 
       const data = await res.json();
@@ -54,22 +64,31 @@ export default function AdminLoginPage() {
         <div className="mb-6 flex items-center justify-between gap-2">
           <Link
             href="/"
-            className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition"
+            className={buttonClasses({
+              variant: "outline",
+              size: "sm",
+              className: "rounded-pill px-4 gap-1.5 backdrop-blur-2xl",
+            })}
           >
-            <ArrowLeft className="h-4 w-4 mr-1" />
-            Back to Home
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Back to Home</span>
           </Link>
           <ThemeToggle compact />
         </div>
 
-        <div className="ml-glass-card rounded-panel p-6 sm:p-8 shadow-elevated">
+        <div className="ml-glass-card rounded-panel p-6 sm:p-8 shadow-elevated animate-scale-in">
           <div className="text-center mb-6">
-            <div className="h-12 w-12 rounded-panel bg-surface-inverse text-white flex items-center justify-center font-bold shadow-lifted mx-auto mb-3">
-              <ShieldCheck className="h-7 w-7" />
-            </div>
-            <h1 className="text-title font-extrabold text-ink-900 tracking-tight">Admin & Faculty Login</h1>
+            <AdminMascot
+              step={passwordFocused || password.length > 0 ? "password" : "identifier"}
+              isLoading={isLoading}
+              hasError={Boolean(error)}
+              textProgress={Math.min(1, identifier.length / 16)}
+            />
+            <h1 className="text-title font-extrabold text-ink-900 tracking-tight">
+              Admin &amp; Staff Login
+            </h1>
             <p className="text-body-sm text-ink-500 mt-1">
-              Saif Classes staff & administrative access
+              Saif Classes encrypted educator sign-in
             </p>
           </div>
 
@@ -85,7 +104,11 @@ export default function AdminLoginPage() {
               label="Username or Email"
               placeholder="e.g. admin"
               value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
+              onChange={(e) => {
+                setIdentifier(e.target.value);
+                setError(null);
+              }}
+              onFocus={() => setPasswordFocused(false)}
               disabled={isLoading}
               autoComplete="username"
               required
@@ -94,9 +117,14 @@ export default function AdminLoginPage() {
             <Input
               label="Password"
               type="password"
-              placeholder="••••••••"
+              placeholder="Enter admin password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setError(null);
+              }}
+              onFocus={() => setPasswordFocused(true)}
+              onBlur={() => setPasswordFocused(false)}
               disabled={isLoading}
               autoComplete="current-password"
               required
@@ -107,9 +135,9 @@ export default function AdminLoginPage() {
               variant="secondary"
               className="w-full mt-2 h-12 text-body font-bold bg-surface-inverse text-white hover:bg-surface-inverse shadow-lifted"
               isLoading={isLoading}
-              disabled={isLoading || !identifier || !password}
+              disabled={isLoading || !identifier.trim() || !password}
             >
-              {isLoading ? "Signing in..." : "Sign In to Admin Portal"}
+              {isLoading ? "Decrypting & Signing In..." : "Sign In"}
             </Button>
           </form>
         </div>

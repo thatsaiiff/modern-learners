@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { verifyJWT } from "./jwt";
+import { verifyJWT, ADMIN_SESSION_VERSION } from "./jwt";
 import { AdminSessionPayload, StudentSessionPayload, AuthSession } from "./types";
 
 export const ADMIN_COOKIE_NAME = "ml_admin_session";
@@ -10,7 +10,7 @@ export const COOKIE_OPTIONS = {
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax" as const,
   path: "/",
-  maxAge: 7 * 24 * 60 * 60, // 7 days in seconds
+  maxAge: 24 * 60 * 60, // 1 day in seconds
 };
 
 export const STUDENT_COOKIE_OPTIONS = {
@@ -39,7 +39,11 @@ export async function getAdminSession(): Promise<AdminSessionPayload | null> {
   const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
   if (!token) return null;
   const payload = await verifyJWT<AdminSessionPayload>(token);
-  if (!payload || (payload.role !== "ADMIN" && payload.role !== "TEACHER")) {
+  if (
+    !payload ||
+    payload.sv !== ADMIN_SESSION_VERSION ||
+    (payload.role !== "ADMIN" && payload.role !== "TEACHER")
+  ) {
     return null;
   }
   return payload;

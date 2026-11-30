@@ -14,6 +14,7 @@ import { Button, buttonClasses } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { StudentMascot } from "@/components/auth/student-mascot";
+import { encryptCredentialsPayload } from "@/lib/auth/client-crypto";
 
 const ROLL_COMPLETE_REGEX = /^\d{2}-\d{4}-\d{3}$/;
 
@@ -62,10 +63,17 @@ export default function StudentLoginPage() {
       try {
         setError(null);
         setIsLoading(true);
+        const encryptedBody = await encryptCredentialsPayload(
+          {
+            rollNumber: trimmedRoll,
+            pin: trimmedPin,
+          },
+          "/api/auth/student/login"
+        );
         const res = await fetch("/api/auth/student/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rollNumber: trimmedRoll, pin: trimmedPin }),
+          body: JSON.stringify(encryptedBody),
         });
 
         const data = await res.json();

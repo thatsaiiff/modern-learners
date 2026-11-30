@@ -27,35 +27,21 @@ export function StudentMascot({
 
   return (
     <div
-      className="relative mx-auto mb-4 flex h-24 w-24 items-center justify-center select-none"
+      className="relative mx-auto mb-3 flex h-28 w-28 items-center justify-center select-none bg-transparent"
       aria-hidden="true"
     >
-      {/* Glossy Liquid Glass Medallion */}
       <div
-        className={`relative flex h-24 w-24 items-center justify-center rounded-[28px] border border-white/40 shadow-[0_18px_38px_-12px_rgba(37,99,235,0.55),inset_0_1.5px_1px_rgba(255,255,255,0.6)] transition-transform duration-500 ease-out ${
+        className={`relative flex h-28 w-28 items-center justify-center bg-transparent transition-transform duration-500 ease-out ${
           isLoading
             ? "scale-105"
             : hasError
             ? "-rotate-3"
             : "hover:scale-[1.03]"
         }`}
-        style={{
-          background:
-            "radial-gradient(circle at 28% 20%, #60a5fa 0%, #3b82f6 38%, #4f46e5 82%, #312e81 100%)",
-        }}
       >
-        {/* Top specular glass highlight */}
-        <div
-          className="pointer-events-none absolute inset-x-2 top-1.5 h-8 rounded-t-[20px] opacity-60"
-          style={{
-            background:
-              "linear-gradient(180deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0) 100%)",
-          }}
-        />
-
         <svg
           viewBox="0 0 120 120"
-          className="relative z-10 h-[86px] w-[86px] overflow-visible drop-shadow-[0_6px_12px_rgba(15,23,42,0.28)]"
+          className="relative z-10 h-28 w-28 overflow-visible drop-shadow-[0_12px_20px_rgba(15,23,42,0.28)]"
         >
           <defs>
             <radialGradient id="animoji-skin" cx="42%" cy="34%" r="68%">

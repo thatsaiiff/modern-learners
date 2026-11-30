@@ -30,8 +30,10 @@ export async function verifyJWT<T = AuthSession>(token: string): Promise<T | nul
   }
 }
 
-export async function createAdminToken(payload: Omit<AdminSessionPayload, "type">): Promise<string> {
-  return signJWT({ ...payload, type: "admin" }, "7d");
+export const ADMIN_SESSION_VERSION = 2;
+
+export async function createAdminToken(payload: Omit<AdminSessionPayload, "type" | "sv">): Promise<string> {
+  return signJWT({ ...payload, type: "admin", sv: ADMIN_SESSION_VERSION }, "1d");
 }
 
 export async function createStudentToken(payload: Omit<StudentSessionPayload, "type">): Promise<string> {
