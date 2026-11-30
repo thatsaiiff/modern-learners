@@ -1,3 +1,4 @@
+import { z } from "zod";
 import prisma from "@/lib/prisma";
 import {
   EvaluationJobStatus,
@@ -20,6 +21,14 @@ import {
   buildSubjectiveEvaluationUserPrompt,
   resolvePromptVersion,
 } from "@/lib/ai/evaluation/prompts";
+
+const batchSubjectiveEvaluationResponseSchema = z.object({
+  evaluations: z.array(
+    subjectiveEvaluationResponseSchema.extend({
+      submissionId: z.string().min(1),
+    })
+  ),
+});
 
 export class SubjectiveEvaluationService {
   private readonly gateway: IAiGatewayService;
@@ -377,6 +386,265 @@ export class SubjectiveEvaluationService {
   ) {
     const job = await this.createEvaluationJob(submissionId, options);
     return await this.processEvaluationJob(job.id, options);
+  }
+
+  /**
+   * Evaluates multiple typed subjective submissions in compact sequential batches
+   * (up to 7 items per OmniRoute request) so 6–15 short answers finish in ~15–30s
+   * without overwhelming upstream model concurrency or hitting serverless timeouts.
+   */
+  async evaluateTypedBatchDirect(
+    submissionIds: string[],
+    options?: { signal?: AbortSignal }
+  ): Promise<{
+    evaluatedIds: string[];
+    errors: Array<{ submissionId: string; error: string }>;
+  }> {
+    const uniqueIds = [...new Set(submissionIds.filter(Boolean))];
+    if (uniqueIds.length === 0) {
+      return { evaluatedIds: [], errors: [] };
+    }
+    if (uniqueIds.length === 1) {
+      try {
+        await this.evaluateSubmissionDirect(uniqueIds[0], options);
+        return { evaluatedIds: [uniqueIds[0]], errors: [] };
+      } catch (err) {
+        return {
+          evaluatedIds: [],
+          errors: [
+            {
+              submissionId: uniqueIds[0],
+              error: err instanceof Error ? err.message : "Evaluation failed",
+            },
+          ],
+        };
+      }
+    }
+
+    const submissions = await prisma.subjectiveSubmission.findMany({
+      where: {
+        id: { in: uniqueIds },
+        submissionFormat: SubmissionFormat.TYPED_TEXT,
+      },
+      include: {
+        question: true,
+        examQuestion: true,
+        attempt: {
+          include: {
+            exam: { include: { subject: true, class: true, chapter: true } },
+          },
+        },
+        aiEvaluations: { select: { id: true }, take: 1 },
+      },
+    });
+
+    const pending = submissions.filter(
+      (s) => s.aiEvaluations.length === 0 && (s.typedContent || "").trim().length > 0
+    );
+    if (pending.length === 0) {
+      return { evaluatedIds: [], errors: [] };
+    }
+    if (pending.length === 1) {
+      try {
+        await this.evaluateSubmissionDirect(pending[0].id, options);
+        return { evaluatedIds: [pending[0].id], errors: [] };
+      } catch (err) {
+        return {
+          evaluatedIds: [],
+          errors: [
+            {
+              submissionId: pending[0].id,
+              error: err instanceof Error ? err.message : "Evaluation failed",
+            },
+          ],
+        };
+      }
+    }
+
+    const evaluatedIds: string[] = [];
+    const errors: Array<{ submissionId: string; error: string }> = [];
+    const CHUNK_SIZE = 7;
+
+    for (let offset = 0; offset < pending.length; offset += CHUNK_SIZE) {
+      const chunk = pending.slice(offset, offset + CHUNK_SIZE);
+      const itemBlocks = chunk.map((sub, idx) => {
+        const examQ = sub.examQuestion;
+        const rawSnap = (examQ?.questionSnapshot as Record<string, unknown>) || {};
+        const qText =
+          (typeof rawSnap.question === "object" && rawSnap.question && "text" in rawSnap.question
+            ? String((rawSnap.question as { text?: string }).text)
+            : null) ||
+          sub.question?.questionText ||
+          "Evaluate the student's submission.";
+        const maxMarks = Math.max(0.5, examQ?.marks || sub.question?.defaultMarks || 5.0);
+        const fallbackCorrect =
+          typeof rawSnap.correctAnswer === "string"
+            ? rawSnap.correctAnswer
+            : Array.isArray(rawSnap.correctAnswer)
+              ? rawSnap.correctAnswer.join(", ")
+              : null;
+        const referenceAnswer =
+          (rawSnap.explanation as string | undefined) ||
+          sub.question?.explanation ||
+          fallbackCorrect ||
+          null;
+        const rawRubric = (sub.question?.rubric ||
+          rawSnap.rubric ||
+          (rawSnap.evaluation as { rubric?: RubricInput } | undefined)?.rubric) as
+          | RubricInput
+          | undefined;
+
+        const rubricLines =
+          rawRubric?.criteria?.map(
+            (c, cIdx) => `  - (${cIdx + 1}) [ID: ${c.id}] ${c.title} (Max ${c.maxMarks})`
+          ) ?? [];
+
+        return [
+          `[ITEM ${idx + 1}] submissionId="${sub.id}" | maxMarks=${maxMarks}`,
+          `QUESTION: ${qText.trim()}`,
+          referenceAnswer ? `MODEL ANSWER: ${referenceAnswer.trim()}` : null,
+          rubricLines.length > 0 ? `RUBRIC CRITERIA:\n${rubricLines.join("\n")}` : null,
+          `STUDENT ANSWER:\n<student_submission>\n${(sub.typedContent || "").trim()}\n</student_submission>`,
+        ]
+          .filter(Boolean)
+          .join("\n");
+      });
+
+      const firstAttemptExam = chunk[0]?.attempt?.exam;
+      const contextHeader = [
+        firstAttemptExam?.subject?.name ? `Subject: ${firstAttemptExam.subject.name}` : null,
+        firstAttemptExam?.chapter?.name ? `Chapter: ${firstAttemptExam.chapter.name}` : null,
+      ]
+        .filter(Boolean)
+        .join(" | ");
+
+      const userPrompt = [
+        contextHeader ? `[ACADEMIC CONTEXT]\n${contextHeader}` : null,
+        `Evaluate ALL ${chunk.length} student answers below objectively against their questions, model answers, and rubric criteria. Accept valid scientific synonyms or clear minor phonetic spelling typos when scientific intent is unambiguous.`,
+        itemBlocks.join("\n\n---\n\n"),
+        `[REQUIRED JSON OUTPUT FORMAT]
+Return a JSON object with an "evaluations" array containing ONE entry per submissionId above:
+{
+  "evaluations": [
+    {
+      "submissionId": "<exact submissionId>",
+      "proposedMarks": <number between 0 and item maxMarks>,
+      "maxMarks": <item maxMarks>,
+      "confidence": <number 0..1>,
+      "criteriaEvaluations": [
+        {
+          "criterionId": "<criterion id or 'overall'>",
+          "title": "<short title>",
+          "maxMarks": <number>,
+          "awardedMarks": <number>,
+          "evidenceQuote": "<quote or null>",
+          "reasoning": "<concise explanation>"
+        }
+      ],
+      "deductions": [
+        {
+          "category": "CONCEPTUAL_ERROR | INCOMPLETE_STEP | CALCULATION_ERROR | MISSING_UNITS | POOR_STRUCTURE | FACTUAL_ERROR | OTHER",
+          "pointsDeducted": <number>,
+          "explanation": "<reason>"
+        }
+      ],
+      "positiveFeedback": "<non-empty constructive sentence>",
+      "improvementSuggestions": ["<concise tip>"],
+      "extractedAnswerSummary": null,
+      "uncertainties": []
+    }
+  ]
+}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      try {
+        const res = await this.gateway.generateStructured({
+          messages: [{ role: "user", content: userPrompt }],
+          systemPrompt: buildSubjectiveEvaluationSystemPrompt(),
+          schema: batchSubjectiveEvaluationResponseSchema,
+          model: MODEL_ROUTES.REASONING,
+          maxTokens: Math.min(4000, Math.max(1200, chunk.length * 450)),
+          timeoutMs: 45000,
+          promptVersion: PROMPT_VERSIONS.SUBJECTIVE_V1,
+          signal: options?.signal,
+        });
+
+        const byId = new Map(res.data.evaluations.map((e) => [e.submissionId, e]));
+
+        for (const sub of chunk) {
+          const item = byId.get(sub.id);
+          if (!item) {
+            errors.push({ submissionId: sub.id, error: "Omitted from batch response" });
+            continue;
+          }
+          const maxMarks = Math.max(0.5, sub.examQuestion?.marks || sub.question?.defaultMarks || 5.0);
+          const proposedMarks = Math.min(
+            Math.max(0, parseFloat((typeof item.proposedMarks === "number" ? item.proposedMarks : 0).toFixed(2))),
+            maxMarks
+          );
+          const sanitizedCriteria = (item.criteriaEvaluations || []).map((crit) => {
+            const cMax = Math.max(0, crit.maxMarks);
+            const cAwarded = Math.min(Math.max(0, crit.awardedMarks), cMax);
+            return { ...crit, maxMarks: cMax, awardedMarks: parseFloat(cAwarded.toFixed(2)) };
+          });
+
+          const now = new Date();
+          const job = await prisma.evaluationJob.create({
+            data: {
+              submissionId: sub.id,
+              status: EvaluationJobStatus.COMPLETED,
+              targetModel: MODEL_ROUTES.REASONING,
+              promptVersion: PROMPT_VERSIONS.SUBJECTIVE_V1,
+              startedAt: now,
+              completedAt: now,
+            },
+          });
+
+          await prisma.aIEvaluation.create({
+            data: {
+              submissionId: sub.id,
+              jobId: job.id,
+              proposedMarks,
+              maxMarks,
+              confidence: item.confidence ?? 0.9,
+              criteriaEvaluations: sanitizedCriteria as unknown as Prisma.InputJsonValue,
+              deductions: (item.deductions || []).map((d) => ({
+                ...d,
+                category: d.category ?? "OTHER",
+              })) as unknown as Prisma.InputJsonValue,
+              positiveFeedback: item.positiveFeedback,
+              improvementSuggestions: (item.improvementSuggestions || []) as unknown as Prisma.InputJsonValue,
+              extractedAnswerSummary: item.extractedAnswerSummary || null,
+              uncertainties: (item.uncertainties || []) as unknown as Prisma.InputJsonValue,
+              modelProvider: res.metadata.provider,
+              modelName: res.metadata.model,
+              promptVersion: PROMPT_VERSIONS.SUBJECTIVE_V1,
+              tokenUsage: {
+                promptTokens: res.metadata.promptTokens ?? null,
+                completionTokens: res.metadata.completionTokens ?? null,
+                totalTokens: res.metadata.totalTokens ?? null,
+              } as Prisma.InputJsonValue,
+              estimatedCostUsd: res.metadata.estimatedCostUsd ?? null,
+              rawResponse: {
+                durationMs: res.metadata.durationMs,
+                timestamp: res.metadata.timestamp,
+                batchSize: chunk.length,
+              } as Prisma.InputJsonValue,
+            },
+          });
+          evaluatedIds.push(sub.id);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Batch evaluation failed";
+        for (const sub of chunk) {
+          errors.push({ submissionId: sub.id, error: msg });
+        }
+      }
+    }
+
+    return { evaluatedIds, errors };
   }
 }
 

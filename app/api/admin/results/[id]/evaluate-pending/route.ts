@@ -79,40 +79,53 @@ export async function POST(
     let failedCount = 0;
     const errors: Array<{ submissionId: string; error: string }> = [];
 
-    const toEvaluate: typeof submissions = [];
+    const typedTargets: string[] = [];
+    const handwrittenTargets: string[] = [];
+
     for (const sub of submissions) {
       if (sub.teacherReviews.length > 0 || sub.aiEvaluations.length > 0) {
         skippedCount += 1;
         continue;
       }
-      if (
-        sub.submissionFormat !== SubmissionFormat.HANDWRITTEN_DOCUMENT &&
-        sub.submissionFormat !== SubmissionFormat.TYPED_TEXT
-      ) {
+      if (sub.submissionFormat === SubmissionFormat.HANDWRITTEN_DOCUMENT) {
+        handwrittenTargets.push(sub.id);
+      } else if (sub.submissionFormat === SubmissionFormat.TYPED_TEXT) {
+        typedTargets.push(sub.id);
+      } else {
         skippedCount += 1;
-        continue;
       }
-      toEvaluate.push(sub);
     }
 
-    await Promise.all(
-      toEvaluate.map(async (sub) => {
-        try {
-          if (sub.submissionFormat === SubmissionFormat.HANDWRITTEN_DOCUMENT) {
-            await evaluateHandwrittenSubmissionDirect(sub.id);
-          } else {
-            await subjectiveEvaluationService.evaluateSubmissionDirect(sub.id);
-          }
-          evaluatedCount += 1;
-        } catch (err) {
-          failedCount += 1;
-          errors.push({
-            submissionId: sub.id,
-            error: err instanceof Error ? err.message : "Evaluation failed",
-          });
-        }
-      })
-    );
+    if (typedTargets.length === 1) {
+      try {
+        await subjectiveEvaluationService.evaluateSubmissionDirect(typedTargets[0]);
+        evaluatedCount += 1;
+      } catch (err) {
+        failedCount += 1;
+        errors.push({
+          submissionId: typedTargets[0],
+          error: err instanceof Error ? err.message : "Evaluation failed",
+        });
+      }
+    } else if (typedTargets.length > 1) {
+      const batchOutcome = await subjectiveEvaluationService.evaluateTypedBatchDirect(typedTargets);
+      evaluatedCount += batchOutcome.evaluatedIds.length;
+      failedCount += batchOutcome.errors.length;
+      errors.push(...batchOutcome.errors);
+    }
+
+    for (const subId of handwrittenTargets) {
+      try {
+        await evaluateHandwrittenSubmissionDirect(subId);
+        evaluatedCount += 1;
+      } catch (err) {
+        failedCount += 1;
+        errors.push({
+          submissionId: subId,
+          error: err instanceof Error ? err.message : "Evaluation failed",
+        });
+      }
+    }
 
     return NextResponse.json({
       success: true,

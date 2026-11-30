@@ -627,12 +627,11 @@ export async function submitAttempt(
       if (shouldAutoEvaluate) {
         const signal =
           typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-            ? AbortSignal.timeout(42_000)
+            ? AbortSignal.timeout(48_000)
             : undefined;
-        await Promise.allSettled(
-          outcome.submissionIdsToEvaluate.map((submissionId) =>
-            subjectiveEvaluationService.evaluateSubmissionDirect(submissionId, { signal })
-          )
+        await subjectiveEvaluationService.evaluateTypedBatchDirect(
+          outcome.submissionIdsToEvaluate,
+          { signal }
         );
       }
     } catch (err) {
