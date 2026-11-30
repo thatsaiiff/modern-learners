@@ -110,6 +110,18 @@ export default async function ExamDetailPage({
             </p>
           </div>
         </div>
+        <div className="flex items-center space-x-2 shrink-0">
+          <Link href={`/admin/exams/${exam.id}/assign`}>
+            <Button size="sm" className="space-x-1.5 bg-brand-600 hover:bg-brand-700">
+              <Users className="h-4 w-4" />
+              <span>
+                {exam._count.assignments > 0
+                  ? `Manage Eligibility (${exam._count.assignments})`
+                  : "Assign Exam to Class"}
+              </span>
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Exam Parameters Grid */}
@@ -227,21 +239,11 @@ export default async function ExamDetailPage({
                           <strong>{opt.id}.</strong> {opt.text}
                         </span>
                         {opt.correct && (
-                          <span className="text-label uppercase font-bold text-success-fg">
+                          <span className="text-label uppercase font-bold text-success-fg shrink-0">
                             ✓ Correct
                           </span>
                         )}
-        <div className="flex items-center space-x-2">
-          <Link href={`/admin/exams/${exam.id}/assign`}>
-            <Button size="sm" className="space-x-1.5 bg-brand-600 hover:bg-brand-700">
-              <Users className="h-4 w-4" />
-              <span>
-                {exam._count.assignments > 0 ? `Manage Eligibility (${exam._count.assignments})` : "Assign Exam to Class"}
-              </span>
-            </Button>
-          </Link>
-        </div>
-      </div>
+                      </div>
                     ))}
                   </div>
                 )}

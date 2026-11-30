@@ -96,19 +96,24 @@ export async function POST(
       }
     }
 
-    if (typedTargets.length === 1) {
+    const pendingTypedTargets = typedTargets.slice(0, 5);
+    const remainingTypedCount = Math.max(0, typedTargets.length - pendingTypedTargets.length);
+
+    if (pendingTypedTargets.length === 1) {
       try {
-        await subjectiveEvaluationService.evaluateSubmissionDirect(typedTargets[0]);
+        await subjectiveEvaluationService.evaluateSubmissionDirect(pendingTypedTargets[0]);
         evaluatedCount += 1;
       } catch (err) {
         failedCount += 1;
         errors.push({
-          submissionId: typedTargets[0],
+          submissionId: pendingTypedTargets[0],
           error: err instanceof Error ? err.message : "Evaluation failed",
         });
       }
-    } else if (typedTargets.length > 1) {
-      const batchOutcome = await subjectiveEvaluationService.evaluateTypedBatchDirect(typedTargets);
+    } else if (pendingTypedTargets.length > 1) {
+      const batchOutcome = await subjectiveEvaluationService.evaluateTypedBatchDirect(
+        pendingTypedTargets
+      );
       evaluatedCount += batchOutcome.evaluatedIds.length;
       failedCount += batchOutcome.errors.length;
       errors.push(...batchOutcome.errors);
@@ -134,6 +139,7 @@ export async function POST(
         evaluatedCount,
         skippedCount,
         failedCount,
+        remainingCount: remainingTypedCount,
         errors,
       },
     });

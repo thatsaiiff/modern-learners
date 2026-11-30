@@ -463,9 +463,9 @@ export class SubjectiveEvaluationService {
 
     const evaluatedIds: string[] = [];
     const errors: Array<{ submissionId: string; error: string }> = [];
-    // Keep up to 14 short answers in a single OmniRoute request with concise output so
-    // an entire short-answer paper evaluates in one fast round-trip well under 60s.
-    const CHUNK_SIZE = 14;
+    // Batch up to 6 concise short-answer items per OmniRoute call so every batch
+    // finishes comfortably within serverless limits, with individual fallback on error.
+    const CHUNK_SIZE = 6;
 
     for (let offset = 0; offset < pending.length; offset += CHUNK_SIZE) {
       const chunk = pending.slice(offset, offset + CHUNK_SIZE);
@@ -562,10 +562,11 @@ Return compact minified/valid JSON with an "evaluations" array containing ONE en
 
         const byId = new Map(res.data.evaluations.map((e) => [e.submissionId, e]));
 
+        const missingFromBatch: typeof chunk = [];
         for (const sub of chunk) {
           const item = byId.get(sub.id);
           if (!item) {
-            errors.push({ submissionId: sub.id, error: "Omitted from batch response" });
+            missingFromBatch.push(sub);
             continue;
           }
           const maxMarks = Math.max(0.5, sub.examQuestion?.marks || sub.question?.defaultMarks || 5.0);
@@ -625,10 +626,44 @@ Return compact minified/valid JSON with an "evaluations" array containing ONE en
           });
           evaluatedIds.push(sub.id);
         }
+
+        // Fall back to individual evaluations only for any entries omitted by the batch model
+        for (const sub of missingFromBatch.slice(0, 2)) {
+          try {
+            await this.evaluateSubmissionDirect(sub.id, options);
+            evaluatedIds.push(sub.id);
+          } catch (fallbackErr) {
+            errors.push({
+              submissionId: sub.id,
+              error: fallbackErr instanceof Error ? fallbackErr.message : "Evaluation failed",
+            });
+          }
+        }
+        for (const sub of missingFromBatch.slice(2)) {
+          errors.push({ submissionId: sub.id, error: "Omitted from batch response" });
+        }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Batch evaluation failed";
+        // Fallback: if batch call fails on JSON/model routing, try single-item sequential
+        // evaluation (proven ~14s/item on OmniRoute) up to 2 items cleanly within time budget.
+        let recovered = 0;
         for (const sub of chunk) {
-          errors.push({ submissionId: sub.id, error: msg });
+          if (recovered >= 2 || options?.signal?.aborted) {
+            errors.push({
+              submissionId: sub.id,
+              error: err instanceof Error ? err.message : "Batch evaluation failed",
+            });
+            continue;
+          }
+          try {
+            await this.evaluateSubmissionDirect(sub.id, options);
+            evaluatedIds.push(sub.id);
+            recovered += 1;
+          } catch (singleErr) {
+            errors.push({
+              submissionId: sub.id,
+              error: singleErr instanceof Error ? singleErr.message : "Evaluation failed",
+            });
+          }
         }
       }
     }

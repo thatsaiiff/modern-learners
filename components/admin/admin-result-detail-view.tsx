@@ -100,26 +100,44 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
   const handleEvaluatePending = async () => {
     try {
       setIsEvaluatingPending(true);
-      const res = await fetch(`/api/admin/results/${result.id}/evaluate-pending`, {
-        method: "POST",
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        toast.error("AI evaluation failed", json.error || "Please try again.");
-        return;
+      let totalEvaluated = 0;
+      let totalFailed = 0;
+      let lastError: string | null = null;
+
+      for (let round = 0; round < 6; round++) {
+        const res = await fetch(`/api/admin/results/${result.id}/evaluate-pending`, {
+          method: "POST",
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          lastError = json.error || "Please try again.";
+          break;
+        }
+        const { evaluatedCount, failedCount, remainingCount, errors } = json.data;
+        totalEvaluated += evaluatedCount;
+        totalFailed += failedCount;
+        if (Array.isArray(errors) && errors.length > 0) {
+          lastError = errors[0]?.error || lastError;
+        }
+        router.refresh();
+        if (!remainingCount || remainingCount <= 0 || evaluatedCount === 0) {
+          break;
+        }
       }
-      const { evaluatedCount, failedCount } = json.data;
-      if (evaluatedCount > 0) {
+
+      if (totalEvaluated > 0) {
         toast.success(
-          `AI evaluated ${evaluatedCount} submission${evaluatedCount === 1 ? "" : "s"}`,
-          failedCount > 0 ? `${failedCount} could not be evaluated.` : "Ready for teacher review."
+          `AI evaluated ${totalEvaluated} submission${totalEvaluated === 1 ? "" : "s"}`,
+          totalFailed > 0 ? `${totalFailed} could not be evaluated.` : "Ready for teacher review."
         );
-      } else if (failedCount > 0) {
-        toast.error("AI evaluation failed", `${failedCount} submission(s) could not be evaluated.`);
+      } else if (totalFailed > 0) {
+        toast.error(
+          "AI evaluation failed",
+          lastError || `${totalFailed} submission(s) could not be evaluated.`
+        );
       } else {
         toast.info("All pending submissions already have AI proposals or reviews.");
       }
-      router.refresh();
     } catch {
       toast.error("AI evaluation failed", "Network error while contacting server.");
     } finally {

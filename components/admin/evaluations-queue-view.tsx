@@ -30,6 +30,7 @@ export function EvaluationsQueueView({ items }: EvaluationsQueueViewProps) {
   const [selectedExam, setSelectedExam] = useState<string>("all");
   const [evaluatingId, setEvaluatingId] = useState<string | null>(null);
   const [batchProcessing, setBatchProcessing] = useState(false);
+  const [batchStatusText, setBatchStatusText] = useState<string | null>(null);
   const [reviewSubmissionId, setReviewSubmissionId] = useState<string | null>(null);
 
   const needsAiCount = items.filter((i) => !i.hasAIProposal).length;
@@ -37,22 +38,62 @@ export function EvaluationsQueueView({ items }: EvaluationsQueueViewProps) {
   const handleBatchProcess = async () => {
     try {
       setBatchProcessing(true);
-      const res = await fetch("/api/admin/evaluations/process-pending", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        toast.error("Batch AI run failed", data.error || "Please try again.");
-        return;
+      let totalEvaluated = 0;
+      let totalFailed = 0;
+      let lastErrorMessage: string | null = null;
+      let consecutiveStalls = 0;
+      const maxRounds = Math.max(2, Math.ceil(needsAiCount / 3) + 2);
+
+      for (let round = 0; round < maxRounds; round++) {
+        setBatchStatusText(
+          totalEvaluated > 0
+            ? `Processed ${totalEvaluated} of ${needsAiCount}...`
+            : `Evaluating batch ${round + 1}...`
+        );
+        const res = await fetch("/api/admin/evaluations/process-pending", {
+          method: "POST",
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          lastErrorMessage = data.error || "Batch AI request failed.";
+          break;
+        }
+        const { evaluatedCount, failedCount, remainingCount, errors } = data.data;
+        totalEvaluated += evaluatedCount;
+        totalFailed += failedCount;
+        if (Array.isArray(errors) && errors.length > 0) {
+          lastErrorMessage = errors[0]?.error || lastErrorMessage;
+        }
+        router.refresh();
+        if (remainingCount <= 0 || data.data.attemptedCount === 0) {
+          break;
+        }
+        if (evaluatedCount === 0) {
+          consecutiveStalls += 1;
+          if (consecutiveStalls >= 2) break;
+        } else {
+          consecutiveStalls = 0;
+        }
       }
-      const { evaluatedCount, failedCount } = data.data;
-      toast.success(
-        `Processed ${evaluatedCount} submission${evaluatedCount === 1 ? "" : "s"}`,
-        failedCount > 0 ? `${failedCount} failed — check OmniRoute status.` : "All proposals ready for review."
-      );
-      router.refresh();
+
+      if (totalEvaluated > 0) {
+        toast.success(
+          `Processed ${totalEvaluated} submission${totalEvaluated === 1 ? "" : "s"}`,
+          totalFailed > 0
+            ? `${totalFailed} item(s) could not finish yet — click again to retry remaining.`
+            : "All AI proposals are ready for teacher review."
+        );
+      } else {
+        toast.error(
+          "Batch AI run could not score items",
+          lastErrorMessage || "Check OmniRoute status or try Individual Run AI Proposal."
+        );
+      }
     } catch {
       toast.error("Batch AI run failed", "Network error while contacting server.");
     } finally {
       setBatchProcessing(false);
+      setBatchStatusText(null);
     }
   };
 
@@ -116,7 +157,7 @@ export function EvaluationsQueueView({ items }: EvaluationsQueueViewProps) {
               variant="secondary"
               size="sm"
               isLoading={batchProcessing}
-              loadingLabel="Processing AI batch"
+              loadingLabel={batchStatusText || "Processing AI batch"}
               onClick={handleBatchProcess}
             >
               <Sparkles className="h-3.5 w-3.5 text-brand-600" />

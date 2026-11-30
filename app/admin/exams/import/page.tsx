@@ -353,7 +353,7 @@ export default function ExamImportPage() {
               <div>
                 <p className="font-bold">Modern Learners Format Standard</p>
                 <p className="text-brand-700 mt-0.5">
-                  The HTML file must declare format version 1.0 and contain the structured JSON payload in <code className="bg-brand-100 px-1 py-0.5 rounded font-mono text-body-sm">&lt;script id=&quot;modern-learners-exam&quot;&gt;</code>.
+                  The HTML file must declare format version 1.0 and contain the structured JSON payload in <code className="bg-brand-100 border border-brand-200 text-brand-950 px-1.5 py-0.5 rounded font-mono text-body-sm">&lt;script id=&quot;modern-learners-exam&quot;&gt;</code>.
                 </p>
               </div>
             </div>
