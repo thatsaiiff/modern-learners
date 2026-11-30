@@ -564,9 +564,9 @@ Return a JSON object with an "evaluations" array containing ONE entry per submis
           messages: [{ role: "user", content: userPrompt }],
           systemPrompt: buildSubjectiveEvaluationSystemPrompt(),
           schema: batchSubjectiveEvaluationResponseSchema,
-          model: MODEL_ROUTES.REASONING,
-          maxTokens: Math.min(4000, Math.max(1200, chunk.length * 450)),
-          timeoutMs: 45000,
+          model: MODEL_ROUTES.AUTO,
+          maxTokens: Math.min(2800, Math.max(900, chunk.length * 360)),
+          timeoutMs: 50000,
           promptVersion: PROMPT_VERSIONS.SUBJECTIVE_V1,
           signal: options?.signal,
         });
@@ -595,7 +595,7 @@ Return a JSON object with an "evaluations" array containing ONE entry per submis
             data: {
               submissionId: sub.id,
               status: EvaluationJobStatus.COMPLETED,
-              targetModel: MODEL_ROUTES.REASONING,
+              targetModel: res.metadata.model || MODEL_ROUTES.AUTO,
               promptVersion: PROMPT_VERSIONS.SUBJECTIVE_V1,
               startedAt: now,
               completedAt: now,
