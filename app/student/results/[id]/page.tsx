@@ -12,6 +12,7 @@ import {
   RotateCcw,
   HelpCircle,
   AlertTriangle,
+  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -234,22 +235,39 @@ export default function StudentResultDetailPage() {
 
             {/* The pending explanation, in the warning family, only when pending. */}
             {!result.isOfficial && (
-              <div
-                className="mt-4 flex items-start gap-2.5 rounded-control border border-warning-border bg-warning-bg p-3.5"
-                role="status"
-              >
-                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-warning-fg" aria-hidden="true" />
-                <div>
-                  <p className="text-body-sm font-bold text-warning-fg">
-                    Some subjective answers are still being evaluated.
-                  </p>
-                  <p className="mt-0.5 text-body-sm text-warning-fg">
-                    These marks are provisional. Objective questions are marked; written answers are
-                    marked once your teacher has reviewed them. Your grade becomes official at that
-                    point, and only then does it count towards your record.
-                  </p>
+              <>
+                <div
+                  className="mt-4 flex items-start gap-2.5 rounded-control border border-warning-border bg-warning-bg p-3.5"
+                  role="status"
+                >
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-warning-fg" aria-hidden="true" />
+                  <div>
+                    <p className="text-body-sm font-bold text-warning-fg">
+                      Some subjective answers are still being evaluated.
+                    </p>
+                    <p className="mt-0.5 text-body-sm text-warning-fg">
+                      These marks are provisional. Objective questions are marked; written answers are
+                      marked once your teacher has reviewed them. Your grade becomes official at that
+                      point, and only then does it count towards your record.
+                    </p>
+                  </div>
                 </div>
-              </div>
+                {(result.aiCheckedCount ?? 0) > 0 && result.aiDraftRawMarks != null && (
+                  <div className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-control border border-brand-200 bg-brand-50/70 p-3.5">
+                    <div className="flex items-center gap-2 text-body-sm font-bold text-brand-700">
+                      <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>
+                        OmniRoute AI Preliminary Check ({result.aiCheckedCount} written answer
+                        {result.aiCheckedCount === 1 ? "" : "s"} scored)
+                      </span>
+                    </div>
+                    <div className="text-body-sm font-extrabold tabular-nums text-ink-900">
+                      Draft Total: {result.aiDraftRawMarks} / {result.maximumMarks} (
+                      {result.aiDraftPercentage}%)
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </CardContent>
         </Card>
@@ -375,19 +393,28 @@ export default function StudentResultDetailPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="p-5 space-y-5">
-          {questions.map((q) => (
+          {questions.map((q) => {
+            const isSubj =
+              q.isSubjective || q.type === "short_answer" || q.type === "long_answer";
+            const isPendingSubj =
+              isSubj &&
+              (q.subjectiveStatus === "AI_EVALUATED" || q.subjectiveStatus === "PENDING_EVALUATION");
+
+            return (
             <div
               key={q.index}
               className={`p-4 sm:p-5 rounded-panel border-2 text-body-sm space-y-3 transition ${
-                q.isCorrect
+                isPendingSubj
+                  ? "bg-brand-50/30 border-brand-200"
+                  : q.isCorrect
                   ? "bg-success-bg/20 border-success-border"
                   : q.selectedAnswer
                   ? "bg-danger-bg/20 border-danger-border"
                   : "bg-surface-sunken/60 border-ink-200"
               }`}
             >
-              <div className="flex justify-between items-center">
-                <div className="flex items-center space-x-2">
+              <div className="flex flex-wrap justify-between items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-body text-ink-900">Q{q.index}.</span>
                   <span className="text-body-sm font-semibold tabular-nums text-ink-500">
                     {q.customId}
@@ -395,16 +422,43 @@ export default function StudentResultDetailPage() {
                   <Badge variant="default">{q.type?.toUpperCase()}</Badge>
                   {q.topic && <Badge variant="outline">{q.topic}</Badge>}
                 </div>
-                <div className="flex items-center space-x-2">
-                  <span className="font-bold text-body-sm">
-                    {q.marksAwarded} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
-                  </span>
-                  {q.isCorrect ? (
-                    <Badge variant="success">✓ Correct</Badge>
-                  ) : q.selectedAnswer ? (
-                    <Badge variant="danger">✗ Incorrect</Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  {q.subjectiveStatus === "AI_EVALUATED" && q.aiProposedMarks != null ? (
+                    <>
+                      <span className="font-bold text-body-sm text-brand-700">
+                        AI Draft: {q.aiProposedMarks} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
+                      </span>
+                      <Badge variant="info">✨ OmniRoute Checked</Badge>
+                    </>
+                  ) : q.subjectiveStatus === "PENDING_EVALUATION" ? (
+                    <>
+                      <span className="font-bold text-body-sm text-warning-fg">
+                        Pending / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
+                      </span>
+                      <Badge variant="warning">⏳ Awaiting Evaluation</Badge>
+                    </>
+                  ) : q.subjectiveStatus === "TEACHER_REVIEWED" ? (
+                    <>
+                      <span className="font-bold text-body-sm">
+                        {q.marksAwarded} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
+                      </span>
+                      <Badge variant={q.marksAwarded > 0 ? "success" : "danger"}>
+                        {q.marksAwarded > 0 ? "✓ Teacher Graded" : "✗ Reviewed"}
+                      </Badge>
+                    </>
                   ) : (
-                    <Badge variant="default">Unanswered</Badge>
+                    <>
+                      <span className="font-bold text-body-sm">
+                        {q.marksAwarded} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
+                      </span>
+                      {q.isCorrect ? (
+                        <Badge variant="success">✓ Correct</Badge>
+                      ) : q.selectedAnswer ? (
+                        <Badge variant="danger">✗ Incorrect</Badge>
+                      ) : (
+                        <Badge variant="default">Unanswered</Badge>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -482,6 +536,53 @@ export default function StudentResultDetailPage() {
                 </div>
               )}
 
+              {/* Short Answer / Long Answer Written Submission & OmniRoute Feedback */}
+              {(q.type === "short_answer" || q.type === "long_answer" || q.isSubjective) && (
+                <div className="space-y-2">
+                  <div className="p-3 rounded-control bg-surface-sunken border border-ink-200 text-body-sm space-y-1">
+                    <span className="text-label font-bold uppercase tracking-wider text-ink-500 block">
+                      Your Written Answer
+                    </span>
+                    <p className="text-ink-900 whitespace-pre-wrap leading-relaxed">
+                      {typeof q.selectedAnswer === "string" && q.selectedAnswer.trim().length > 0
+                        ? q.selectedAnswer
+                        : "No answer submitted."}
+                    </p>
+                  </div>
+
+                  {q.aiFeedback && (
+                    <div className="p-3 rounded-control bg-brand-50/70 border border-brand-200 text-body-sm space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-brand-700 inline-flex items-center gap-1">
+                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                          OmniRoute AI Evaluation
+                        </span>
+                        {q.aiProposedMarks != null && (
+                          <span className="font-bold text-ink-900 tabular-nums">
+                            {q.aiProposedMarks} / {q.maxMarks} Draft
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-ink-800">{q.aiFeedback}</p>
+                      {q.aiImprovementSuggestions && q.aiImprovementSuggestions.length > 0 && (
+                        <ul className="list-disc pl-4 text-ink-700 space-y-0.5 pt-0.5">
+                          {q.aiImprovementSuggestions.map((tip, idx) => (
+                            <li key={idx}>{tip}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+
+                  {q.teacherFeedback && (
+                    <div className="p-3 rounded-control bg-success-bg/50 border border-success-border text-body-sm">
+                      <strong className="text-success-fg">Teacher Remark:</strong>{" "}
+                      <span className="text-ink-900">{q.teacherFeedback}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Explanation */}
               {q.explanation && (
                 <div className="rounded-control border border-brand-100 bg-brand-50 p-3 text-body-sm text-brand-950">
@@ -489,7 +590,8 @@ export default function StudentResultDetailPage() {
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </CardContent>
       </Card>
 

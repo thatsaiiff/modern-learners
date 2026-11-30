@@ -323,4 +323,43 @@ describe("typed submission — official-result gate integration", () => {
       })
     ).toBe(true);
   });
+
+  it("captures short_answer typed text keyed by customId or AttemptQuestion id when questionId is null", async () => {
+    mockTx.examAttempt.findUnique.mockResolvedValue({
+      id: "att-custom-1",
+      attemptQuestions: [
+        {
+          id: "aq-inline-1",
+          examQuestionId: "eq-bio-14",
+          questionId: null,
+          questionSnapshot: { type: "short_answer", customId: "BIO8-END-014", marks: 1 },
+        },
+        {
+          id: "aq-inline-2",
+          examQuestionId: "eq-bio-22",
+          questionId: null,
+          questionSnapshot: { type: "short_answer", customId: "BIO8-END-022", marks: 1 },
+        },
+      ],
+    });
+    mockTx.attemptAnswer.findMany.mockResolvedValue([
+      { questionId: "BIO8-END-014", answerText: "Growth hormone" },
+      { questionId: "aq-inline-2", answerText: "Q is the target cell" },
+    ]);
+
+    const result = await materialiseTypedSubmissions(mockTx as never, {
+      attemptId: "att-custom-1",
+      studentId: "stu-1",
+    });
+
+    expect(result.submissionIds).toHaveLength(2);
+    expect(result.skipped).toHaveLength(0);
+    expect(mockTx.subjectiveSubmission.upsert).toHaveBeenCalledTimes(2);
+    expect(mockTx.subjectiveSubmission.upsert.mock.calls[0][0].create.typedContent).toBe(
+      "Growth hormone"
+    );
+    expect(mockTx.subjectiveSubmission.upsert.mock.calls[1][0].create.typedContent).toBe(
+      "Q is the target cell"
+    );
+  });
 });

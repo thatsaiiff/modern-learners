@@ -35,6 +35,17 @@ interface RawSnapshotData {
     | number
     | string[]
     | { value?: number; tolerance?: number; unit?: string; accepted?: string | string[] };
+  evaluation?: {
+    mode?: string;
+    rubric?: {
+      totalMarks?: number;
+      criteria?: Array<{ id: string; title: string; maxMarks: number }>;
+    };
+  } | null;
+  rubric?: {
+    totalMarks?: number;
+    criteria?: Array<{ id: string; title: string; maxMarks: number }>;
+  } | null;
   /**
    * Fill-in-blank only. When true, case differences are significant. Defaults to
    * false (case-insensitive) — see the rule list in fill-in-blank.service.ts.
@@ -67,6 +78,10 @@ export interface ResultDetailsData {
     submittedAt: Date | string | null;
     durationSeconds: number;
     createdAt: Date | string;
+    aiDraftRawMarks?: number | null;
+    aiDraftPercentage?: number | null;
+    aiCheckedCount?: number;
+    pendingReviewCount?: number;
   };
   student: {
     id: string;
@@ -105,6 +120,14 @@ export interface ResultDetailsData {
     selectedAnswer?: unknown;
     correctAnswer?: unknown;
     explanation?: string | null;
+    isSubjective?: boolean;
+    subjectiveStatus?: "TEACHER_REVIEWED" | "AI_EVALUATED" | "PENDING_EVALUATION" | null;
+    aiProposedMarks?: number | null;
+    aiFeedback?: string | null;
+    aiImprovementSuggestions?: string[];
+    teacherFeedback?: string | null;
+    reviewAction?: string | null;
+    markingCriteria?: Array<{ id: string; title: string; maxMarks: number }> | null;
   }>;
 }
 
@@ -546,12 +569,19 @@ export async function getResultDetails(
           class: true,
           chapter: true,
           gradingRules: { orderBy: { displayOrder: "asc" } },
+          examQuestions: { select: { id: true, questionSnapshot: true } },
         },
       },
       attempt: {
         include: {
           attemptQuestions: { orderBy: { displayOrder: "asc" } },
           attemptAnswers: true,
+          subjectiveSubmissions: {
+            include: {
+              aiEvaluations: { orderBy: { createdAt: "desc" }, take: 1 },
+              teacherReviews: { orderBy: { createdAt: "desc" }, take: 1 },
+            },
+          },
         },
       },
     },
@@ -568,6 +598,14 @@ export async function getResultDetails(
 
   const { attempt, exam, student } = result;
   const answerMap = new Map(attempt.attemptAnswers.map((a) => [a.questionId, a]));
+  const examQuestionSnapshotMap = new Map(
+    (exam.examQuestions ?? []).map((eq) => [eq.id, eq.questionSnapshot as unknown as RawSnapshotData])
+  );
+  const submissionByExamQuestionId = new Map(
+    (attempt.subjectiveSubmissions ?? [])
+      .filter((sub) => sub.examQuestionId)
+      .map((sub) => [sub.examQuestionId as string, sub])
+  );
 
   // Topic & Difficulty breakdown
   const topicStats: Record<string, { total: number; correct: number; marks: number }> = {};
@@ -577,21 +615,67 @@ export async function getResultDetails(
     hard: { total: 0, correct: 0 },
   };
 
+  let aiCheckedCount = 0;
+  let pendingReviewCount = 0;
+  let draftMarksAccumulator = 0;
+
   const questionBreakdown = attempt.attemptQuestions.map((aq, idx) => {
-    const snap = aq.questionSnapshot as unknown as RawSnapshotData;
-    const questionKey = aq.questionId || snap?.customId || aq.id;
+    const aqSnap = aq.questionSnapshot as unknown as RawSnapshotData;
+    const snap = examQuestionSnapshotMap.get(aq.examQuestionId) || aqSnap;
+    const questionKey = aq.questionId || aqSnap?.customId || snap?.customId || aq.id;
     const ans = answerMap.get(questionKey) || answerMap.get(aq.id);
 
-    const topic = snap?.topic || "General";
+    const topic = snap?.topic || aqSnap?.topic || "General";
     if (!topicStats[topic]) {
       topicStats[topic] = { total: 0, correct: 0, marks: 0 };
     }
     topicStats[topic].total += 1;
-    topicStats[topic].marks += snap?.marks || 1;
+    topicStats[topic].marks += snap?.marks || aqSnap?.marks || 1;
 
-    const diff = (snap?.difficulty?.toLowerCase() || "medium") as "easy" | "medium" | "hard";
+    const diff = ((snap?.difficulty || aqSnap?.difficulty)?.toLowerCase() || "medium") as
+      | "easy"
+      | "medium"
+      | "hard";
     if (difficultyStats[diff]) {
       difficultyStats[diff].total += 1;
+    }
+
+    const qType = (snap?.type || aqSnap?.type || "").toLowerCase();
+    const submission = submissionByExamQuestionId.get(aq.examQuestionId);
+    const isSubjective =
+      qType === "short_answer" || qType === "long_answer" || Boolean(submission);
+
+    const latestAiEval = submission?.aiEvaluations?.[0] ?? null;
+    const latestReview = submission?.teacherReviews?.[0] ?? null;
+
+    let subjectiveStatus: "TEACHER_REVIEWED" | "AI_EVALUATED" | "PENDING_EVALUATION" | null = null;
+    if (isSubjective) {
+      if (latestReview) {
+        subjectiveStatus = "TEACHER_REVIEWED";
+      } else if (latestAiEval) {
+        subjectiveStatus = "AI_EVALUATED";
+        aiCheckedCount += 1;
+        pendingReviewCount += 1;
+      } else {
+        subjectiveStatus = "PENDING_EVALUATION";
+        pendingReviewCount += 1;
+      }
+    }
+
+    const marksAwarded = ans?.marksAwarded || 0;
+    const effectiveSubjectiveDraft =
+      latestReview
+        ? latestReview.action === TeacherReviewAction.REJECTED
+          ? 0
+          : latestReview.officialMarks
+        : latestAiEval
+          ? latestAiEval.proposedMarks
+          : marksAwarded;
+
+    if (isSubjective) {
+      draftMarksAccumulator += effectiveSubjectiveDraft;
+    } else {
+      draftMarksAccumulator += marksAwarded;
     }
 
     const isCorrect = !!ans?.isCorrect;
@@ -600,27 +684,23 @@ export async function getResultDetails(
       if (difficultyStats[diff]) difficultyStats[diff].correct += 1;
     }
 
+    const criteriaList =
+      snap?.evaluation?.rubric?.criteria ??
+      snap?.rubric?.criteria ??
+      null;
+
     return {
       index: idx + 1,
       examQuestionId: aq.examQuestionId,
-      customId: snap?.customId,
-      type: snap?.type,
+      customId: snap?.customId || aqSnap?.customId,
+      type: snap?.type || aqSnap?.type,
       topic,
-      difficulty: snap?.difficulty,
-      maxMarks: snap?.marks || 1,
-      marksAwarded: ans?.marksAwarded || 0,
+      difficulty: snap?.difficulty || aqSnap?.difficulty,
+      maxMarks: snap?.marks || aqSnap?.marks || 1,
+      marksAwarded,
       isCorrect,
-      questionText: snap?.question?.text || "",
-      options: snap?.options || [],
-      /*
-       * B6 — `[]` is truthy in JavaScript.
-       *
-       * The chain therefore stopped at `selectedOptions` whenever that was an
-       * empty array, which is exactly what "Clear response" persists. A student who
-       * cleared a question and then typed an answer had that answer masked in the
-       * result review, so it rendered "Incorrect" instead of showing what they
-       * actually wrote. Each channel is now checked for a non-empty value.
-       */
+      questionText: snap?.question?.text || aqSnap?.question?.text || "",
+      options: snap?.options || aqSnap?.options || [],
       selectedAnswer:
         (Array.isArray(ans?.selectedOptions) && ans.selectedOptions.length > 0
           ? ans.selectedOptions
@@ -629,9 +709,20 @@ export async function getResultDetails(
         (typeof ans?.answerText === "string" && ans.answerText.length > 0
           ? ans.answerText
           : null) ??
+        submission?.typedContent ??
         null,
-      correctAnswer: snap?.correctAnswer,
-      explanation: snap?.explanation || null,
+      correctAnswer: !actor.isAdmin && isSubjective && !result.isOfficial ? undefined : snap?.correctAnswer,
+      explanation: !actor.isAdmin && isSubjective && !result.isOfficial ? null : snap?.explanation || null,
+      isSubjective,
+      subjectiveStatus,
+      aiProposedMarks: latestAiEval ? latestAiEval.proposedMarks : null,
+      aiFeedback: latestAiEval?.positiveFeedback ?? null,
+      aiImprovementSuggestions: Array.isArray(latestAiEval?.improvementSuggestions)
+        ? (latestAiEval.improvementSuggestions as string[])
+        : [],
+      teacherFeedback: latestReview?.feedbackToStudent ?? latestReview?.teacherNotes ?? null,
+      reviewAction: latestReview?.action ?? null,
+      markingCriteria: actor.isAdmin ? criteriaList : null,
     };
   });
 
@@ -646,6 +737,14 @@ export async function getResultDetails(
     .filter((t) => t.accuracy < 80);
 
   const activeEnrollment = student.enrollments[0];
+  const hasAnyAiDraft = aiCheckedCount > 0;
+  const aiDraftRawMarks = hasAnyAiDraft
+    ? parseFloat(Math.max(0, Math.max(result.rawMarks, draftMarksAccumulator)).toFixed(2))
+    : null;
+  const aiDraftPercentage =
+    aiDraftRawMarks !== null
+      ? parseFloat(((aiDraftRawMarks / Math.max(1, result.maximumMarks)) * 100).toFixed(2))
+      : null;
 
   return {
     result: {
@@ -669,6 +768,10 @@ export async function getResultDetails(
       submittedAt: attempt.submittedAt,
       durationSeconds: attempt.durationSeconds,
       createdAt: result.createdAt,
+      aiDraftRawMarks,
+      aiDraftPercentage,
+      aiCheckedCount,
+      pendingReviewCount,
     },
     student: {
       id: student.id,

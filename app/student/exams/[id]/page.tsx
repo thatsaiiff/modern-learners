@@ -85,6 +85,7 @@ export default function StudentExamRoomPage() {
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionComplete, setSubmissionComplete] = useState<boolean>(false);
+  const [submittedResultId, setSubmittedResultId] = useState<string | null>(null);
 
   /*
    * Debounce timers are keyed BY QUESTION, not shared.
@@ -206,6 +207,7 @@ export default function StudentExamRoomPage() {
 
       const data = await res.json();
       if (data.success) {
+        setSubmittedResultId(data.data?.resultId ?? null);
         setSubmissionComplete(true);
         setIsSubmitModalOpen(false);
       }
@@ -516,12 +518,21 @@ export default function StudentExamRoomPage() {
             </dl>
 
             <p className="text-body-sm text-ink-500">
-              Marks are released once your teacher has reviewed any written answers.
+              Written answers are checked by OmniRoute AI for provisional feedback, and final official marks are confirmed once your teacher reviews them.
             </p>
 
-            <div className="pt-1">
-              <Link href="/student">
-                <Button className="w-full">Return to Dashboard</Button>
+            <div className="space-y-2 pt-1">
+              {submittedResultId && (
+                <Link href={`/student/results/${submittedResultId}`} className="block">
+                  <Button variant="secondary" className="w-full">
+                    View Provisional Marks &amp; AI Check
+                  </Button>
+                </Link>
+              )}
+              <Link href="/student" className="block">
+                <Button variant={submittedResultId ? "outline" : "primary"} className="w-full">
+                  Return to Dashboard
+                </Button>
               </Link>
             </div>
           </CardContent>

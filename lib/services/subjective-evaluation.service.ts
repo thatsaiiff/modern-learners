@@ -212,9 +212,16 @@ export class SubjectiveEvaluationService {
 
     const maxMarks = examQ?.marks || submission.question?.defaultMarks || 5.0;
     const studentAnswer = submission.typedContent || "";
+    const fallbackCorrect =
+      typeof rawSnap.correctAnswer === "string"
+        ? rawSnap.correctAnswer
+        : Array.isArray(rawSnap.correctAnswer)
+          ? rawSnap.correctAnswer.join(", ")
+          : null;
     const referenceAnswer =
       (rawSnap.explanation as string | undefined) ||
       submission.question?.explanation ||
+      fallbackCorrect ||
       null;
 
     /*

@@ -78,7 +78,7 @@ export async function getAllSystemSettings(): Promise<SystemConfig> {
       defaultMultiAttemptRule: (examRules.defaultMultiAttemptRule as MultiAttemptRule) || MultiAttemptRule.BEST,
       negativeMarkingDefaultEnabled: (examRules.negativeMarkingDefaultEnabled as boolean) ?? false,
       negativeMarkValueDefault: (examRules.negativeMarkValueDefault as number) ?? 0.25,
-      autoEvaluateSubjective: (examRules.autoEvaluateSubjective as boolean) ?? false,
+      autoEvaluateSubjective: (examRules.autoEvaluateSubjective as boolean) ?? true,
     },
     privacy: {
       leaderboardEnabled: (lbEnabledSetting?.value as boolean) ?? true,

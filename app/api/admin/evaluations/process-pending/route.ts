@@ -3,6 +3,8 @@ import { getAdminSession } from "@/lib/auth/session";
 import { getPendingEvaluationQueue } from "@/lib/services/evaluation-queue.service";
 import { subjectiveEvaluationService } from "@/lib/services/subjective-evaluation.service";
 
+export const maxDuration = 60;
+
 /**
  * POST /api/admin/evaluations/process-pending
  *

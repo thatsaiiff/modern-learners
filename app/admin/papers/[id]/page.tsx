@@ -37,6 +37,17 @@ interface PaperQuestionItem {
     options?: QuestionOptionItem[];
     correctAnswer?: unknown;
     explanation?: string | null;
+    evaluation?: {
+      mode?: string;
+      rubric?: {
+        totalMarks?: number;
+        criteria?: Array<{ id: string; title: string; maxMarks: number }>;
+      };
+    } | null;
+    rubric?: {
+      totalMarks?: number;
+      criteria?: Array<{ id: string; title: string; maxMarks: number }>;
+    } | null;
   };
 }
 
@@ -304,6 +315,44 @@ export default function QuestionPaperDetailPage() {
                     {typeof snap?.correctAnswer === "object" && snap?.correctAnswer !== null && "unit" in snap.correctAnswer ? String((snap.correctAnswer as { unit?: unknown }).unit) : ""}
                   </div>
                 )}
+
+                {/* Answer / Marking Scheme (Rubric Criteria & Expected Key) */}
+                {(() => {
+                  const criteria = snap?.evaluation?.rubric?.criteria ?? snap?.rubric?.criteria ?? [];
+                  const hasCriteria = Array.isArray(criteria) && criteria.length > 0;
+                  const isSubjectiveType = snap?.type === "short_answer" || snap?.type === "long_answer";
+                  const showScalarAnswer =
+                    snap?.type === "fill_in_blank" || (isSubjectiveType && snap?.correctAnswer !== undefined && snap?.correctAnswer !== null);
+
+                  if (!hasCriteria && !showScalarAnswer) return null;
+                  return (
+                    <div className="p-3 rounded-control bg-brand-50/70 border border-brand-200 text-body-sm space-y-2">
+                      <p className="text-label font-bold uppercase tracking-wider text-brand-700">
+                        Marking Scheme &amp; Model Criteria
+                      </p>
+                      {showScalarAnswer && (
+                        <p className="text-ink-900 font-semibold">
+                          Expected Answer:{" "}
+                          {Array.isArray(snap?.correctAnswer)
+                            ? snap.correctAnswer.join(" / ")
+                            : String(snap?.correctAnswer ?? "")}
+                        </p>
+                      )}
+                      {hasCriteria && (
+                        <ul className="space-y-1">
+                          {criteria.map((c) => (
+                            <li key={c.id} className="flex items-start justify-between gap-2 text-ink-800">
+                              <span>• {c.title}</span>
+                              <span className="font-mono font-bold text-brand-700 shrink-0">
+                                {c.maxMarks}m
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Explanation */}
                 {snap?.explanation && (

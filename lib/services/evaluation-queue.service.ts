@@ -67,6 +67,12 @@ export async function getPendingEvaluationQueue(): Promise<EvaluationQueueItem[]
     const snap = sub.examQuestion?.questionSnapshot as Record<string, unknown> | null;
     const aiEval = sub.aiEvaluations[0] ?? null;
 
+    const questionObj = snap?.question as { text?: unknown } | undefined;
+    const extractedQuestionText =
+      (typeof questionObj?.text === "string" && questionObj.text) ||
+      (typeof snap?.questionText === "string" && snap.questionText) ||
+      "";
+
     return {
       submissionId: sub.id,
       resultId: sub.attempt?.result?.id ?? null,
@@ -77,7 +83,7 @@ export async function getPendingEvaluationQueue(): Promise<EvaluationQueueItem[]
       examTitle: sub.examQuestion?.exam?.title ?? "Unknown Exam",
       questionIndex: sub.examQuestion?.orderNumber ?? 0,
       questionType: (snap?.type as string | undefined) ?? "long_answer",
-      questionText: (snap?.questionText as string | undefined) ?? "",
+      questionText: extractedQuestionText,
       maxMarks: typeof snap?.marks === "number" ? snap.marks : 1,
       submittedAt: sub.createdAt,
       hasAIProposal: !!aiEval,

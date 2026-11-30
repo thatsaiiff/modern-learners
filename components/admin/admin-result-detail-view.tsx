@@ -151,7 +151,7 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!isVoided && pendingReviewCount > 0 && (
+          {!isVoided && (!result.isOfficial || pendingReviewCount > 0) && (
             <Button
               type="button"
               variant="secondary"
@@ -161,7 +161,8 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
               className="text-body-sm font-bold"
             >
               <Sparkles className="h-3.5 w-3.5 text-brand-600" />
-              Evaluate Pending with AI ({pendingReviewCount})
+              Evaluate Pending with AI
+              {pendingReviewCount > 0 ? ` (${pendingReviewCount})` : ""}
             </Button>
           )}
           {isVoided ? (
@@ -335,6 +336,17 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
                   {isVoided ? "Excluded" : result.isOfficial ? "Official" : "Provisional"}
                 </dd>
               </div>
+              {!isVoided && !result.isOfficial && result.aiDraftRawMarks != null && (
+                <div className="px-4 py-3 text-center bg-brand-50/70">
+                  <dt className="text-label font-semibold uppercase tracking-wider text-brand-700">
+                    AI Draft
+                  </dt>
+                  <dd className="text-title font-extrabold tabular-nums text-brand-700">
+                    {result.aiDraftRawMarks}
+                    <span className="text-brand-400">/{result.maximumMarks}</span>
+                  </dd>
+                </div>
+              )}
             </dl>
           </div>
         </CardContent>
@@ -448,11 +460,20 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
           </CardTitle>
         </CardHeader>
         <CardContent className="p-5 space-y-5">
-          {questions.map((q) => (
+          {questions.map((q) => {
+            const isSubj =
+              q.isSubjective || q.type === "short_answer" || q.type === "long_answer";
+            const isPendingSubj =
+              isSubj &&
+              (q.subjectiveStatus === "AI_EVALUATED" || q.subjectiveStatus === "PENDING_EVALUATION");
+
+            return (
             <div
               key={q.index}
               className={`p-4 sm:p-5 rounded-panel border-2 text-body-sm space-y-3 transition ${
-                q.isCorrect
+                isPendingSubj
+                  ? "bg-brand-50/30 border-brand-200"
+                  : q.isCorrect
                   ? "bg-success-bg/20 border-success-border"
                   : q.selectedAnswer
                   ? "bg-danger-bg/20 border-danger-border"
@@ -469,15 +490,33 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
                   {q.topic && <Badge variant="outline">{q.topic}</Badge>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-body-sm">
-                    {q.marksAwarded} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
-                  </span>
-                  {q.isCorrect ? (
-                    <Badge variant="success">✓ Correct</Badge>
-                  ) : q.selectedAnswer ? (
-                    <Badge variant="danger">✗ Incorrect</Badge>
+                  {q.subjectiveStatus === "AI_EVALUATED" && q.aiProposedMarks != null ? (
+                    <>
+                      <span className="font-bold text-body-sm text-brand-700">
+                        AI Draft: {q.aiProposedMarks} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
+                      </span>
+                      <Badge variant="info">✨ OmniRoute Draft</Badge>
+                    </>
+                  ) : q.subjectiveStatus === "PENDING_EVALUATION" ? (
+                    <>
+                      <span className="font-bold text-body-sm text-warning-fg">
+                        Pending / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
+                      </span>
+                      <Badge variant="warning">⏳ Needs AI / Review</Badge>
+                    </>
                   ) : (
-                    <Badge variant="default">Unanswered</Badge>
+                    <>
+                      <span className="font-bold text-body-sm">
+                        {q.marksAwarded} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
+                      </span>
+                      {q.isCorrect ? (
+                        <Badge variant="success">✓ Correct</Badge>
+                      ) : q.selectedAnswer ? (
+                        <Badge variant="danger">✗ Incorrect</Badge>
+                      ) : (
+                        <Badge variant="default">Unanswered</Badge>
+                      )}
+                    </>
                   )}
                   {!isVoided && q.examQuestionId && editingQuestionId !== q.examQuestionId && (
                     <Button
@@ -618,13 +657,49 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
                 </div>
               )}
 
+              {isSubj && (
+                <div className="space-y-2">
+                  <div className="p-3 rounded-control bg-surface-sunken border border-ink-200 text-body-sm space-y-1">
+                    <span className="text-label font-bold uppercase tracking-wider text-ink-500 block">
+                      Student Written Answer
+                    </span>
+                    <p className="text-ink-900 whitespace-pre-wrap leading-relaxed">
+                      {typeof q.selectedAnswer === "string" && q.selectedAnswer.trim().length > 0
+                        ? q.selectedAnswer
+                        : "No answer submitted."}
+                    </p>
+                  </div>
+                  {q.markingCriteria && q.markingCriteria.length > 0 && (
+                    <div className="p-2.5 rounded-control bg-surface-raised border border-ink-200 text-body-sm space-y-1">
+                      <span className="text-label font-bold uppercase tracking-wider text-ink-500 block">
+                        Marking Scheme Criteria
+                      </span>
+                      <ul className="space-y-0.5 text-ink-700">
+                        {q.markingCriteria.map((c) => (
+                          <li key={c.id} className="flex justify-between gap-2">
+                            <span>• {c.title}</span>
+                            <span className="font-mono font-bold text-ink-900">{c.maxMarks}m</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {q.aiFeedback && (
+                    <div className="p-2.5 rounded-control bg-brand-50/70 border border-brand-200 text-body-sm">
+                      <strong className="text-brand-700">OmniRoute AI Note:</strong>{" "}
+                      <span className="text-ink-800">{q.aiFeedback}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {q.explanation && (
                 <div className="rounded-control border border-brand-100 bg-brand-50 p-3 text-body-sm text-brand-950">
                   <strong>Explanation:</strong> {q.explanation}
                 </div>
               )}
 
-              {/* B2: subjective review affordance. Only for long_answer questions
+              {/* B2: subjective review affordance. Only for subjective questions
                   that actually have a SubjectiveSubmission. */}
               {(() => {
                 const target = targetByIndex.get(q.index);
@@ -649,7 +724,8 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
                 );
               })()}
             </div>
-          ))}
+            );
+          })}
         </CardContent>
       </Card>
 

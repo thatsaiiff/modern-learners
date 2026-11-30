@@ -4,6 +4,9 @@ import { getAdminSession } from "@/lib/auth/session";
 import prisma from "@/lib/prisma";
 import { subjectiveEvaluationService } from "@/lib/services/subjective-evaluation.service";
 import { evaluateHandwrittenSubmissionDirect } from "@/lib/services/handwritten-evaluation.service";
+import { materialiseTypedSubmissions } from "@/lib/services/typed-submission.service";
+
+export const maxDuration = 60;
 
 /**
  * Batch AI evaluation trigger for all unreviewed, unevaluated subjective
@@ -27,6 +30,8 @@ export async function POST(
       where: { id: resultId },
       select: {
         id: true,
+        attemptId: true,
+        studentId: true,
         attempt: {
           select: {
             subjectiveSubmissions: {
@@ -46,7 +51,29 @@ export async function POST(
       return NextResponse.json({ success: false, error: "Result not found" }, { status: 404 });
     }
 
-    const submissions = result.attempt.subjectiveSubmissions;
+    let submissions = result.attempt.subjectiveSubmissions;
+
+    // Backfill typed submissions cleanly ONLY when an already-submitted pre-fix attempt had none recorded
+    if (
+      submissions.length === 0 &&
+      result.attemptId &&
+      result.studentId &&
+      typeof prisma.subjectiveSubmission?.findMany === "function"
+    ) {
+      await materialiseTypedSubmissions(prisma, {
+        attemptId: result.attemptId,
+        studentId: result.studentId,
+      });
+      submissions = await prisma.subjectiveSubmission.findMany({
+        where: { attemptId: result.attemptId },
+        select: {
+          id: true,
+          submissionFormat: true,
+          aiEvaluations: { select: { id: true }, take: 1 },
+          teacherReviews: { select: { id: true }, take: 1 },
+        },
+      });
+    }
     let evaluatedCount = 0;
     let skippedCount = 0;
     let failedCount = 0;

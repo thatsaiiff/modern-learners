@@ -24,6 +24,8 @@ interface ResultItem {
   status: "ACTIVE" | "VOIDED";
   correctionReason?: string | null;
   submittedAt: string;
+  aiDraftRawMarks?: number | null;
+  aiDraftPercentage?: number | null;
 }
 
 export default function StudentResultsListPage() {
@@ -93,6 +95,8 @@ export default function StudentResultsListPage() {
                         <Badge variant="outline" className="text-danger-fg border-danger-border bg-danger-bg">
                           VOIDED / EXCLUDED
                         </Badge>
+                      ) : !r.isOfficial ? (
+                        <Badge variant="warning">Pending Teacher Review</Badge>
                       ) : (
                         <Badge variant={r.passed ? "success" : "danger"}>
                           {r.passed ? "PASSED" : "NEEDS IMPROVEMENT"}
@@ -111,12 +115,25 @@ export default function StudentResultsListPage() {
 
                   <div className="flex items-center space-x-4 self-end sm:self-center">
                     <div className="text-right">
-                      <div className="text-title sm:text-title-lg font-black text-ink-900">
-                        {r.rawMarks} / {r.maximumMarks}
-                      </div>
-                      <span className="text-body-sm font-bold text-brand-600 block">
-                        {r.percentage}% • {r.grade}
-                      </span>
+                      {!r.isOfficial && r.aiDraftRawMarks != null ? (
+                        <>
+                          <div className="text-title sm:text-title-lg font-black text-brand-700">
+                            {r.aiDraftRawMarks} / {r.maximumMarks}
+                          </div>
+                          <span className="text-body-sm font-bold text-brand-600 block">
+                            {r.aiDraftPercentage}% • OmniRoute AI Draft
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <div className="text-title sm:text-title-lg font-black text-ink-900">
+                            {r.rawMarks} / {r.maximumMarks}
+                          </div>
+                          <span className="text-body-sm font-bold text-brand-600 block">
+                            {r.percentage}% • {r.grade}
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     <Link href={`/student/results/${r.id}`}>

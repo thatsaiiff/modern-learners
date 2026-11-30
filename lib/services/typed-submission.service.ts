@@ -192,7 +192,7 @@ export async function materialiseTypedSubmissions(
   });
 
   // Authoritative answer lookup key, matching grading.service and the delivery
-  // payload: examQuestionId, then questionId, then the attempt-question id.
+  // payload: examQuestionId, questionId, customId, or the attempt-question id.
   const answerByKey = new Map<string, string | null>();
   for (const answer of answers) {
     if (!answer.questionId) continue;
@@ -206,12 +206,23 @@ export async function materialiseTypedSubmissions(
     // Type is read from the FROZEN ATTEMPT SNAPSHOT, never from the client and
     // never inferred from the answer's shape. The snapshot is what the student
     // was shown.
-    const snapshotType =
-      (aq.questionSnapshot as { type?: unknown } | null)?.type ??
-      null;
+    const snap = aq.questionSnapshot as { type?: unknown; customId?: unknown } | null;
+    const snapshotType = snap?.type ?? null;
     if (!isTypedSubjectiveType(snapshotType)) continue;
 
-    const text = answerByKey.get(aq.examQuestionId) ?? answerByKey.get(aq.questionId ?? "") ?? null;
+    const customId = typeof snap?.customId === "string" ? snap.customId : null;
+    const candidateKeys = [aq.examQuestionId, aq.questionId, customId, aq.id].filter(
+      (k): k is string => typeof k === "string" && k.length > 0
+    );
+
+    let text: string | null = null;
+    for (const key of candidateKeys) {
+      const candidate = answerByKey.get(key);
+      if (candidate !== undefined && candidate !== null) {
+        text = candidate;
+        break;
+      }
+    }
     const trimmed = text?.trim() ?? "";
 
     if (trimmed.length === 0) {

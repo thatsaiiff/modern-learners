@@ -610,7 +610,8 @@ export async function submitAttempt(
     };
   });
 
-  // Advisory-only auto-AI evaluation on submit when enabled in system settings.
+  // Advisory-only auto-AI evaluation on submit when enabled in system settings
+  // (defaulting ON when OmniRoute credentials are configured unless explicitly disabled).
   // Never blocks or fails student submission, and never publishes official marks.
   if (outcome.submissionIdsToEvaluate.length > 0) {
     try {
@@ -618,10 +619,19 @@ export async function submitAttempt(
         where: { key: "DEFAULT_EXAM_RULES" },
       });
       const rules = (rulesSetting?.value as Record<string, unknown> | null) ?? null;
-      if (rules?.autoEvaluateSubjective === true) {
+      const shouldAutoEvaluate =
+        rules && "autoEvaluateSubjective" in rules
+          ? rules.autoEvaluateSubjective === true
+          : Boolean(process.env.OMNIROUTE_API_KEY);
+
+      if (shouldAutoEvaluate) {
+        const signal =
+          typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+            ? AbortSignal.timeout(25_000)
+            : undefined;
         await Promise.allSettled(
           outcome.submissionIdsToEvaluate.map((submissionId) =>
-            subjectiveEvaluationService.evaluateSubmissionDirect(submissionId)
+            subjectiveEvaluationService.evaluateSubmissionDirect(submissionId, { signal })
           )
         );
       }

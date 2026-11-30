@@ -110,6 +110,37 @@ export function buildSubjectiveEvaluationUserPrompt(input: SubjectiveEvaluationI
     `[STUDENT SUBMISSION]\n<student_submission>\n${input.studentAnswer.trim()}\n</student_submission>`
   );
 
+  parts.push(`[EVALUATION RULES & REQUIRED JSON SCHEMA]
+- Score fairly against [QUESTION], [REFERENCE / MODEL ANSWER], and [MARKING RUBRIC CRITERIA] (if present). Accept valid scientific synonyms or clear minor spelling mistakes (e.g. "Putaitory" for "Pituitary") unless an exact technical contrast matters.
+- proposedMarks must be a number from 0 to ${input.maxMarks}.
+- Return strictly valid JSON with EXACTLY these keys:
+{
+  "proposedMarks": <number between 0 and ${input.maxMarks}>,
+  "maxMarks": ${input.maxMarks},
+  "confidence": <number between 0 and 1>,
+  "criteriaEvaluations": [
+    {
+      "criterionId": "<criterion ID or 'overall'>",
+      "title": "<criterion title>",
+      "maxMarks": <number>,
+      "awardedMarks": <number>,
+      "evidenceQuote": "<quote or null>",
+      "reasoning": "<non-empty explanation>"
+    }
+  ],
+  "deductions": [
+    {
+      "category": "CONCEPTUAL_ERROR | INCOMPLETE_STEP | CALCULATION_ERROR | MISSING_UNITS | POOR_STRUCTURE | FACTUAL_ERROR | OTHER",
+      "pointsDeducted": <number>,
+      "explanation": "<non-empty explanation>"
+    }
+  ],
+  "positiveFeedback": "<non-empty constructive feedback sentence>",
+  "improvementSuggestions": ["<concise tip>"],
+  "extractedAnswerSummary": "<short summary or null>",
+  "uncertainties": []
+}`);
+
   parts.push(`Evaluate the submission and return the structured JSON evaluation.`);
 
   return parts.join("\n\n");
