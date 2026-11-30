@@ -627,12 +627,15 @@ export async function submitAttempt(
       if (shouldAutoEvaluate) {
         const signal =
           typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-            ? AbortSignal.timeout(48_000)
+            ? AbortSignal.timeout(46_000)
             : undefined;
-        await subjectiveEvaluationService.evaluateTypedBatchDirect(
-          outcome.submissionIdsToEvaluate,
-          { signal }
-        );
+        await Promise.race([
+          subjectiveEvaluationService.evaluateTypedBatchDirect(
+            outcome.submissionIdsToEvaluate,
+            { signal }
+          ),
+          new Promise((resolve) => setTimeout(resolve, 47_000)),
+        ]);
       }
     } catch (err) {
       console.error("Auto-AI evaluation on submit skipped/failed:", err);

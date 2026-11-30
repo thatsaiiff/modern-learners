@@ -463,7 +463,9 @@ export class SubjectiveEvaluationService {
 
     const evaluatedIds: string[] = [];
     const errors: Array<{ submissionId: string; error: string }> = [];
-    const CHUNK_SIZE = 7;
+    // Keep up to 14 short answers in a single OmniRoute request with concise output so
+    // an entire short-answer paper evaluates in one fast round-trip well under 60s.
+    const CHUNK_SIZE = 14;
 
     for (let offset = 0; offset < pending.length; offset += CHUNK_SIZE) {
       const chunk = pending.slice(offset, offset + CHUNK_SIZE);
@@ -520,36 +522,23 @@ export class SubjectiveEvaluationService {
 
       const userPrompt = [
         contextHeader ? `[ACADEMIC CONTEXT]\n${contextHeader}` : null,
-        `Evaluate ALL ${chunk.length} student answers below objectively against their questions, model answers, and rubric criteria. Accept valid scientific synonyms or clear minor phonetic spelling typos when scientific intent is unambiguous.`,
+        `Evaluate ALL ${chunk.length} student answers below strictly against their questions, model answers, and rubric criteria. Accept valid scientific synonyms or clear minor phonetic spelling typos when scientific intent is unambiguous. Keep every feedback string very brief (max 15 words) so JSON stays compact.`,
         itemBlocks.join("\n\n---\n\n"),
         `[REQUIRED JSON OUTPUT FORMAT]
-Return a JSON object with an "evaluations" array containing ONE entry per submissionId above:
+Return compact minified/valid JSON with an "evaluations" array containing ONE entry per submissionId above:
 {
   "evaluations": [
     {
       "submissionId": "<exact submissionId>",
-      "proposedMarks": <number between 0 and item maxMarks>,
+      "proposedMarks": <number 0..maxMarks>,
       "maxMarks": <item maxMarks>,
       "confidence": <number 0..1>,
-      "criteriaEvaluations": [
-        {
-          "criterionId": "<criterion id or 'overall'>",
-          "title": "<short title>",
-          "maxMarks": <number>,
-          "awardedMarks": <number>,
-          "evidenceQuote": "<quote or null>",
-          "reasoning": "<concise explanation>"
-        }
-      ],
+      "criteriaEvaluations": [],
       "deductions": [
-        {
-          "category": "CONCEPTUAL_ERROR | INCOMPLETE_STEP | CALCULATION_ERROR | MISSING_UNITS | POOR_STRUCTURE | FACTUAL_ERROR | OTHER",
-          "pointsDeducted": <number>,
-          "explanation": "<reason>"
-        }
+        { "category": "CONCEPTUAL_ERROR | INCOMPLETE_STEP | CALCULATION_ERROR | MISSING_UNITS | POOR_STRUCTURE | FACTUAL_ERROR | OTHER", "pointsDeducted": <number>, "explanation": "<max 12 words>" }
       ],
-      "positiveFeedback": "<non-empty constructive sentence>",
-      "improvementSuggestions": ["<concise tip>"],
+      "positiveFeedback": "<non-empty concise feedback, max 15 words>",
+      "improvementSuggestions": ["<only if marks deducted, max 12 words>"],
       "extractedAnswerSummary": null,
       "uncertainties": []
     }
@@ -565,7 +554,7 @@ Return a JSON object with an "evaluations" array containing ONE entry per submis
           systemPrompt: buildSubjectiveEvaluationSystemPrompt(),
           schema: batchSubjectiveEvaluationResponseSchema,
           model: MODEL_ROUTES.AUTO,
-          maxTokens: Math.min(2800, Math.max(900, chunk.length * 360)),
+          maxTokens: Math.min(3000, Math.max(800, chunk.length * 190)),
           timeoutMs: 50000,
           promptVersion: PROMPT_VERSIONS.SUBJECTIVE_V1,
           signal: options?.signal,
