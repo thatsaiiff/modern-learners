@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import Link from "next/link";
+import { NavGlider } from "@/components/ui/nav-glider";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LogOut,
@@ -68,6 +69,10 @@ export function StudentShell({ session, children }: StudentShellProps) {
   // about which destination is current.
   const activeKey = resolveActiveNavKey(pathname, STUDENT_NAV);
 
+  const desktopNavRef = useRef<HTMLElement>(null);
+  const mobileOverflowRef = useRef<HTMLElement>(null);
+  const mobileTabBarRef = useRef<HTMLElement>(null);
+
   const renderIcon = (item: NavItem) => {
     const Icon = ICONS[item.icon as string];
     return Icon ? <Icon className="h-4 w-4" /> : null;
@@ -99,10 +104,10 @@ export function StudentShell({ session, children }: StudentShellProps) {
       {/* Header. Opaque and flat — DESIGN.md section 2.1 reserves translucency and
           blur for an open overlay, and section 1 targets low-end devices. */}
       <header className="ml-glass-shell sticky top-0 z-40 border-b shadow-[inset_0_-1px_0_rgba(255,255,255,0.06)]">
-        <div className="mx-auto flex h-15 max-w-5xl items-center justify-between gap-2 px-3.5 sm:h-16 sm:px-6">
+        <div className="mx-auto flex h-15 max-w-[88rem] items-center justify-between gap-3 px-3.5 sm:h-16 sm:px-6">
           <Link
             href="/student"
-            className="flex min-w-0 items-center gap-2.5 transition-opacity duration-fast ease-base hover:opacity-90 sm:gap-3"
+            className="flex shrink-0 items-center gap-2.5 transition-opacity duration-fast ease-base hover:opacity-90 sm:gap-3"
           >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-600 text-white shadow-lifted">
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
@@ -111,8 +116,8 @@ export function StudentShell({ session, children }: StudentShellProps) {
                 <circle cx="9" cy="15" r="1.4" fill="currentColor" />
               </svg>
             </div>
-            <div className="min-w-0 flex-1">
-              <span className="block truncate text-body font-bold leading-tight text-ink-900 sm:max-w-[300px]">
+            <div className="min-w-0 max-w-[175px] sm:max-w-[205px]">
+              <span className="block truncate text-body font-bold leading-tight text-ink-900">
                 {session.name}
               </span>
               <p className="truncate text-body-sm font-semibold leading-tight text-ink-500 sm:text-label">
@@ -122,18 +127,25 @@ export function StudentShell({ session, children }: StudentShellProps) {
             </div>
           </Link>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            <nav aria-label="Student" className="hidden items-center gap-0.5 sm:flex">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2.5">
+            <nav
+              ref={desktopNavRef}
+              aria-label="Student"
+              className="ml-glider-host relative hidden min-w-0 items-center gap-0.5 overflow-x-auto no-scrollbar rounded-control p-0.5 sm:flex"
+            >
+              <NavGlider
+                containerRef={desktopNavRef}
+                activeKey={activeKey}
+                surfaceId="student-desktop"
+              />
               {desktopLinks.map((item) => {
                 const isActive = item.key === activeKey;
                 return (
                   <Link
                     key={item.key}
                     href={item.href}
-                    // `aria-current` is what actually communicates the active
-                    // destination to a screen reader; the colour only repeats it.
                     aria-current={isActive ? "page" : undefined}
-                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-control px-2.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
+                    className={`relative z-10 inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-2.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
                       isActive ? "ml-nav-active" : "ml-nav-link"
                     }`}
                   >
@@ -146,18 +158,20 @@ export function StudentShell({ session, children }: StudentShellProps) {
               })}
             </nav>
 
-            <ThemeToggle compact />
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+              <ThemeToggle compact />
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-control px-2.5 text-body-sm font-semibold text-ink-500 transition-colors duration-fast ease-base hover:bg-danger-bg hover:text-danger-fg"
-              title="Logout"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Logout</span>
-              <span className="sr-only-focusable">Logout</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-control px-2.5 text-body-sm font-semibold text-ink-500 transition-colors duration-fast ease-base hover:bg-danger-bg hover:text-danger-fg"
+                title="Logout"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden xl:inline">Logout</span>
+                <span className="sr-only-focusable">Logout</span>
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -169,9 +183,15 @@ export function StudentShell({ session, children }: StudentShellProps) {
       */}
       {mobileOverflow.length > 0 && (
         <nav
+          ref={mobileOverflowRef}
           aria-label="Student, more"
-          className="ml-glass-shell sticky top-15 z-30 flex gap-1 overflow-x-auto border-b px-3.5 py-1.5 sm:hidden"
+          className="ml-glass-shell ml-glider-host sticky top-15 z-30 relative flex gap-1 overflow-x-auto no-scrollbar border-b px-3.5 py-1.5 sm:hidden"
         >
+          <NavGlider
+            containerRef={mobileOverflowRef}
+            activeKey={activeKey}
+            surfaceId="student-mobile-overflow"
+          />
           {mobileOverflow.map((item) => {
             const isActive = item.key === activeKey;
             return (
@@ -179,7 +199,7 @@ export function StudentShell({ session, children }: StudentShellProps) {
                 key={item.key}
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
-                className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-2.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
+                className={`relative z-10 inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-2.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
                   isActive ? "ml-nav-active" : "ml-nav-link"
                 }`}
               >
@@ -193,7 +213,11 @@ export function StudentShell({ session, children }: StudentShellProps) {
         </nav>
       )}
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-3.5 py-5 sm:px-6 sm:py-7">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-3.5 py-5 sm:px-6 sm:py-7">
+        <div key={pathname} className="ml-ios-page-enter">
+          {children}
+        </div>
+      </main>
 
       {/*
         Bottom tab bar. A mobile tab bar is a genuinely different affordance from
@@ -202,9 +226,15 @@ export function StudentShell({ session, children }: StudentShellProps) {
         the state; colour only repeats it.
       */}
       <nav
+        ref={mobileTabBarRef}
         aria-label="Student"
-        className="ml-glass-shell fixed inset-x-0 bottom-0 z-40 flex h-[calc(4rem+env(safe-area-inset-bottom))] items-stretch justify-around border-t px-1 pb-[env(safe-area-inset-bottom)] sm:hidden"
+        className="ml-glass-shell ml-glider-host fixed inset-x-0 bottom-0 z-40 flex h-[calc(4rem+env(safe-area-inset-bottom))] items-stretch justify-around border-t px-1 py-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] sm:hidden"
       >
+        <NavGlider
+          containerRef={mobileTabBarRef}
+          activeKey={activeKey}
+          surfaceId="student-mobile-tabs"
+        />
         {mobileTabs.map((tab) => {
           const isActive = tab.key === activeKey;
           return (
@@ -212,7 +242,7 @@ export function StudentShell({ session, children }: StudentShellProps) {
               key={tab.key}
               href={tab.href}
               aria-current={isActive ? "page" : undefined}
-              className={`flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-control py-1 transition-colors duration-fast ease-base ${
+              className={`relative z-10 flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-control py-1 transition-colors duration-fast ease-base ${
                 isActive ? "text-brand-600" : "text-ink-500"
               }`}
             >

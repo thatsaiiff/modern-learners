@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { NavGlider } from "@/components/ui/nav-glider";
 import {
   HelpCircle,
   MessageSquare,
@@ -77,6 +78,7 @@ export default function StudentTutorHubPage() {
   const [voiceLang, setVoiceLang] = useState<"en-IN" | "hi-IN">("en-IN");
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = React.useRef<{ stop: () => void } | null>(null);
+  const hubTabsRef = useRef<HTMLDivElement>(null);
 
   const toggleVoiceInput = () => {
     if (isListening && recognitionRef.current) {
@@ -266,8 +268,16 @@ export default function StudentTutorHubPage() {
         </div>
       )}
 
-      {/* Hub Mode Tabs */}
-      <div className="grid grid-cols-3 gap-2 p-1.5 bg-ink-100/70 rounded-panel max-w-xl">
+      {/* Hub Mode Tabs with iOS Liquid Glass Glider */}
+      <div
+        ref={hubTabsRef}
+        className="ml-glider-host ml-glass-card-flat relative grid grid-cols-3 gap-1.5 p-1.5 rounded-panel max-w-xl"
+      >
+        <NavGlider
+          containerRef={hubTabsRef}
+          activeKey={tab}
+          surfaceId="tutor-hub-tabs"
+        />
         {(
           [
             { key: "chat", label: "Ask AI Tutor", Icon: MessageSquare },
@@ -279,7 +289,8 @@ export default function StudentTutorHubPage() {
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`min-h-11 px-3 rounded-control text-body-sm font-bold flex items-center justify-center gap-1.5 transition ${
+            data-glider-active={tab === key ? "true" : undefined}
+            className={`relative z-10 min-h-11 px-3 rounded-control text-body-sm font-bold flex items-center justify-center gap-1.5 transition-colors ${
               tab === key ? "ml-nav-active" : "ml-nav-link"
             }`}
           >
@@ -291,14 +302,14 @@ export default function StudentTutorHubPage() {
 
       {/* TAB 1: AI Chatbot */}
       {tab === "chat" && (
-        <div className="space-y-4">
+        <div key="tab-chat" className="ml-ios-page-enter space-y-4">
           <Card>
-            <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3">
+            <CardContent className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+              <div className="flex flex-wrap items-center gap-2.5 flex-1">
                 <select
                   value={subjectHint}
                   onChange={(e) => setSubjectHint(e.target.value)}
-                  className="h-11 rounded-control border px-3 text-body-sm font-semibold"
+                  className="h-11 min-w-[210px] rounded-control border px-3.5 text-body-sm font-semibold"
                   aria-label="Select subject"
                 >
                   <option value="Science & Mathematics">All Subjects (Classes 6–10)</option>
@@ -313,7 +324,7 @@ export default function StudentTutorHubPage() {
                   <select
                     value={selectedTopicId}
                     onChange={(e) => setSelectedTopicId(e.target.value)}
-                    className="h-11 max-w-xs rounded-control border px-3 text-body-sm font-semibold"
+                    className="h-11 max-w-xs rounded-control border px-3.5 text-body-sm font-semibold"
                     aria-label="Focus syllabus doubt topic"
                   >
                     <option value="">General Doubt (No syllabus topic)</option>
@@ -326,15 +337,17 @@ export default function StudentTutorHubPage() {
                 )}
               </div>
 
-              <div className="flex items-center gap-3">
-                <span className="text-body-sm font-bold text-ink-700">
+              <div className="ml-glass-card-flat inline-flex items-center justify-between md:justify-end gap-3 rounded-control px-3.5 py-2 shrink-0">
+                <span className="text-body-sm font-bold text-ink-700 whitespace-nowrap">
                   {socraticMode ? "Socratic Mode (Guided Why?)" : "Direct Step-by-Step"}
                 </span>
-                <SymbioteToggle
-                  checked={socraticMode}
-                  ariaLabel="Toggle Socratic Tutor mode"
-                  onChange={setSocraticMode}
-                />
+                <div className="flex items-center justify-center scale-[0.82] origin-center -mx-1">
+                  <SymbioteToggle
+                    checked={socraticMode}
+                    ariaLabel="Toggle Socratic Tutor mode"
+                    onChange={setSocraticMode}
+                  />
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -464,7 +477,7 @@ export default function StudentTutorHubPage() {
 
       {/* TAB 2: YouTube Study & Revision Videos */}
       {tab === "videos" && (
-        <div className="space-y-4">
+        <div key="tab-videos" className="ml-ios-page-enter space-y-4">
           <Card>
             <CardContent className="p-4">
               <form
@@ -553,7 +566,7 @@ export default function StudentTutorHubPage() {
 
       {/* TAB 3: Student Help & Examination Guide */}
       {tab === "help" && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div key="tab-help" className="ml-ios-page-enter grid grid-cols-1 md:grid-cols-2 gap-4">
           <Card>
             <CardHeader className="p-5 pb-2">
               <CardTitle className="flex items-center gap-2 text-body-md font-bold">

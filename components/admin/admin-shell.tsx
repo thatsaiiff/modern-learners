@@ -33,6 +33,7 @@ import {
 } from "@/components/navigation/manifest";
 import { useToast } from "@/components/ui/toast";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { NavGlider } from "@/components/ui/nav-glider";
 
 interface AdminShellProps {
   session: AdminSessionPayload;
@@ -94,6 +95,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
 
   const toggleRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
+  const sidebarNavRef = useRef<HTMLElement>(null);
 
   const renderIcon = (item: NavItem) => {
     const Icon = ICONS[item.icon as string];
@@ -328,7 +330,12 @@ export function AdminShell({ session, children }: AdminShellProps) {
             </div>
           </div>
 
-          <nav aria-label="Admin" className="space-y-1 p-3">
+          <nav ref={sidebarNavRef} aria-label="Admin" className="ml-glider-host relative space-y-1 p-3">
+            <NavGlider
+              containerRef={sidebarNavRef}
+              activeKey={activeKey}
+              surfaceId="admin-sidebar"
+            />
             {ADMIN_NAV.map((item) => {
               const isActive = item.key === activeKey;
               return (
@@ -341,7 +348,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
                    * below 640px, so this desktop sidebar link rendered at ~34px —
                    * a sub-target control on a desktop pointer interface.
                    */
-                  className={navLinkClasses(isActive)}
+                  className={`relative z-10 ${navLinkClasses(isActive)}`}
                 >
                   <span className={isActive ? "text-brand-600" : "text-ink-500"} aria-hidden="true">
                     {renderIcon(item)}
@@ -381,7 +388,11 @@ export function AdminShell({ session, children }: AdminShellProps) {
           forced the attendance, results and students tables to either shrink or
           scroll horizontally at 1440.
         */}
-        <main className="mx-auto w-full max-w-[100rem] flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto w-full max-w-[100rem] flex-1 p-4 sm:p-6 lg:p-8">
+          <div key={pathname} className="ml-ios-page-enter">
+            {children}
+          </div>
+        </main>
       </div>
     </div>
   );
