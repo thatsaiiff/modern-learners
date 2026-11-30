@@ -79,30 +79,40 @@ export async function POST(
     let failedCount = 0;
     const errors: Array<{ submissionId: string; error: string }> = [];
 
+    const toEvaluate: typeof submissions = [];
     for (const sub of submissions) {
       if (sub.teacherReviews.length > 0 || sub.aiEvaluations.length > 0) {
         skippedCount += 1;
         continue;
       }
-
-      try {
-        if (sub.submissionFormat === SubmissionFormat.HANDWRITTEN_DOCUMENT) {
-          await evaluateHandwrittenSubmissionDirect(sub.id);
-          evaluatedCount += 1;
-        } else if (sub.submissionFormat === SubmissionFormat.TYPED_TEXT) {
-          await subjectiveEvaluationService.evaluateSubmissionDirect(sub.id);
-          evaluatedCount += 1;
-        } else {
-          skippedCount += 1;
-        }
-      } catch (err) {
-        failedCount += 1;
-        errors.push({
-          submissionId: sub.id,
-          error: err instanceof Error ? err.message : "Evaluation failed",
-        });
+      if (
+        sub.submissionFormat !== SubmissionFormat.HANDWRITTEN_DOCUMENT &&
+        sub.submissionFormat !== SubmissionFormat.TYPED_TEXT
+      ) {
+        skippedCount += 1;
+        continue;
       }
+      toEvaluate.push(sub);
     }
+
+    await Promise.all(
+      toEvaluate.map(async (sub) => {
+        try {
+          if (sub.submissionFormat === SubmissionFormat.HANDWRITTEN_DOCUMENT) {
+            await evaluateHandwrittenSubmissionDirect(sub.id);
+          } else {
+            await subjectiveEvaluationService.evaluateSubmissionDirect(sub.id);
+          }
+          evaluatedCount += 1;
+        } catch (err) {
+          failedCount += 1;
+          errors.push({
+            submissionId: sub.id,
+            error: err instanceof Error ? err.message : "Evaluation failed",
+          });
+        }
+      })
+    );
 
     return NextResponse.json({
       success: true,

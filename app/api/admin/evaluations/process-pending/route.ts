@@ -20,24 +20,26 @@ export async function POST() {
     }
 
     const queue = await getPendingEvaluationQueue();
-    const targets = queue.filter((item) => !item.hasAIProposal).slice(0, 15);
+    const targets = queue.filter((item) => !item.hasAIProposal).slice(0, 10);
 
     let evaluatedCount = 0;
     let failedCount = 0;
     const errors: Array<{ submissionId: string; error: string }> = [];
 
-    for (const item of targets) {
-      try {
-        await subjectiveEvaluationService.evaluateSubmissionDirect(item.submissionId);
-        evaluatedCount += 1;
-      } catch (err) {
-        failedCount += 1;
-        errors.push({
-          submissionId: item.submissionId,
-          error: err instanceof Error ? err.message : "Evaluation failed",
-        });
-      }
-    }
+    await Promise.all(
+      targets.map(async (item) => {
+        try {
+          await subjectiveEvaluationService.evaluateSubmissionDirect(item.submissionId);
+          evaluatedCount += 1;
+        } catch (err) {
+          failedCount += 1;
+          errors.push({
+            submissionId: item.submissionId,
+            error: err instanceof Error ? err.message : "Evaluation failed",
+          });
+        }
+      })
+    );
 
     return NextResponse.json({
       success: true,

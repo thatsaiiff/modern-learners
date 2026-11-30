@@ -56,6 +56,8 @@ export class SubjectiveEvaluationService {
       systemPrompt,
       schema: subjectiveEvaluationResponseSchema,
       model,
+      maxTokens: 900,
+      timeoutMs: 42000,
       promptVersion,
       signal: options?.signal,
     });
@@ -126,10 +128,31 @@ export class SubjectiveEvaluationService {
       throw new Error(`Subjective submission "${submissionId}" not found.`);
     }
 
-    // Idempotency: If an active job is already queued or processing, return it
-    const activeJob = submission.evaluationJobs.find(
-      (j) => j.status === EvaluationJobStatus.QUEUED || j.status === EvaluationJobStatus.PROCESSING
-    );
+    // Mark stale in-flight jobs (>75s, e.g. interrupted serverless invocation) as FAILED so retries recover cleanly
+    const nowMs = Date.now();
+    const staleJob = submission.evaluationJobs.find((j) => {
+      if (j.status !== EvaluationJobStatus.QUEUED && j.status !== EvaluationJobStatus.PROCESSING) {
+        return false;
+      }
+      const refTime = (j.startedAt ?? j.queuedAt).getTime();
+      return nowMs - refTime > 75_000;
+    });
+    if (staleJob && typeof prisma.evaluationJob?.update === "function") {
+      await prisma.evaluationJob.update({
+        where: { id: staleJob.id },
+        data: {
+          status: EvaluationJobStatus.FAILED,
+          errorMessage: "Previous evaluation attempt timed out before completion.",
+          retryCount: { increment: 1 },
+        },
+      });
+    }
+
+    // Idempotency: If a fresh active job is already queued or processing, return it
+    const activeJob = submission.evaluationJobs.find((j) => {
+      if (j.id === staleJob?.id) return false;
+      return j.status === EvaluationJobStatus.QUEUED || j.status === EvaluationJobStatus.PROCESSING;
+    });
     if (activeJob) {
       return activeJob;
     }

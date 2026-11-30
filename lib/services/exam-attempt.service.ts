@@ -627,7 +627,7 @@ export async function submitAttempt(
       if (shouldAutoEvaluate) {
         const signal =
           typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-            ? AbortSignal.timeout(25_000)
+            ? AbortSignal.timeout(42_000)
             : undefined;
         await Promise.allSettled(
           outcome.submissionIdsToEvaluate.map((submissionId) =>
