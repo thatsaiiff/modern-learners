@@ -221,6 +221,12 @@ export default function StudentSyllabusPage() {
         toast.error("Update failed", json.error || "Could not save topic progress.");
         return;
       }
+      if (patch.status === "COMPLETED") {
+        toast.success(
+          "Completed just now",
+          "This topic is now synced to Practice for ICSE examination questions."
+        );
+      }
       await loadSyllabus();
     } catch {
       toast.error("Update failed", "Network error while updating topic.");
@@ -637,6 +643,16 @@ export default function StudentSyllabusPage() {
                               Ask AI
                             </Button>
                           </Link>
+                          {topic.status === "COMPLETED" && (
+                            <Link
+                              href={`/practice?topic=${encodeURIComponent(topic.title)}`}
+                            >
+                              <Button size="sm" variant="outline">
+                                <Target className="h-3.5 w-3.5 mr-1 text-success-fg" />
+                                Practice ICSE
+                              </Button>
+                            </Link>
+                          )}
                         </div>
                       </div>
 

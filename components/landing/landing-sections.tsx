@@ -11,6 +11,7 @@ import {
 import { PUBLIC_AUTH_NAV, PUBLIC_NAV } from "@/components/navigation/manifest";
 import { HeroParticleBrain } from "@/components/landing/hero-particle-brain";
 import { LandingEnterLink } from "@/components/landing/landing-enter-link";
+import type { LandingAnalyticsSummary } from "@/lib/services/landing-analytics.service";
 
 /**
  * Landing page content.
@@ -518,42 +519,122 @@ export function ResultsSection() {
 
 /* ── ANALYTICS SECTION (its own anchor target) ─────────────────────────────── */
 
-export function AnalyticsSection() {
+export function AnalyticsSection({ analytics }: { analytics?: LandingAnalyticsSummary }) {
   return (
     <section id="analytics" className="lg-section lg-section-tight" aria-labelledby="analytics-title">
       <div className="lg-container">
         <div className="lg-grid">
           <div className="lg-span-5">
             <Reveal>
-              <SectionIndex index="06" label="For Staff" />
+              <SectionIndex index="06" label="Live Cohort Analytics" />
             </Reveal>
             <Reveal delay={1}>
               <h2 id="analytics-title" className="lg-display lg-display-2" style={{ marginTop: "1.5rem" }}>
-                <span className="lg-display-word">The console</span>
-                <span className="lg-display-word lg-hero-accent">behind</span>
-                <span className="lg-display-word">the marks.</span>
+                <span className="lg-display-word">Live progress,</span>
+                <span className="lg-display-word lg-hero-accent">marks and</span>
+                <span className="lg-display-word">achievements.</span>
               </h2>
             </Reveal>
             <Reveal delay={2}>
               <p className="lg-body-text" style={{ marginTop: "var(--lg-stack)" }}>
-                Teachers and staff work in a separate console with its own authentication. It covers
-                the whole lifecycle: students and enrolment, question papers, exams and assignment,
-                subjective review, results, attendance, promotion and reporting.
+                Teachers and staff work in a separate console with its own authentication. Every
+                figure on the right reads live from our PostgreSQL academy records: active
+                enrolments, completed syllabus chapters, official exam submissions, practice mastery,
+                and verified marks.
               </p>
             </Reveal>
           </div>
 
           <div className="lg-span-6 lg-start-7">
             <Reveal delay={3}>
-              <div className="lg-panel">
-                <p className="lg-eyebrow lg-eyebrow-gold">Access control</p>
-                <p className="lg-body-text" style={{ marginTop: "0.75rem" }}>
-                  The staff console requires an account with an administrative role. Every route in
-                  it is gated on a server-verified session, and the role recorded in the session is
-                  re-checked rather than trusted from the browser.
-                </p>
+              <div className="lg-analytics-kpis">
+                <div className="lg-panel lg-analytics-kpi">
+                  <p className="lg-eyebrow lg-eyebrow-gold">Enrolled Learners</p>
+                  <p className="lg-numeral lg-hero-gold">{analytics?.enrolledStudents ?? 0}</p>
+                  <p className="lg-capability-text">Active enrolled profiles across classes</p>
+                </div>
+
+                <div className="lg-panel lg-analytics-kpi">
+                  <p className="lg-eyebrow">Evaluated Attempts</p>
+                  <p className="lg-numeral lg-hero-accent">
+                    {(analytics?.officialSubmissions ?? 0) + (analytics?.practiceSubmissions ?? 0)}
+                  </p>
+                  <p className="lg-capability-text">
+                    {analytics?.officialSubmissions ?? 0} official · {analytics?.practiceSubmissions ?? 0} practice
+                  </p>
+                </div>
+
+                <div className="lg-panel lg-analytics-kpi">
+                  <p className="lg-eyebrow">Syllabus Mastered</p>
+                  <p className="lg-numeral">{analytics?.syllabusTopicsCompleted ?? 0}</p>
+                  <p className="lg-capability-text">
+                    of {analytics?.syllabusTopicsTotal ?? 0} scheduled topics completed
+                  </p>
+                </div>
+
+                <div className="lg-panel lg-analytics-kpi">
+                  <p className="lg-eyebrow lg-eyebrow-gold">Official Marks Avg</p>
+                  <p className="lg-numeral lg-hero-gold">
+                    {analytics?.averageOfficialPct !== null && analytics?.averageOfficialPct !== undefined
+                      ? `${analytics.averageOfficialPct}%`
+                      : "—"}
+                  </p>
+                  <p className="lg-capability-text">
+                    {analytics?.highestOfficialPct !== null && analytics?.highestOfficialPct !== undefined
+                      ? `Peak official record: ${analytics.highestOfficialPct}%`
+                      : "Updates automatically as results publish"}
+                  </p>
+                </div>
               </div>
             </Reveal>
+
+            {analytics && analytics.cohorts.length > 0 && (
+              <Reveal delay={4}>
+                <div className="lg-panel" style={{ marginTop: "var(--lg-stack)" }}>
+                  <p className="lg-eyebrow">Class-by-Class Active Summary</p>
+                  <div className="lg-cohort-list" style={{ marginTop: "1rem" }}>
+                    {analytics.cohorts.map((c) => (
+                      <div key={c.classNumber} className="lg-cohort-row">
+                        <div>
+                          <p className="lg-capability-name">{c.className}</p>
+                          <p className="lg-capability-text">
+                            {c.enrolledCount} active · {c.topicsCompleted} topics finished
+                          </p>
+                        </div>
+                        <p className="lg-cohort-score">
+                          {c.averageMarksPct !== null ? `${c.averageMarksPct}% avg` : "In progress"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </Reveal>
+            )}
+
+            {analytics && analytics.achievements.length > 0 && (
+              <Reveal delay={4}>
+                <div className="lg-panel" style={{ marginTop: "1.25rem" }}>
+                  <p className="lg-eyebrow lg-eyebrow-gold">Recent Verified Achievements</p>
+                  <ul className="lg-achievement-list" style={{ marginTop: "1rem" }}>
+                    {analytics.achievements.map((a) => (
+                      <li key={a.id} className="lg-cohort-row">
+                        <div>
+                          <p className="lg-capability-name">
+                            {a.displayName} · {a.className}
+                          </p>
+                          <p className="lg-capability-text">
+                            {a.subjectName} — {a.examTitle} ({a.performanceLabel})
+                          </p>
+                        </div>
+                        <p className="lg-cohort-score">
+                          {a.marksSummary} · {a.percentage}%
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Reveal>
+            )}
 
             <Reveal delay={4}>
               <dl style={{ marginTop: "var(--lg-stack)" }}>

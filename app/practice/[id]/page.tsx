@@ -13,6 +13,12 @@ import {
   Send,
   CircleHelp,
   AlertCircle,
+  Lock,
+  Play,
+  ShieldAlert,
+  Sparkles,
+  Trophy,
+  ListChecks,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -137,6 +143,70 @@ export default function PracticeRunnerPage() {
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [enteredSession, setEnteredSession] = useState(false);
+
+  // Restore Start Answering Mode lock if refreshed mid-attempt
+  useEffect(() => {
+    if (!attemptId) return;
+    try {
+      if (sessionStorage.getItem(`ml_practice_entered_${attemptId}`) === "true") {
+        setEnteredSession(true);
+      }
+    } catch {
+      // Ignore storage access restrictions
+    }
+  }, [attemptId]);
+
+  const enterStartAnsweringMode = () => {
+    setEnteredSession(true);
+    try {
+      sessionStorage.setItem(`ml_practice_entered_${attemptId}`, "true");
+    } catch {
+      // Ignore storage access restrictions
+    }
+  };
+
+  // Enforce strict Exam Lock across shell navigation, browser Back, and tab close while active
+  const isExamActiveLock =
+    Boolean(payload) &&
+    enteredSession &&
+    payload?.attempt.status === "IN_PROGRESS" &&
+    !payload?.resultId;
+
+  useEffect(() => {
+    if (!isExamActiveLock) {
+      document.documentElement.dataset.examLock = "false";
+      window.dispatchEvent(new CustomEvent("ml-exam-lock", { detail: { locked: false } }));
+      return;
+    }
+
+    document.documentElement.dataset.examLock = "true";
+    window.dispatchEvent(
+      new CustomEvent("ml-exam-lock", {
+        detail: { locked: true, title: payload?.paper.title ?? "Examination" },
+      })
+    );
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+
+    window.history.pushState(null, "", window.location.href);
+    const handlePopState = () => {
+      window.history.pushState(null, "", window.location.href);
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("popstate", handlePopState);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      window.removeEventListener("popstate", handlePopState);
+      document.documentElement.dataset.examLock = "false";
+      window.dispatchEvent(new CustomEvent("ml-exam-lock", { detail: { locked: false } }));
+    };
+  }, [isExamActiveLock, payload?.paper.title]);
 
   // Server-derived deadline is the only clock source. The countdown is UX; the
   // server independently re-derives the deadline on every write.
@@ -495,9 +565,120 @@ export default function PracticeRunnerPage() {
     );
   }
 
+  const total = payload.questions.length;
+
+  // ── Pre-Start Animated Briefing Screen ─────────────────────────────────────
+  if (!enteredSession) {
+    const typeCounts: Record<string, number> = {};
+    const topicSet = new Set<string>();
+    for (const q of payload.questions) {
+      const k = (q.type || "question").replace(/_/g, " ");
+      typeCounts[k] = (typeCounts[k] ?? 0) + 1;
+      if (q.topic) topicSet.add(q.topic);
+    }
+
+    return (
+      <div className="mx-auto max-w-2xl py-4 sm:py-8 ml-ios-page-enter">
+        <Card className="overflow-hidden border-brand-200/60">
+          <CardContent className="p-6 sm:p-8 space-y-6">
+            <div className="text-center space-y-2">
+              <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-panel bg-brand-600 text-white shadow-lifted animate-scale-in">
+                <Sparkles className="h-7 w-7" aria-hidden="true" />
+              </div>
+              <p className="text-label font-extrabold uppercase tracking-widest text-brand-600">
+                Examination Session Briefing
+              </p>
+              <h1 className="text-title-lg sm:text-display font-extrabold text-ink-900">
+                {payload.paper.title}
+              </h1>
+              <p className="text-body-sm text-ink-500">
+                {[payload.paper.subjectName, payload.paper.className, payload.paper.practiceCode]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+
+            {/* Animated Schedule & Weightage Grid */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="ml-glass-card-flat rounded-control border border-ink-200 p-3.5 text-center">
+                <ListChecks className="mx-auto h-5 w-5 text-brand-600 mb-1" aria-hidden="true" />
+                <p className="text-title font-extrabold tabular-nums text-ink-900">{total}</p>
+                <p className="text-label font-semibold text-ink-500">Questions</p>
+              </div>
+              <div className="ml-glass-card-flat rounded-control border border-ink-200 p-3.5 text-center">
+                <Trophy className="mx-auto h-5 w-5 text-warning-fg mb-1" aria-hidden="true" />
+                <p className="text-title font-extrabold tabular-nums text-ink-900">
+                  {payload.paper.totalMarks}
+                </p>
+                <p className="text-label font-semibold text-ink-500">Total Marks</p>
+              </div>
+              <div className="ml-glass-card-flat rounded-control border border-ink-200 p-3.5 text-center">
+                <Clock className="mx-auto h-5 w-5 text-success-fg mb-1" aria-hidden="true" />
+                <p className="text-title font-extrabold tabular-nums text-ink-900">
+                  {payload.paper.durationMinutes} min
+                </p>
+                <p className="text-label font-semibold text-ink-500">Scheduled Time</p>
+              </div>
+            </div>
+
+            {/* Blueprint of what is coming */}
+            <div className="ml-glass-card-flat rounded-panel border border-ink-200 p-4 space-y-2.5">
+              <p className="text-label font-bold uppercase tracking-wider text-ink-500">
+                What Is Coming In This Paper
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(typeCounts).map(([label, cnt]) => (
+                  <Badge key={label} variant="info">
+                    {cnt} × {label.toUpperCase()}
+                  </Badge>
+                ))}
+              </div>
+              {topicSet.size > 0 && (
+                <p className="text-body-sm text-ink-500">
+                  <strong>Topics covered:</strong> {[...topicSet].join(", ")}
+                </p>
+              )}
+            </div>
+
+            {/* Strict Exam Lock Notice */}
+            <div className="flex items-start gap-3 rounded-panel border border-warning-border bg-warning-bg p-4 text-warning-fg">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+              <div className="text-body-sm space-y-1">
+                <p className="font-extrabold">Exam Focus Lock Rules</p>
+                <p>
+                  Once you enter <strong>Start Answering Mode</strong>, navigation away from this
+                  examination (portal tabs, Back button, or exit) is locked until you complete and
+                  submit your paper. Live countdown timer:{" "}
+                  <strong>{formatTime(remainingMs)}</strong> remaining.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+              <Link
+                href="/practice"
+                className="inline-flex min-h-11 items-center gap-1.5 text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Not ready — Go back
+              </Link>
+              <Button
+                size="lg"
+                onClick={enterStartAnsweringMode}
+                className="w-full sm:w-auto gap-2 px-7"
+              >
+                <Play className="h-4 w-4" aria-hidden="true" />
+                Enter Start Answering Mode
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   const isLow = remainingMs > 0 && remainingMs < 5 * 60_000;
   const locked = expiredRef.current || remainingMs === 0;
-  const total = payload.questions.length;
   const currentQ = payload.questions[currentIndex];
   const currentAnswer = answers[String(currentQ.questionIndex)];
   const currentText = currentAnswer?.answerText ?? "";
@@ -505,20 +686,12 @@ export default function PracticeRunnerPage() {
 
   return (
     <div className="space-y-4">
-      {/*
-        Header. Opaque and flat — DESIGN.md section 2.1 reserves translucency and
-        blur for an open overlay. `sticky top-15` clears the shell's h-15 header on
-        mobile; the shell is h-16 from `sm:` up.
-      */}
-      <header className="sticky top-15 z-30 space-y-2.5 border-b border-ink-200 bg-surface-raised py-3 sm:top-16">
+      <header className="ml-glass-shell sticky top-15 z-30 space-y-2.5 rounded-panel border px-3.5 py-3 sm:top-16 sm:px-5">
         <div className="flex items-center justify-between gap-3">
-          <Link
-            href="/practice"
-            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control pr-2 text-body-sm font-semibold text-ink-700 transition-colors duration-fast ease-base hover:text-brand-700"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">My Practice</span>
-          </Link>
+          <div className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-pill border border-warning-border bg-warning-bg px-3 text-label font-extrabold text-warning-fg">
+            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Exam Lock Active</span>
+          </div>
 
           <div className="min-w-0 flex-1 text-center">
             <h1 className="truncate text-body font-bold leading-tight text-ink-900">

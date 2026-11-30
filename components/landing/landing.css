@@ -518,17 +518,17 @@
   display: none;
 }
 
-/* The menu trigger. A real <button> with a visible label AND a glyph, so it has
-   an accessible name without depending on the icon. 44x44 minimum. */
+/* The menu trigger. A real <button> showing only the three-line burger emblem,
+   with the text label visually hidden for screen readers. 44x44 minimum. */
 .lg-menu-trigger {
   position: relative;
   z-index: 2;
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
+  justify-content: center;
   min-height: 44px;
   min-width: 44px;
-  padding: 0 1rem;
+  padding: 0 0.85rem;
   border-radius: 9999px;
   background: rgb(255 255 255 / 0.11);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
@@ -536,16 +536,22 @@
   border: 1px solid rgb(255 255 255 / 0.24);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28);
   color: var(--lg-ivory);
-  font-family: var(--lg-font-body);
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
   cursor: pointer;
   touch-action: manipulation;
   transition: border-color var(--lg-dur) var(--lg-ease),
     background-color var(--lg-dur) var(--lg-ease),
     transform var(--lg-dur) var(--lg-ease);
+}
+
+.lg-menu-trigger-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .lg-menu-trigger:hover {
@@ -1741,6 +1747,56 @@
   .lg-panel {
     padding: 1.25rem;
   }
+}
+
+.lg-achievement-list,
+.lg-cohort-list {
+  display: grid;
+  gap: 0.85rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lg-analytics-kpis {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+
+@media (min-width: 640px) {
+  .lg-analytics-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.lg-analytics-kpi {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.lg-cohort-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--lg-line-faint);
+}
+
+.lg-cohort-row:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.lg-cohort-score {
+  margin: 0;
+  font-family: var(--lg-font-body);
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--lg-gold-lite);
 }
 
 /* Very narrow (360px class devices): the menu label is dropped rather than the

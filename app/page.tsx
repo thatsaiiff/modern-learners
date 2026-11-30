@@ -1,6 +1,7 @@
 import "@/components/landing/landing.css";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { LandingMotionRoot } from "@/components/landing/landing-motion-root";
+import { getLandingAnalyticsSummary } from "@/lib/services/landing-analytics.service";
 import {
   Hero,
   PlatformStatement,
@@ -12,6 +13,8 @@ import {
   FinalCta,
   LandingFooter,
 } from "@/components/landing/landing-sections";
+
+export const dynamic = "force-dynamic";
 
 /**
  * Modern Learners — Saif Classes. The public landing page.
@@ -47,7 +50,9 @@ import {
  * source data for them. See components/landing/landing-sections.tsx.
  */
 
-export default function HomePage() {
+export default async function HomePage() {
+  const analytics = await getLandingAnalyticsSummary();
+
   return (
     <LandingMotionRoot>
       <div className="lg-root" data-landing-root>
@@ -68,7 +73,7 @@ export default function HomePage() {
           <PracticeSection />
           <ReviewSection />
           <ResultsSection />
-          <AnalyticsSection />
+          <AnalyticsSection analytics={analytics} />
           <FinalCta />
         </main>
 

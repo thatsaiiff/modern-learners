@@ -34,6 +34,7 @@ import {
 import { useToast } from "@/components/ui/toast";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { NavGlider } from "@/components/ui/nav-glider";
+import { PortalBrandEmblem } from "@/components/ui/brand-logo";
 
 interface AdminShellProps {
   session: AdminSessionPayload;
@@ -185,15 +186,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
       isActive ? "ml-nav-active" : "ml-nav-link"
     }`;
 
-  const brandMark = (
-    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-600 text-white shadow-lifted">
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        <path d="M2 12.5 9 2l7 10.5" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M4.6 12.5h8.8" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="9" cy="15" r="1.4" fill="currentColor" />
-      </svg>
-    </div>
-  );
+  const brandMark = <PortalBrandEmblem />;
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">

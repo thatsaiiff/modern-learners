@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { NavGlider } from "@/components/ui/nav-glider";
+import { Lock } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LogOut,
@@ -26,6 +27,7 @@ import {
 } from "@/components/navigation/manifest";
 import { useToast } from "@/components/ui/toast";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { PortalBrandEmblem } from "@/components/ui/brand-logo";
 
 interface StudentShellProps {
   session: StudentSessionPayload;
@@ -73,6 +75,25 @@ export function StudentShell({ session, children }: StudentShellProps) {
   const mobileOverflowRef = useRef<HTMLElement>(null);
   const mobileTabBarRef = useRef<HTMLElement>(null);
 
+  const [examLocked, setExamLocked] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      setExamLocked(document.documentElement.dataset.examLock === "true");
+    };
+    sync();
+    const onLockEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ locked?: boolean }>).detail;
+      if (typeof detail?.locked === "boolean") {
+        setExamLocked(detail.locked);
+      } else {
+        sync();
+      }
+    };
+    window.addEventListener("ml-exam-lock", onLockEvent);
+    return () => window.removeEventListener("ml-exam-lock", onLockEvent);
+  }, [pathname]);
+
   const renderIcon = (item: NavItem) => {
     const Icon = ICONS[item.icon as string];
     return Icon ? <Icon className="h-4 w-4" /> : null;
@@ -105,74 +126,92 @@ export function StudentShell({ session, children }: StudentShellProps) {
           blur for an open overlay, and section 1 targets low-end devices. */}
       <header className="ml-glass-shell sticky top-0 z-40 border-b shadow-[inset_0_-1px_0_rgba(255,255,255,0.06)]">
         <div className="mx-auto flex h-15 max-w-[88rem] items-center justify-between gap-3 px-3.5 sm:h-16 sm:px-6">
-          <Link
-            href="/student"
-            className="flex shrink-0 items-center gap-2.5 transition-opacity duration-fast ease-base hover:opacity-90 sm:gap-3"
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-600 text-white shadow-lifted">
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                <path d="M2 12.5 9 2l7 10.5" stroke="currentColor" strokeWidth="1.5" />
-                <path d="M4.6 12.5h8.8" stroke="currentColor" strokeWidth="1.5" />
-                <circle cx="9" cy="15" r="1.4" fill="currentColor" />
-              </svg>
+          {examLocked ? (
+            <div className="flex shrink-0 items-center gap-2.5 sm:gap-3 cursor-default">
+              <PortalBrandEmblem />
+              <div className="min-w-0 max-w-[175px] sm:max-w-[205px]">
+                <span className="block truncate text-body font-bold leading-tight text-ink-900">
+                  {session.name}
+                </span>
+                <p className="truncate text-body-sm font-semibold leading-tight text-ink-500 sm:text-label">
+                  Class {session.classNumber} • Roll:{" "}
+                  <span className="tabular-nums">{session.rollNumber}</span>
+                </p>
+              </div>
             </div>
-            <div className="min-w-0 max-w-[175px] sm:max-w-[205px]">
-              <span className="block truncate text-body font-bold leading-tight text-ink-900">
-                {session.name}
-              </span>
-              <p className="truncate text-body-sm font-semibold leading-tight text-ink-500 sm:text-label">
-                Class {session.classNumber} • Roll:{" "}
-                <span className="tabular-nums">{session.rollNumber}</span>
-              </p>
-            </div>
-          </Link>
-
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2.5">
-            <nav
-              ref={desktopNavRef}
-              aria-label="Student"
-              className="ml-glider-host relative hidden min-w-0 items-center gap-0.5 overflow-x-auto no-scrollbar rounded-control p-0.5 sm:flex"
+          ) : (
+            <Link
+              href="/student"
+              className="flex shrink-0 items-center gap-2.5 transition-opacity duration-fast ease-base hover:opacity-90 sm:gap-3"
             >
-              <NavGlider
-                containerRef={desktopNavRef}
-                activeKey={activeKey}
-                surfaceId="student-desktop"
-              />
-              {desktopLinks.map((item) => {
-                const isActive = item.key === activeKey;
-                return (
-                  <Link
-                    key={item.key}
-                    href={item.href}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`relative z-10 inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-2.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
-                      isActive ? "ml-nav-active" : "ml-nav-link"
-                    }`}
-                  >
-                    <span className={isActive ? "text-brand-600" : "text-ink-500"} aria-hidden="true">
-                      {renderIcon(item)}
-                    </span>
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
+              <PortalBrandEmblem />
+              <div className="min-w-0 max-w-[175px] sm:max-w-[205px]">
+                <span className="block truncate text-body font-bold leading-tight text-ink-900">
+                  {session.name}
+                </span>
+                <p className="truncate text-body-sm font-semibold leading-tight text-ink-500 sm:text-label">
+                  Class {session.classNumber} • Roll:{" "}
+                  <span className="tabular-nums">{session.rollNumber}</span>
+                </p>
+              </div>
+            </Link>
+          )}
 
-            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-              <ThemeToggle compact />
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-control px-2.5 text-body-sm font-semibold text-ink-500 transition-colors duration-fast ease-base hover:bg-danger-bg hover:text-danger-fg"
-                title="Logout"
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden xl:inline">Logout</span>
-                <span className="sr-only-focusable">Logout</span>
-              </button>
+          {examLocked ? (
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-pill border border-warning-border bg-warning-bg px-3 py-1.5 text-label font-extrabold text-warning-fg">
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Exam Session Locked — Submit paper to exit</span>
+              </span>
             </div>
-          </div>
+          ) : (
+            <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2.5">
+              <nav
+                ref={desktopNavRef}
+                aria-label="Student"
+                className="ml-glider-host relative hidden min-w-0 items-center gap-0.5 overflow-x-auto no-scrollbar rounded-control p-0.5 sm:flex"
+              >
+                <NavGlider
+                  containerRef={desktopNavRef}
+                  activeKey={activeKey}
+                  surfaceId="student-desktop"
+                />
+                {desktopLinks.map((item) => {
+                  const isActive = item.key === activeKey;
+                  return (
+                    <Link
+                      key={item.key}
+                      href={item.href}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`relative z-10 inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-2.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
+                        isActive ? "ml-nav-active" : "ml-nav-link"
+                      }`}
+                    >
+                      <span className={isActive ? "text-brand-600" : "text-ink-500"} aria-hidden="true">
+                        {renderIcon(item)}
+                      </span>
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </nav>
+
+              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                <ThemeToggle compact />
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-control px-2.5 text-body-sm font-semibold text-ink-500 transition-colors duration-fast ease-base hover:bg-danger-bg hover:text-danger-fg"
+                  title="Logout"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden xl:inline">Logout</span>
+                  <span className="sr-only-focusable">Logout</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </header>
 
@@ -181,7 +220,7 @@ export function StudentShell({ session, children }: StudentShellProps) {
         360px. Scrollable, focusable, and labelled so it is reachable by keyboard
         and announced as its own region.
       */}
-      {mobileOverflow.length > 0 && (
+      {!examLocked && mobileOverflow.length > 0 && (
         <nav
           ref={mobileOverflowRef}
           aria-label="Student, more"
@@ -225,6 +264,7 @@ export function StudentShell({ session, children }: StudentShellProps) {
         the manifest, not a second definition. `aria-current="page"` again carries
         the state; colour only repeats it.
       */}
+      {!examLocked && (
       <nav
         ref={mobileTabBarRef}
         aria-label="Student"
@@ -257,6 +297,7 @@ export function StudentShell({ session, children }: StudentShellProps) {
           );
         })}
       </nav>
+      )}
     </div>
   );
 }

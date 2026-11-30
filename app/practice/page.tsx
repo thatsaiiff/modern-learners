@@ -15,7 +15,6 @@ import {
   CheckCircle2,
   Lock,
   Users,
-  Wand2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/error-state";
@@ -24,6 +23,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { PracticeExamGenerator } from "@/components/practice/practice-exam-generator";
 
 /**
  * B6.3.1 — a question the Practice importer parsed but deliberately skipped.
@@ -95,8 +95,16 @@ interface HistoryRow {
 
 export default function MyPracticePage() {
   const router = useRouter();
+  const [initialTopicParam, setInitialTopicParam] = useState<string | null>(null);
   const toast = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const t = new URLSearchParams(window.location.search).get("topic");
+      if (t) setInitialTopicParam(t);
+    }
+  }, []);
 
   const [papers, setPapers] = useState<PaperSummary[]>([]);
   const [history, setHistory] = useState<HistoryRow[]>([]);
@@ -109,6 +117,7 @@ export default function MyPracticePage() {
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [pasteHtml, setPasteHtml] = useState("");
   // B6.3.1: the per-question exclusion report. Rendered explicitly so a skipped
   // question is never a silent loss.
   const [excluded, setExcluded] = useState<ExcludedQuestion[]>([]);
@@ -117,13 +126,8 @@ export default function MyPracticePage() {
   const [changingVisibility, setChangingVisibility] = useState<string | null>(null);
   /** Inline failure for the visibility control, which a toast alone would hide. */
   const [changeVisibilityError, setChangeVisibilityError] = useState<string | null>(null);
-  /**
-   * The pre-typed upload is collapsed by default so the detection wizard stays
-   * the primary path. It is a genuinely different input, not a duplicate: the
-   * wizard detects the four types it knows, while this accepts files that already
-   * declare their own types, including objective types the wizard does not emit.
-   */
   const [showLegacyImport, setShowLegacyImport] = useState(false);
+  const [showPasteForm, setShowPasteForm] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -168,6 +172,37 @@ export default function MyPracticePage() {
     void load();
   }, [load]);
 
+  const submitRawHtml = async (htmlContent: string) => {
+    try {
+      setImporting(true);
+      setImportError(null);
+      setImportMessage(null);
+      const res = await fetch("/api/practice/papers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ htmlContent }),
+      });
+      const body = await res.json();
+
+      if (!res.ok || !body.success) {
+        setImportError(body.error || "Import failed.");
+        return false;
+      }
+
+      setImportMessage(body.message);
+      setExcluded(Array.isArray(body.excluded) ? body.excluded : []);
+      setPasteHtml("");
+      setShowPasteForm(false);
+      await load();
+      return true;
+    } catch {
+      setImportError("Network error during import.");
+      return false;
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -185,30 +220,10 @@ export default function MyPracticePage() {
         setImportError("That file appears to be empty.");
         return;
       }
-
-      try {
-        setImporting(true);
-        const res = await fetch("/api/practice/papers", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ htmlContent }),
-        });
-        const body = await res.json();
-
-        if (!res.ok || !body.success) {
-          setImportError(body.error || "Import failed.");
-          return;
-        }
-
-        setImportMessage(body.message);
-        setExcluded(Array.isArray(body.excluded) ? body.excluded : []);
+      const ok = await submitRawHtml(htmlContent);
+      if (ok) {
         setFileName(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
-        await load();
-      } catch {
-        setImportError("Network error during import.");
-      } finally {
-        setImporting(false);
       }
     };
     reader.readAsText(file);
@@ -310,23 +325,77 @@ return (
             Practice
           </h1>
           <p className="mt-1 text-body-sm text-ink-500">
-            Build and attempt papers at your own pace. Practice never affects your official results,
-            ranking or attendance.
+            Generate ICSE examination practice from completed syllabus chapters or build custom papers. Practice never affects official results, ranking or attendance.
           </p>
         </div>
 
-        {/* Exactly one primary action per region (DESIGN.md section 9). */}
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Button variant="outline" onClick={() => router.push("/practice/import")}>
-            <Wand2 className="mr-1.5 h-4 w-4" aria-hidden="true" />
-            Import HTML
-          </Button>
-          <Button onClick={() => setShowLegacyImport((v) => !v)} aria-expanded={showLegacyImport}>
-            <Upload className="mr-1.5 h-4 w-4" aria-hidden="true" />
-            Create Practice
-          </Button>
+        {/* Low-profile utility triggers for Import HTML & Paste HTML */}
+        <div className="flex shrink-0 items-center gap-1.5 opacity-70 hover:opacity-100 transition-opacity">
+          <button
+            type="button"
+            onClick={() => {
+              setShowLegacyImport((v) => !v);
+              setShowPasteForm(false);
+            }}
+            className="inline-btn rounded-base border border-ink-200 px-2.5 py-1.5 text-label font-semibold text-ink-500 hover:text-ink-900 transition"
+          >
+            <Upload className="mr-1 inline h-3 w-3" aria-hidden="true" />
+            Import
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowPasteForm((v) => !v);
+              setShowLegacyImport(false);
+            }}
+            className="inline-btn rounded-base border border-ink-200 px-2.5 py-1.5 text-label font-semibold text-ink-500 hover:text-ink-900 transition"
+          >
+            <FileCode className="mr-1 inline h-3 w-3" aria-hidden="true" />
+            Paste HTML
+          </button>
         </div>
       </header>
+
+      <PracticeExamGenerator
+        initialTopicParam={initialTopicParam}
+        onGenerated={load}
+        onStartPaper={startAttempt}
+      />
+
+      {showPasteForm && (
+        <Card>
+          <CardHeader className="border-b border-ink-100 p-4">
+            <CardTitle className="flex items-center justify-between text-body-sm font-bold text-ink-900">
+              <span>Quick Paste HTML Paper</span>
+              <Link href="/practice/import" className="text-label font-semibold text-brand-600 hover:underline">
+                Open Full Detection Wizard
+              </Link>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 p-4">
+            <textarea
+              rows={4}
+              placeholder="Paste HTML markup for your practice paper..."
+              value={pasteHtml}
+              onChange={(e) => setPasteHtml(e.target.value)}
+              className="w-full rounded-control border p-2.5 font-mono text-label"
+            />
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                isLoading={importing}
+                disabled={importing || !pasteHtml.trim()}
+                onClick={() => void submitRawHtml(pasteHtml)}
+              >
+                Import Pasted HTML
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setShowPasteForm(false)}>
+                Cancel
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {importError && (
         <ErrorState

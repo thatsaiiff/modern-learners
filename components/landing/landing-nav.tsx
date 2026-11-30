@@ -6,6 +6,7 @@ import { PUBLIC_AUTH_NAV, PUBLIC_NAV, isNavItemActive } from "@/components/navig
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { LandingEnterLink } from "@/components/landing/landing-enter-link";
+import { BrandLogoMark } from "@/components/ui/brand-logo";
 
 /**
  * Public landing navigation: a transparent header over the hero, plus a
@@ -195,11 +196,7 @@ export function LandingNav() {
           <div className="lg-header-inner">
             <Link href="/" className="lg-brand">
               <span className="lg-brand-mark" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                  <path d="M2 12.5 9 2l7 10.5" stroke="currentColor" strokeWidth="1.4" />
-                  <path d="M4.6 12.5h8.8" stroke="currentColor" strokeWidth="1.4" />
-                  <circle cx="9" cy="15" r="1.4" fill="currentColor" />
-                </svg>
+                <BrandLogoMark className="h-5 w-5" />
               </span>
               <span>
                 <span className="lg-brand-name">Modern Learners</span>
@@ -280,11 +277,7 @@ export function LandingNav() {
           <div className="lg-menu-top">
             <Link href="/" className="lg-brand" onClick={close} tabIndex={open ? 0 : -1}>
               <span className="lg-brand-mark" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                  <path d="M2 12.5 9 2l7 10.5" stroke="currentColor" strokeWidth="1.4" />
-                  <path d="M4.6 12.5h8.8" stroke="currentColor" strokeWidth="1.4" />
-                  <circle cx="9" cy="15" r="1.4" fill="currentColor" />
-                </svg>
+                <BrandLogoMark className="h-5 w-5" />
               </span>
               <span>
                 <span className="lg-brand-name">Modern Learners</span>
