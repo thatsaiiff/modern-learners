@@ -17,12 +17,7 @@ export default async function MasteryPage({
 }) {
   if (!(await getAdminSession())) redirect("/auth/admin-login");
   const filters = await searchParams;
-  const { days, classId, subjectId, period, eligible } = reportScope(filters);
-  const query = new URLSearchParams({
-    days: String(days),
-    class: classId,
-    subject: subjectId,
-  });
+  const { days, custom, query, period, eligible } = reportScope(filters);
   const attempts = await prisma.examAttempt.findMany({
     where: { result: { is: { ...eligible, createdAt: period } } },
     select: {
@@ -153,7 +148,12 @@ export default async function MasteryPage({
         <div>
           <span className="inst-kicker">Academic intelligence</span>
           <h1>Chapter mastery</h1>
-          <p>Marks earned on tagged questions · last {days} days</p>
+          <p>
+            Marks earned on tagged questions ·{" "}
+            {custom
+              ? query.get("from") + " to " + query.get("to")
+              : "last " + days + " days"}
+          </p>
         </div>
         <Link className="inst-action" href={"/admin?" + query}>
           Back to overview

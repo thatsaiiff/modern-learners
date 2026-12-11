@@ -122,7 +122,11 @@ export default async function InterventionPage() {
                 <input type="hidden" name="eventId" value={randomUUID()} />
                 <label>
                   Status
-                  <select name="status" defaultValue={events[0]?.detail.status}>
+                  <select
+                    aria-label="Status"
+                    name="status"
+                    defaultValue={events[0]?.detail.status}
+                  >
                     {statuses.map((s) => (
                       <option key={s}>{s}</option>
                     ))}

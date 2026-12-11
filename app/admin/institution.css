@@ -309,3 +309,67 @@
 .inst-pages a {
   text-decoration: underline;
 }
+
+.institution {
+  color: var(--ink-900);
+  font-family: var(--font-plus-jakarta), system-ui, sans-serif;
+}
+.inst-row progress {
+  appearance: none;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.inst-row progress::-webkit-progress-bar {
+  background: transparent;
+}
+.inst-row progress::-webkit-progress-value {
+  background: #a1809b;
+}
+.inst-row progress::-moz-progress-bar {
+  background: #a1809b;
+}
+.inst-range {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0.4rem 0;
+}
+.inst-filters details {
+  max-width: 100%;
+  align-self: center;
+}
+.inst-filters summary {
+  padding: 0.45rem 0;
+}
+
+@media print {
+  .ml-admin > aside,
+  .ml-admin > header,
+  .institution .inst-action,
+  .institution form,
+  .institution .inst-pages,
+  .institution .inst-tools {
+    display: none !important;
+  }
+  .institution,
+  .institution .inst-panel,
+  .institution .inst-cards > a,
+  .institution .inst-hero {
+    color: #151221;
+    background: #fff;
+  }
+  .institution .inst-hero p {
+    color: #312b37;
+  }
+  .institution .inst-panel,
+  .institution .inst-cards,
+  .institution .inst-hero {
+    break-inside: avoid;
+  }
+  .ml-admin main {
+    padding: 0;
+    max-width: none;
+  }
+}

@@ -1,3 +1,5 @@
+import { PrintReport } from "@/components/admin/print-report";
+import { ANALYTICS_THRESHOLDS } from "@/lib/analytics/constants";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -32,11 +34,7 @@ export default async function AdminDashboardPage({
     marked - (r.attendance.find((row) => row.status === "ABSENT")?._count ?? 0);
   const delta =
     r.average !== null && r.previous !== null ? r.average - r.previous : null;
-  const query = new URLSearchParams({
-    days: String(r.days),
-    class: r.classId,
-    subject: r.subjectId,
-  });
+  const query = r.query;
   const cards = [
     {
       label: "Active students",
@@ -66,7 +64,7 @@ export default async function AdminDashboardPage({
       label: "Attendance",
       value: percent(marked ? (100 * attended) / marked : null),
       note: attended + " present or late / " + marked + " marked · class only",
-      href: "/admin/attendance",
+      href: "/admin/analytics/attendance?" + query,
       Icon: CalendarDays,
     },
   ];
@@ -94,7 +92,10 @@ export default async function AdminDashboardPage({
     students.set(result.studentId, group);
   }
   const followup = [...students]
-    .filter(([, s]) => s.sum / s.count < 60)
+    .filter(
+      ([, s]) =>
+        s.sum / s.count < ANALYTICS_THRESHOLDS.LOW_OVERALL_AVERAGE_THRESHOLD,
+    )
     .sort(([, a], [, b]) => a.sum / a.count - b.sum / b.count);
   return (
     <div className="institution">
@@ -103,7 +104,14 @@ export default async function AdminDashboardPage({
           <span className="inst-kicker">Modern Learners / Administration</span>
           <h1>Institutional overview</h1>
           <p>
-            Academic performance and participation over the past {r.days} days.
+            {r.custom
+              ? "Academic performance and participation · " +
+                query.get("from") +
+                " to " +
+                query.get("to")
+              : "Academic performance and participation over the past " +
+                r.days +
+                " days."}
           </p>
         </div>
         <Link className="inst-action" href="/admin/exams/import">
@@ -113,17 +121,22 @@ export default async function AdminDashboardPage({
       <form className="inst-filters" action="/admin">
         <label>
           Period
-          <select name="days" defaultValue={r.days}>
-            {[7, 30, 90].map((d) => (
+          <select
+            aria-label="Period"
+            name="days"
+            defaultValue={query.get("days") ?? "30"}
+          >
+            {[1, 7, 30, 90, 365].map((d) => (
               <option key={d} value={d}>
-                Last {d} days
+                {d === 1 ? "Today" : "Last " + d + " days"}
               </option>
             ))}
+            <option value="custom">Custom dates</option>
           </select>
         </label>
         <label>
           Class
-          <select name="class" defaultValue={r.classId}>
+          <select aria-label="Class" name="class" defaultValue={r.classId}>
             <option value="">All classes</option>
             {r.classes.map((c) => (
               <option key={c.id} value={c.id}>
@@ -134,7 +147,11 @@ export default async function AdminDashboardPage({
         </label>
         <label>
           Subject
-          <select name="subject" defaultValue={r.subjectId}>
+          <select
+            aria-label="Subject"
+            name="subject"
+            defaultValue={r.subjectId}
+          >
             <option value="">All subjects</option>
             {r.subjects.map((s) => (
               <option key={s.id} value={s.id}>
@@ -143,12 +160,40 @@ export default async function AdminDashboardPage({
             ))}
           </select>
         </label>
+        <details open={r.custom || undefined}>
+          <summary>Date range</summary>
+          <div className="inst-range">
+            <label>
+              From
+              <input
+                type="date"
+                name="from"
+                defaultValue={query.get("from") ?? ""}
+              />
+            </label>
+            <label>
+              To
+              <input
+                type="date"
+                name="to"
+                defaultValue={query.get("to") ?? ""}
+              />
+            </label>
+          </div>
+          <small>Choose Custom dates for a range of up to 366 days.</small>
+        </details>
         <button className="inst-action">
           <SlidersHorizontal size={15} />
           Apply filters
         </button>
         <Link href="/admin">Reset</Link>
       </form>
+      {filters.days === "custom" && !r.custom && (
+        <p role="status">
+          Choose a valid start and end date through today, up to 366 days apart.
+          Showing the last 30 days.
+        </p>
+      )}
       <section aria-label="Key indicators" className="inst-cards">
         {cards.map(({ label, value, note, href, Icon }) => (
           <Link key={label} href={href}>
@@ -254,7 +299,8 @@ export default async function AdminDashboardPage({
         <section className="inst-panel">
           <h2>Student follow-up</h2>
           <p>
-            {followup.length} assessed students averaged below 60% in this
+            {followup.length} assessed students averaged below{" "}
+            {ANALYTICS_THRESHOLDS.LOW_OVERALL_AVERAGE_THRESHOLD}% in this
             selection. Open a profile to review their results.
           </p>
           {followup.slice(0, 6).map(([id, s]) => (
@@ -324,6 +370,7 @@ export default async function AdminDashboardPage({
             <Download size={16} />
             Export CSV
           </a>
+          <PrintReport />
         </div>
         {r.evidence
           .slice()
@@ -376,6 +423,11 @@ export default async function AdminDashboardPage({
               "Student interventions",
               "Review evidence and record follow-ups",
               "interventions",
+            ],
+            [
+              "Learning activity",
+              "Daily participation and returning learners",
+              "analytics/engagement?" + query,
             ],
             ["Evaluation queue", "Review pending answers", "evaluations"],
             [

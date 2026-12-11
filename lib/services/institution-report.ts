@@ -9,7 +9,7 @@ export function scoreBand(score: number) {
 }
 
 export function reportScope(filters: Filters, now = new Date()) {
-  const days = ["7", "30", "90"].includes(String(filters.days))
+  let days = ["1", "7", "30", "90", "365"].includes(String(filters.days))
     ? Number(filters.days)
     : 30;
   const classId = typeof filters.class === "string" ? filters.class : "";
@@ -19,22 +19,76 @@ export function reportScope(filters: Filters, now = new Date()) {
     ...(subjectId && { subjectId }),
   };
   const offset = 5.5 * 3600000;
-  const start = new Date(
+  let start = new Date(
     Math.floor((+now + offset) / DAY) * DAY - offset - (days - 1) * DAY,
   );
-  const period = { gte: start, lte: now };
+  let end = now;
+  let custom = false;
+  if (
+    filters.days === "custom" &&
+    typeof filters.from === "string" &&
+    typeof filters.to === "string"
+  ) {
+    const dateOnly = /^\d{4}-\d{2}-\d{2}$/;
+    const from = new Date(filters.from + "T00:00:00+05:30");
+    const to = new Date(filters.to + "T00:00:00+05:30");
+    const length = (+to - +from) / DAY + 1;
+    if (
+      dateOnly.test(filters.from) &&
+      dateOnly.test(filters.to) &&
+      length >= 1 &&
+      length <= 366 &&
+      +to <= +now
+    ) {
+      start = from;
+      end = new Date(Math.min(+now, +to + DAY - 1));
+      days = length;
+      custom = true;
+    }
+  }
+  const query = new URLSearchParams({
+    days: custom ? "custom" : String(days),
+    class: classId,
+    subject: subjectId,
+  });
+  if (custom) {
+    query.set("from", String(filters.from));
+    query.set("to", String(filters.to));
+  }
+  const period = { gte: start, lte: end };
   const prior = { gte: new Date(+start - days * DAY), lt: start };
   const eligible = getEligibleResultWhereClause({
     exam: scope,
     maximumMarks: { gt: 0 },
     attempt: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] } },
   });
-  return { days, classId, subjectId, scope, start, prior, eligible, period };
+  return {
+    days,
+    classId,
+    subjectId,
+    scope,
+    start,
+    prior,
+    eligible,
+    period,
+    query,
+    custom,
+  };
 }
 
 export async function institutionReport(filters: Filters) {
-  const { days, classId, subjectId, scope, start, prior, eligible, period } =
-    reportScope(filters);
+  const {
+    days,
+    classId,
+    subjectId,
+    scope,
+    start,
+    prior,
+    eligible,
+    period,
+    query,
+    custom,
+  } = reportScope(filters);
   const assignments = { exam: scope, isEligible: true, assignedAt: period };
   const [
     classes,
@@ -186,6 +240,8 @@ export async function institutionReport(filters: Filters) {
     results,
     average,
     evidence,
+    query,
+    custom,
     previous: previous._avg.percentage,
     trend,
     bands,
