@@ -189,7 +189,7 @@ export function AdminShell({ session, children }: AdminShellProps) {
   const brandMark = <PortalBrandEmblem />;
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
+    <div className="ml-admin flex min-h-screen flex-col md:flex-row">
       {/* Mobile app bar */}
       <header className="ml-glass-shell sticky top-0 z-40 flex h-15 items-center justify-between border-b px-4 md:hidden">
         <div className="flex min-w-0 items-center gap-2.5">

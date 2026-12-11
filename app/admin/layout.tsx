@@ -1,3 +1,4 @@
+import "./institution.css";
 import { redirect } from "next/navigation";
 import { getAdminSession } from "@/lib/auth/session";
 import { AdminShell } from "@/components/admin/admin-shell";

@@ -257,6 +257,7 @@ export const ADMIN_NAV: NavItem[] = [
   { key: "retakes", label: "Retakes", href: "/admin/retakes", icon: "RotateCcw", surfaces: ["sidebar", "drawer"] },
   { key: "leaderboard", label: "Leaderboard", href: "/admin/leaderboard", icon: "Trophy", surfaces: ["sidebar", "drawer"] },
   { key: "analytics", label: "Analytics", href: "/admin/analytics", icon: "BarChart3", surfaces: ["sidebar", "drawer"] },
+  { key: "interventions", label: "Interventions", href: "/admin/interventions", icon: "ClipboardCheck", surfaces: ["sidebar", "drawer"] },
   { key: "reports", label: "Reports", href: "/admin/reports", icon: "FileBarChart", surfaces: ["sidebar", "drawer"] },
   { key: "settings", label: "Settings", href: "/admin/settings", icon: "Settings", surfaces: ["sidebar", "drawer"] },
 ];

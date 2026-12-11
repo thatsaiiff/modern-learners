@@ -1,0 +1,311 @@
+.institution {
+  display: grid;
+  gap: 1.2rem;
+  color: inherit;
+  --accent: #977549;
+  --night: #222138;
+  --rule: color-mix(in srgb, currentColor 17%, transparent);
+}
+.inst-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  background:
+    radial-gradient(ellipse at 90% 110%, #514260, transparent 63%), var(--night);
+  color: #fff8e9;
+  border-radius: 18px;
+  padding: clamp(1.5rem, 4vw, 3.4rem);
+  border-bottom: 3px solid #bd9869;
+}
+.inst-kicker,
+.inst-filters label,
+.inst-cards span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.inst-hero h1,
+.inst-panel h2,
+.inst-cards strong {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.045em;
+}
+.inst-hero h1 {
+  font-size: clamp(2.3rem, 5vw, 4.75rem);
+  line-height: 1.04;
+  margin: 0.55rem 0;
+}
+.inst-hero p {
+  color: #e1d8e4;
+}
+.inst-action {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.7rem 1rem;
+  background: var(--night);
+  color: #fff8ed;
+  border-radius: 9px;
+  font-weight: 650;
+  font-size: 0.86rem;
+}
+.inst-hero .inst-action {
+  background: #f4e7d3;
+  color: #252136;
+  white-space: nowrap;
+}
+.inst-filters,
+.inst-heading {
+  display: flex;
+  gap: 1rem;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.inst-filters {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.3rem 0 1rem;
+}
+.inst-filters label {
+  display: grid;
+  gap: 0.3rem;
+}
+.inst-filters select {
+  background: Canvas;
+  color: CanvasText;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  font: 500 0.9rem system-ui;
+  min-height: 42px;
+  padding: 0.4rem 0.8rem;
+}
+.inst-filters > a {
+  padding: 0.7rem;
+  font-size: 0.85rem;
+}
+.inst-cards,
+.inst-grid,
+.inst-tools {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.inst-cards > a,
+.inst-panel {
+  background: color-mix(in srgb, Canvas 88%, transparent);
+  color: CanvasText;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: clamp(1rem, 2vw, 1.6rem);
+}
+.inst-cards > a {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+  border-top: 3px solid var(--accent);
+}
+.inst-cards svg {
+  color: var(--accent);
+  margin-bottom: 0.4rem;
+}
+.inst-cards strong {
+  font-size: 2.6rem;
+  line-height: 1.1;
+}
+.institution small,
+.inst-panel p {
+  font-size: 0.82rem;
+  opacity: 0.8;
+}
+.inst-grid {
+  grid-template-columns: 1.15fr 1fr;
+}
+.inst-panel {
+  min-width: 0;
+  scroll-margin: 4rem;
+}
+.inst-panel h2 {
+  font-size: 1.7rem;
+  line-height: 1.2;
+}
+.inst-panel p {
+  margin: 0.45rem 0 1rem;
+}
+.inst-panel > a:not(.inst-record):not(.inst-row) {
+  display: inline-flex;
+  margin-top: 1rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.inst-plot {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.5rem;
+  padding: 0.7rem 0;
+}
+.inst-plot > a {
+  flex: 1;
+  text-align: center;
+  min-width: 26px;
+}
+.inst-plot small,
+.inst-plot b {
+  display: block;
+  font-size: 0.65rem;
+}
+.inst-track {
+  height: 94px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  margin: 0.3rem auto;
+  display: flex;
+  align-items: end;
+  max-width: 30px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.inst-track i {
+  display: block;
+  width: 100%;
+  background: linear-gradient(#b79669, #806489);
+}
+.inst-row,
+.inst-record,
+.inst-tools a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.inst-row,
+.inst-record {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.55rem 0;
+  font-size: 0.85rem;
+}
+.inst-row span,
+.inst-record span {
+  flex: 1;
+}
+.inst-row progress {
+  width: 100%;
+  height: 5px;
+  accent-color: #866692;
+}
+.inst-record small,
+.inst-tools small {
+  display: block;
+}
+.inst-heading {
+  align-items: center;
+  justify-content: space-between;
+}
+.inst-empty {
+  padding: 1rem;
+  border-left: 2px solid var(--accent);
+}
+.inst-tools {
+  margin: 1rem 0;
+}
+.inst-tools a {
+  align-content: start;
+  display: grid;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  padding: 0.9rem;
+  border-radius: 8px;
+}
+.institution summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+@media (max-width: 1100px) {
+  .inst-cards,
+  .inst-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 800px) {
+  .inst-grid {
+    grid-template-columns: 1fr;
+  }
+  .inst-hero {
+    align-items: start;
+    flex-direction: column;
+  }
+  .inst-filters {
+    gap: 0.6rem;
+  }
+  .inst-cards strong {
+    font-size: 2rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ml-admin :is(a, button, summary, select) {
+    transition:
+      transform 140ms ease,
+      background-color 180ms ease;
+  }
+  .ml-admin :is(button, summary, select):active {
+    transform: scale(0.96);
+  }
+  .ml-admin a:active {
+    transform: translateY(2px);
+  }
+  .institution a:hover svg {
+    transform: translate(2px, -2px);
+  }
+  .institution .inst-hero a:hover svg {
+    transform: translateY(-3px);
+  }
+  .institution a[download]:active svg,
+  .institution a[href*="/export"]:active svg {
+    transform: translateY(3px);
+  }
+  .institution svg {
+    transition: transform 160ms;
+  }
+  .inst-track i {
+    transform-origin: bottom;
+    animation: inst-grow 360ms ease-out;
+  }
+  @keyframes inst-grow {
+    from {
+      transform: scaleY(0);
+    }
+  }
+}
+.inst-mastery {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.inst-mastery summary strong {
+  margin-right: 1rem;
+}
+.inst-mastery summary span {
+  display: inline-block;
+  border-radius: 4px;
+  background: #ede2cd;
+  color: #423626;
+  padding: 0.25rem 0.55rem;
+}
+.inst-filters input:not([type="hidden"]) {
+  background: Canvas;
+  color: CanvasText;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  min-height: 42px;
+  padding: 0.4rem 0.8rem;
+  font: 500 0.9rem system-ui;
+}
+
+.inst-pages {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.7rem;
+  font-size: 0.85rem;
+}
+.inst-pages a {
+  text-decoration: underline;
+}

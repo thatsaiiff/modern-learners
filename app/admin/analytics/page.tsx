@@ -348,10 +348,10 @@ export default function AdminAnalyticsPage() {
                   <span className="font-bold text-ink-900">{sub.name}</span>
                   <div className="space-x-3 text-ink-500">
                     <span>
-                      Avg: <strong className="text-brand-600">{sub.averagePercentage ? `${sub.averagePercentage}%` : "—"}</strong>
+                      Avg: <strong className="text-brand-600">{sub.averagePercentage !== null ? `${sub.averagePercentage}%` : "—"}</strong>
                     </span>
                     <span>
-                      Pass: <strong className="text-success-fg">{sub.passRate ? `${sub.passRate}%` : "—"}</strong>
+                      Pass: <strong className="text-success-fg">{sub.passRate !== null ? `${sub.passRate}%` : "—"}</strong>
                     </span>
                   </div>
                 </div>
