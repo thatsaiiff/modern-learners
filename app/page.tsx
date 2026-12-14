@@ -1,3 +1,4 @@
+import { Fraunces } from "next/font/google";
 import "@/components/landing/landing.css";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { LandingMotionRoot } from "@/components/landing/landing-motion-root";
@@ -16,6 +17,13 @@ import {
 } from "@/components/landing/landing-sections";
 
 export const dynamic = "force-dynamic";
+
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  display: "swap",
+  weight: ["400", "500", "600"],
+  variable: "--font-fraunces",
+});
 
 /**
  * Modern Learners — Saif Classes. The public landing page.
@@ -56,29 +64,31 @@ export default async function HomePage() {
 
   return (
     <LandingMotionRoot>
-      <div className="lg-root" data-landing-root>
-        <a
-          href="#platform"
-          className="sr-only-focusable"
-          style={{ position: "absolute", left: "1rem", top: "1rem", zIndex: 80 }}
-        >
-          Skip to content
-        </a>
+      <div className={fraunces.variable}>
+        <div className="lg-root" data-landing-root>
+          <a
+            href="#platform"
+            className="sr-only-focusable"
+            style={{ position: "absolute", left: "1rem", top: "1rem", zIndex: 80 }}
+          >
+            Skip to content
+          </a>
 
-        <LandingNav />
+          <LandingNav />
 
-        <main id="main-content">
-          <Hero />
-          <AnalyticsSection analytics={analytics} />
-          <PlatformStatement />
-          <ExamsSection />
-          <PracticeSection />
-          <ReviewSection />
-          <ResultsSection />
-          <FinalCta />
-        </main>
+          <main id="main-content">
+            <Hero />
+            <AnalyticsSection analytics={analytics} />
+            <PlatformStatement />
+            <ExamsSection />
+            <PracticeSection />
+            <ReviewSection />
+            <ResultsSection />
+            <FinalCta />
+          </main>
 
-        <LandingFooter />
+          <LandingFooter />
+        </div>
       </div>
       <WhatsAppStickyButton />
     </LandingMotionRoot>

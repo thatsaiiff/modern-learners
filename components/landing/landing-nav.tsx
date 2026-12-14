@@ -6,7 +6,6 @@ import { PUBLIC_AUTH_NAV, PUBLIC_NAV, isNavItemActive } from "@/components/navig
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { LandingEnterLink } from "@/components/landing/landing-enter-link";
-import { BrandLogoMark } from "@/components/ui/brand-logo";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -19,6 +18,7 @@ export function LandingNav() {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const scrollY = useRef(0);
 
   const close = useCallback(() => setOpen(false), []);
@@ -103,8 +103,14 @@ export function LandingNav() {
   }, [open]);
 
   useEffect(() => {
-    if (open) return;
-    triggerRef.current?.focus({ preventScroll: true });
+    if (open) {
+      wasOpen.current = true;
+      return;
+    }
+    if (wasOpen.current) {
+      wasOpen.current = false;
+      triggerRef.current?.focus({ preventScroll: true });
+    }
   }, [open]);
 
   const sections = PUBLIC_NAV;
@@ -138,11 +144,8 @@ export function LandingNav() {
               </button>
             </div>
 
-            <Link href="/" className="lg-brand lg-brand-centered">
-              <span className="lg-brand-mark" aria-hidden="true">
-                <BrandLogoMark className="h-5 w-5" />
-              </span>
-              <span className="lg-brand-name">Mindora</span>
+            <Link href="/" className="lg-brand lg-brand-centered" aria-label="Mindora home">
+              <span className="lg-brand-name">MINDORA</span>
             </Link>
 
             <div className="lg-header-actions">
@@ -175,10 +178,7 @@ export function LandingNav() {
         <div className="lg-container">
           <div className="lg-menu-top">
             <Link href="/" className="lg-brand" onClick={close} tabIndex={open ? 0 : -1}>
-              <span className="lg-brand-mark" aria-hidden="true">
-                <BrandLogoMark className="h-5 w-5" />
-              </span>
-              <span className="lg-brand-name">Mindora</span>
+              <span className="lg-brand-name">MINDORA</span>
             </Link>
 
             <button ref={closeRef} type="button" className="lg-menu-close" onClick={close}>

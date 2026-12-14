@@ -14,6 +14,7 @@ import { LiquidTypeController } from "./liquid-type-controller";
 import { MindoraMorphLogo } from "./ml-morph-logo";
 import { HeroDropCurtain } from "./hero-drop-curtain";
 import { LandingEnterLink } from "@/components/landing/landing-enter-link";
+import { BrandLogoMark } from "@/components/ui/brand-logo";
 import type { LandingAnalyticsSummary } from "@/lib/services/landing-analytics.service";
 
 /**
@@ -603,9 +604,14 @@ export function LandingFooter() {
       <div className="lg-container">
         <div className="lg-footer-top">
           <div>
-            <p className="lg-display lg-display-3" style={{ color: "var(--lg-ivory)" }}>
-              Mindora
-            </p>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "0.55rem" }}>
+              <span className="lg-brand-mark" aria-hidden="true">
+                <BrandLogoMark className="h-6 w-6" />
+              </span>
+              <p className="lg-display lg-display-3 lg-brand-wordmark" style={{ color: "var(--lg-ivory)" }}>
+                MINDORA
+              </p>
+            </div>
             <p className="lg-body-text" style={{ marginTop: "0.5rem", maxWidth: "34ch" }}>
               Academic management, examination and student mastery platform for Classes 6–10.
             </p>
