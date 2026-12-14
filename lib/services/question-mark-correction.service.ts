@@ -14,10 +14,55 @@
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "./audit.service";
 import { determineGrade } from "./grading.service";
+import { isSubjectiveSnapshotType } from "./official-question-types";
 import { ResultStatus, TeacherReviewAction } from "@prisma/client";
 
-/** Subset of ExamQuestion snapshot types that are subjective (need teacher review). */
-const SUBJECTIVE_TYPES = new Set(["short_answer", "long_answer"]);
+/** Snapshot types treated as subjective (need teacher review), including legacy/imported variants. */
+const SUBJECTIVE_TYPES = new Set([
+  "short_answer",
+  "long_answer",
+  "case_study",
+  "essay",
+  "short",
+  "subjective",
+]);
+
+function getSnapshotType(snapshot: unknown): string {
+  if (!snapshot || typeof snapshot !== "object") return "";
+  const snap = snapshot as { type?: unknown; question?: { type?: unknown } };
+  const raw = snap.question?.type ?? snap.type;
+  return typeof raw === "string" ? raw.trim().toLowerCase() : "";
+}
+
+function getSnapshotCustomId(snapshot: unknown): string | null {
+  if (!snapshot || typeof snapshot !== "object") return null;
+  const snap = snapshot as { customId?: unknown };
+  return typeof snap.customId === "string" && snap.customId.length > 0 ? snap.customId : null;
+}
+
+function isSubjectiveQuestionType(rawType: string): boolean {
+  return isSubjectiveSnapshotType(rawType) || SUBJECTIVE_TYPES.has(rawType);
+}
+
+function matchesAttemptQuestion(
+  q: {
+    id: string;
+    examQuestionId: string;
+    questionId: string | null;
+    questionSnapshot: unknown;
+    examQuestion?: { questionSnapshot?: unknown } | null;
+  },
+  answerKey: string
+): boolean {
+  if (!answerKey) return false;
+  if (q.examQuestionId === answerKey || q.questionId === answerKey || q.id === answerKey) {
+    return true;
+  }
+  const aqCustomId = getSnapshotCustomId(q.questionSnapshot);
+  if (aqCustomId && aqCustomId === answerKey) return true;
+  const eqCustomId = getSnapshotCustomId(q.examQuestion?.questionSnapshot);
+  return Boolean(eqCustomId && eqCustomId === answerKey);
+}
 
 export interface AdjustQuestionMarksInput {
   resultId: string;
@@ -97,9 +142,9 @@ export async function adjustQuestionMarks(
   }
 
   const snapshot = aq.questionSnapshot as Record<string, unknown> | null;
-  const questionType = (snapshot?.type as string | undefined)?.toLowerCase() ?? "";
+  const questionType = getSnapshotType(snapshot) || getSnapshotType(aq.examQuestion?.questionSnapshot);
   const maxMarks = typeof snapshot?.marks === "number" ? snapshot.marks : aq.examQuestion?.marks ?? 1;
-  const isSubjective = SUBJECTIVE_TYPES.has(questionType);
+  const isSubjective = isSubjectiveQuestionType(questionType);
 
   // ── 3. Validate new marks ───────────────────────────────────────────────
   if (newMarks < 0 || newMarks > maxMarks) {
@@ -112,7 +157,7 @@ export async function adjustQuestionMarks(
 
   // ── 4. Find the matching AttemptAnswer ──────────────────────────────────
   const aa = result.attempt.attemptAnswers.find(
-    (a) => a.questionId === aq.examQuestionId || a.questionId === aq.questionId || a.questionId === aq.id
+    (a) => typeof a.questionId === "string" && matchesAttemptQuestion(aq, a.questionId)
   );
 
   const oldMarks = aa?.marksAwarded ?? 0;
@@ -219,8 +264,10 @@ export async function adjustQuestionMarks(
     const subjectiveExamQuestionIds = new Set(
       result.attempt.attemptQuestions
         .filter((q) => {
-          const snap = q.questionSnapshot as Record<string, unknown> | null;
-          return SUBJECTIVE_TYPES.has((snap?.type as string | undefined)?.toLowerCase() ?? "");
+          const qType =
+            getSnapshotType(q.questionSnapshot) ||
+            getSnapshotType(q.examQuestion?.questionSnapshot);
+          return isSubjectiveQuestionType(qType);
         })
         .map((q) => q.examQuestionId)
     );
@@ -230,9 +277,9 @@ export async function adjustQuestionMarks(
 
     for (const ans of allAnswers) {
       const qId = ans.questionId ?? "";
-      // Map AttemptAnswer.questionId back to examQuestionId if possible
-      const matchingAq = result.attempt.attemptQuestions.find(
-        (q) => q.examQuestionId === qId || q.questionId === qId || q.id === qId
+      // Map AttemptAnswer.questionId (including snap.customId) back to examQuestionId
+      const matchingAq = result.attempt.attemptQuestions.find((q) =>
+        matchesAttemptQuestion(q, qId)
       );
       const eqId = matchingAq?.examQuestionId ?? qId;
 
@@ -254,7 +301,10 @@ export async function adjustQuestionMarks(
       }
     }
 
-    const finalRawMarks = Math.max(0, parseFloat(newRawMarks.toFixed(2)));
+    const finalRawMarks = Math.min(
+      result.maximumMarks,
+      Math.max(0, parseFloat(newRawMarks.toFixed(2)))
+    );
     const percentage = parseFloat(
       ((finalRawMarks / Math.max(1, result.maximumMarks)) * 100).toFixed(2)
     );

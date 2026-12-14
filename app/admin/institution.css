@@ -1,0 +1,536 @@
+/* ==========================================================================
+   MODERN LEARNERS — ADMIN WORKSPACE V3 DESIGN SYSTEM
+   Obsidian #101114 · Surface #191A1F · Elevated #222329
+   Champagne #D9BC85 · Ivory #F4F0E8 · Muted #A5A3A1
+   ========================================================================== */
+
+.ml-admin {
+  --adm-canvas: #101114;
+  --adm-sidebar: #141519;
+  --adm-surface: #191a1f;
+  --adm-elevated: #222329;
+  --adm-border: #2c2e36;
+  --adm-divider: rgba(255, 255, 255, 0.07);
+  --adm-ink: #f4f0e8;
+  --adm-muted: #a5a3a1;
+  --adm-gold: #d9bc85;
+  --adm-gold-ink: #101114;
+  --adm-gold-soft: rgba(217, 188, 133, 0.13);
+  --adm-gold-border: rgba(217, 188, 133, 0.32);
+  --adm-success-bg: rgba(16, 185, 129, 0.14);
+  --adm-success-fg: #4ade80;
+  --adm-warning-bg: rgba(217, 188, 133, 0.15);
+  --adm-warning-fg: #e8cd97;
+  --adm-danger-bg: rgba(244, 63, 94, 0.14);
+  --adm-danger-fg: #fb7185;
+  --canvas: var(--adm-canvas);
+  --panel: var(--adm-surface);
+  --panel-solid: var(--adm-surface);
+  --well: var(--adm-elevated);
+  --stroke: var(--adm-border);
+  --stroke-strong: var(--adm-gold-border);
+  --ink: var(--adm-ink);
+  --secondary: var(--adm-muted);
+  --accent: var(--adm-gold);
+  --wash: var(--adm-gold-soft);
+  background-color: var(--adm-canvas) !important;
+  color: var(--adm-ink);
+  font-family: var(--font-plus-jakarta), Inter, system-ui, -apple-system, sans-serif;
+}
+
+html[data-theme="light"] .ml-admin {
+  --adm-canvas: #f5f3ee;
+  --adm-sidebar: #fbf9f4;
+  --adm-surface: #ffffff;
+  --adm-elevated: #f1eee7;
+  --adm-border: #e1dcd2;
+  --adm-divider: rgba(24, 23, 21, 0.08);
+  --adm-ink: #181715;
+  --adm-muted: #6e6a64;
+  --adm-gold: #9a7228;
+  --adm-gold-ink: #ffffff;
+  --adm-gold-soft: rgba(154, 114, 40, 0.12);
+  --adm-gold-border: rgba(154, 114, 40, 0.32);
+  --adm-success-bg: #ecfdf5;
+  --adm-success-fg: #047857;
+  --adm-warning-bg: #fef3c7;
+  --adm-warning-fg: #92400e;
+  --adm-danger-bg: #fff1f2;
+  --adm-danger-fg: #be123c;
+  --canvas: var(--adm-canvas);
+  --panel: var(--adm-surface);
+  --panel-solid: var(--adm-surface);
+  --well: var(--adm-elevated);
+  --stroke: var(--adm-border);
+  --stroke-strong: var(--adm-gold-border);
+  --ink: var(--adm-ink);
+  --secondary: var(--adm-muted);
+  --accent: var(--adm-gold);
+  --wash: var(--adm-gold-soft);
+}
+
+/* Override any Georgia editorial serif or bright homework-zone overrides inside Admin Workspace V3 */
+html body .ml-admin h1,
+html body .ml-admin h2,
+html body .ml-admin h3,
+html body .ml-admin h4 {
+  font-family: var(--font-plus-jakarta), Inter, system-ui, sans-serif !important;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+html body .ml-admin .ml-glass-shell {
+  background: var(--adm-sidebar) !important;
+  border-color: var(--adm-border) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  backdrop-filter: blur(14px) !important;
+  box-shadow: none !important;
+}
+
+html body .ml-admin header.ml-adm-topbar {
+  background: color-mix(in srgb, var(--adm-canvas) 92%, transparent) !important;
+  border-color: var(--adm-border) !important;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+/* Neutralize heavy glossy box-shadows & bright yellow highlights inside Admin Workspace V3 */
+html body .ml-admin :is(.bg-surface-raised, .ml-glass-card, .ml-glass-card-flat, .ml-by-panel) {
+  background: var(--adm-surface) !important;
+  border-color: var(--adm-border) !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html body .ml-admin :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select, .bg-surface-sunken) {
+  background: var(--adm-surface) !important;
+  color: var(--adm-ink) !important;
+  border-color: var(--adm-border) !important;
+}
+
+html body .ml-admin :is(input, textarea, select):focus {
+  border-color: var(--adm-gold) !important;
+  outline: none;
+}
+
+html body .ml-admin :is(.ml-by-btn, .bg-brand-600) {
+  background: var(--adm-gold) !important;
+  color: var(--adm-gold-ink) !important;
+  border: 1px solid var(--adm-gold) !important;
+  box-shadow: none !important;
+}
+
+html body .ml-admin :is(.ml-by-btn, .bg-brand-600):hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+html body .ml-admin .ml-by-row {
+  background: transparent !important;
+  border: 1px solid var(--adm-border) !important;
+}
+
+html body .ml-admin .ml-by-header {
+  background: var(--adm-elevated) !important;
+  border-color: var(--adm-border) !important;
+}
+
+html body .ml-admin .ml-by-pill-active {
+  background: var(--adm-gold-soft) !important;
+  color: var(--adm-gold) !important;
+  border: 1px solid var(--adm-gold-border) !important;
+}
+
+/* Admin V3 Primitive Components */
+.ml-adm-card {
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  border-radius: 14px;
+}
+
+.ml-adm-card-elevated {
+  background: var(--adm-elevated);
+  border: 1px solid var(--adm-border);
+  border-radius: 12px;
+}
+
+.ml-adm-btn-primary {
+  background: var(--adm-gold);
+  color: var(--adm-gold-ink);
+  border: 1px solid var(--adm-gold);
+  border-radius: 10px;
+  font-weight: 700;
+  transition: filter 120ms ease, transform 100ms ease;
+}
+
+.ml-adm-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.ml-adm-btn-secondary {
+  background: var(--adm-elevated);
+  color: var(--adm-ink);
+  border: 1px solid var(--adm-border);
+  border-radius: 10px;
+  font-weight: 600;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 100ms ease;
+}
+
+.ml-adm-btn-secondary:hover:not(:disabled) {
+  border-color: var(--adm-gold-border);
+}
+
+.ml-adm-btn-danger {
+  background: var(--adm-danger-bg);
+  color: var(--adm-danger-fg);
+  border: 1px solid color-mix(in srgb, var(--adm-danger-fg) 30%, transparent);
+  border-radius: 10px;
+  font-weight: 600;
+  transition: filter 120ms ease, transform 100ms ease;
+}
+
+.ml-adm-nav-active {
+  background: var(--adm-gold-soft);
+  color: var(--adm-gold) !important;
+  border: 1px solid var(--adm-gold-border);
+}
+
+.ml-adm-nav-item {
+  color: var(--adm-muted);
+  border: 1px solid transparent;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.ml-adm-nav-item:hover {
+  background: var(--adm-elevated);
+  color: var(--adm-ink);
+}
+
+.ml-adm-tab {
+  position: relative;
+  color: var(--adm-muted);
+  border-bottom: 2px solid transparent;
+  transition: color 180ms ease, border-color 180ms ease;
+}
+
+.ml-adm-tab:hover {
+  color: var(--adm-ink);
+}
+
+.ml-adm-tab[aria-selected="true"] {
+  color: var(--adm-ink);
+  border-bottom-color: var(--adm-gold);
+}
+
+.ml-adm-pill {
+  background: var(--adm-elevated);
+  color: var(--adm-muted);
+  border: 1px solid var(--adm-border);
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.ml-adm-pill[aria-pressed="true"] {
+  background: var(--adm-gold-soft);
+  color: var(--adm-gold);
+  border-color: var(--adm-gold-border);
+}
+
+.ml-adm-table-head {
+  background: var(--adm-elevated);
+  color: var(--adm-muted);
+  border-bottom: 1px solid var(--adm-border);
+}
+
+.ml-adm-row {
+  border-bottom: 1px solid var(--adm-divider);
+  transition: background-color 140ms ease;
+}
+
+.ml-adm-row:hover {
+  background: color-mix(in srgb, var(--adm-elevated) 55%, transparent);
+}
+
+.ml-adm-row:last-child {
+  border-bottom: 0;
+}
+
+/* 60fps Interaction Animations (Specs: 100ms button, 150ms search, 160ms popover, 180ms drawer, 220ms sheet, 350ms fill) */
+@keyframes ml-adm-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ml-adm-popover-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ml-adm-sheet-in {
+  animation: ml-adm-sheet-up 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ml-adm-popover-in {
+  animation: ml-adm-popover-fade 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ml-adm-drawer-in {
+  animation: ml-adm-popover-fade 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ml-adm-progress-fill {
+  transition: width 350ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ml-admin :is(a, button, summary, select) {
+    transition:
+      transform 100ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
+  }
+  .ml-admin :is(button, summary):active {
+    transform: scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ml-admin *,
+  .ml-adm-sheet-in,
+  .ml-adm-popover-in,
+  .ml-adm-drawer-in,
+  .ml-adm-progress-fill {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   INSTITUTIONAL ANALYTICS & REPORTS LEGACY COMPATIBILITY (.institution)
+   ========================================================================== */
+.institution {
+  display: grid;
+  gap: 1.2rem;
+  color: var(--adm-ink);
+  font-family: var(--font-plus-jakarta), Inter, system-ui, sans-serif;
+  --accent: var(--adm-gold);
+  --night: var(--adm-elevated);
+  --rule: var(--adm-border);
+}
+.inst-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  border-radius: 14px;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid var(--adm-border);
+  border-bottom: 2px solid var(--adm-gold);
+}
+.inst-kicker,
+.inst-filters label,
+.inst-cards span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--adm-muted);
+}
+.inst-hero h1 {
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  line-height: 1.15;
+  margin: 0.35rem 0;
+}
+.inst-hero p {
+  color: var(--adm-muted);
+}
+.inst-action {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.65rem 1rem;
+  background: var(--adm-elevated);
+  color: var(--adm-ink);
+  border: 1px solid var(--adm-border);
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.inst-hero .inst-action {
+  background: var(--adm-gold);
+  color: var(--adm-gold-ink);
+  border-color: var(--adm-gold);
+  white-space: nowrap;
+}
+.inst-filters,
+.inst-heading {
+  display: flex;
+  gap: 1rem;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.inst-filters {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.3rem 0 1rem;
+}
+.inst-filters label {
+  display: grid;
+  gap: 0.3rem;
+}
+.inst-filters select,
+.inst-filters input:not([type="hidden"]) {
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 0.4rem 0.8rem;
+}
+.inst-cards,
+.inst-grid,
+.inst-tools {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.inst-cards > a,
+.inst-panel {
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: clamp(1rem, 2vw, 1.4rem);
+}
+.inst-cards > a {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+  border-top: 2px solid var(--adm-gold);
+}
+.inst-cards svg {
+  color: var(--adm-gold);
+  margin-bottom: 0.25rem;
+}
+.inst-cards strong {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+.inst-grid {
+  grid-template-columns: 1.15fr 1fr;
+}
+.inst-panel {
+  min-width: 0;
+  scroll-margin: 4rem;
+}
+.inst-plot {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.5rem;
+  padding: 0.7rem 0;
+}
+.inst-plot > a {
+  flex: 1;
+  text-align: center;
+  min-width: 26px;
+}
+.inst-track {
+  height: 94px;
+  background: var(--adm-elevated);
+  margin: 0.3rem auto;
+  display: flex;
+  align-items: end;
+  max-width: 30px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.inst-track i {
+  display: block;
+  width: 100%;
+  background: var(--adm-gold);
+}
+.inst-row,
+.inst-record,
+.inst-tools a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.inst-row,
+.inst-record {
+  border-bottom: 1px solid var(--adm-divider);
+  padding: 0.55rem 0;
+  font-size: 0.85rem;
+}
+.inst-row span,
+.inst-record span {
+  flex: 1;
+}
+.inst-heading {
+  align-items: center;
+  justify-content: space-between;
+}
+.inst-empty {
+  padding: 1rem;
+  border-left: 2px solid var(--adm-gold);
+}
+.inst-tools {
+  margin: 1rem 0;
+}
+.inst-tools a {
+  align-content: start;
+  display: grid;
+  background: var(--adm-elevated);
+  padding: 0.9rem;
+  border-radius: 10px;
+}
+@media (max-width: 1100px) {
+  .inst-cards,
+  .inst-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 800px) {
+  .inst-grid {
+    grid-template-columns: 1fr;
+  }
+  .inst-hero {
+    align-items: start;
+    flex-direction: column;
+  }
+}
+@media print {
+  .ml-admin > aside,
+  .ml-admin > div > header,
+  .institution .inst-action,
+  .institution form,
+  .institution .inst-tools {
+    display: none !important;
+  }
+  .institution,
+  .institution .inst-panel,
+  .institution .inst-cards > a,
+  .institution .inst-hero {
+    color: #151221;
+    background: #fff;
+  }
+  .ml-admin main {
+    padding: 0;
+    max-width: none;
+  }
+}

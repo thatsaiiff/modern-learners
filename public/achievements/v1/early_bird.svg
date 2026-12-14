@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_early_bird" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F3F6FA"/>
+      <stop offset="48%" stop-color="#BFC5CE"/>
+      <stop offset="100%" stop-color="#7D8591"/>
+    </linearGradient>
+  </defs>
+  
+        <circle cx="64" cy="64" r="53" fill="#101114" stroke="url(#rim_early_bird)" stroke-width="4.5"/>
+        <circle cx="64" cy="64" r="46" fill="none" stroke="url(#rim_early_bird)" stroke-width="1.8" stroke-dasharray="6 4" opacity="0.75"/>
+        <circle cx="64" cy="64" r="40" fill="none" stroke="url(#rim_early_bird)" stroke-width="1" opacity="0.35"/>
+      
+  <rect x="48" y="96" width="32" height="5" rx="2.5" fill="#E1E6ED" opacity="0.5"/>
+  <g stroke="#F3F6FA" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M64 38 C72 48 79 56 79 67 C79 77 72 85 64 85 C56 85 49 77 49 67 C49 59 54 53 58 49 C58 55 62 58 64 58 C65 50 61 44 64 38 Z" fill="#BFC5CE" fill-opacity="0.2"/>
+      <path d="M64 65 C68 70 68 77 64 80 C60 77 60 70 64 65 Z" fill="#BFC5CE"/>
+    </g>
+  <circle cx="76.2" cy="32.3" r="1.6" fill="#E1E6ED" opacity="0.65"/>
+</svg>

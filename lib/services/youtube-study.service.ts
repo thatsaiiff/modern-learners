@@ -152,7 +152,7 @@ export async function searchStudyVideos(params: {
     try {
       const searchQ = encodeURIComponent(`${q} ${subject} ${classPrefix} concept revision`);
       const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=4&safeSearch=strict&videoEmbeddable=true&q=${searchQ}&key=${ytKey}`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      const res = await fetch(url, { signal: AbortSignal.timeout(5000), next: { revalidate: 86400 } });
       if (res.ok) {
         const json = (await res.json()) as {
           items?: Array<{

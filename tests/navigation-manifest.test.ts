@@ -392,4 +392,14 @@ describe("admin shell — drawer and sidebar", () => {
     expect(joined).not.toMatch(/\b(slate|indigo|emerald|rose|amber|teal)-\d{2,3}\b/);
     expect(joined).not.toMatch(/\btext-(xs|sm|base|lg|xl|[2-9]xl)\b/);
   });
+
+  it("pins the desktop sidebar full-height with internal nav scrolling and a fixed footer", () => {
+    const src = readFileSync(
+      join(process.cwd(), "components/admin/admin-shell.tsx"),
+      "utf8"
+    );
+    expect(src).toMatch(/<aside[^>]*className="[^"]*sticky top-0[^"]*h-screen[^"]*"/);
+    expect(src).toMatch(/ref=\{sidebarNavRef\}[^>]*className="[^"]*min-h-0 flex-1[^"]*overflow-y-auto[^"]*"/);
+    expect(src).toMatch(/className="shrink-0 space-y-3 border-t border-ink-200 p-4"/);
+  });
 });

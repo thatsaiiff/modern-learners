@@ -1,6 +1,7 @@
 import "@/components/landing/landing.css";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { LandingMotionRoot } from "@/components/landing/landing-motion-root";
+import { WhatsAppStickyButton } from "@/components/ui/whatsapp-sticky";
 import { getLandingAnalyticsSummary } from "@/lib/services/landing-analytics.service";
 import {
   Hero,
@@ -68,17 +69,18 @@ export default async function HomePage() {
 
         <main id="main-content">
           <Hero />
+          <AnalyticsSection analytics={analytics} />
           <PlatformStatement />
           <ExamsSection />
           <PracticeSection />
           <ReviewSection />
           <ResultsSection />
-          <AnalyticsSection analytics={analytics} />
           <FinalCta />
         </main>
 
         <LandingFooter />
       </div>
+      <WhatsAppStickyButton />
     </LandingMotionRoot>
   );
 }

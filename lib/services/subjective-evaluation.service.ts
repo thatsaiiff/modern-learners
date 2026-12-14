@@ -1,12 +1,7 @@
-import { z } from "zod";
 import prisma from "@/lib/prisma";
-import {
-  EvaluationJobStatus,
-  Prisma,
-  SubmissionFormat,
-} from "@prisma/client";
+import { EvaluationJobStatus, Prisma, SubmissionFormat } from "@prisma/client";
 import { aiGateway, IAiGatewayService } from "@/lib/ai";
-import { MODEL_ROUTES } from "@/lib/ai/config";
+import { MODEL_ROUTES, createBoundedAbortSignal } from "@/lib/ai/config";
 import { AiGatewayValidationError } from "@/lib/ai/errors";
 import { assertEligibleForEvaluation } from "@/lib/services/question-matching.service";
 import {
@@ -21,14 +16,6 @@ import {
   buildSubjectiveEvaluationUserPrompt,
   resolvePromptVersion,
 } from "@/lib/ai/evaluation/prompts";
-
-const batchSubjectiveEvaluationResponseSchema = z.object({
-  evaluations: z.array(
-    subjectiveEvaluationResponseSchema.extend({
-      submissionId: z.string().min(1),
-    })
-  ),
-});
 
 export class SubjectiveEvaluationService {
   private readonly gateway: IAiGatewayService;
@@ -49,7 +36,7 @@ export class SubjectiveEvaluationService {
    */
   async evaluateSubjectiveAnswer(
     input: SubjectiveEvaluationInput,
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal; timeoutMs?: number }
   ): Promise<SubjectiveEvaluationResult> {
     const maxMarks = Math.max(0.5, input.maxMarks);
     const systemPrompt = buildSubjectiveEvaluationSystemPrompt(input.variant);
@@ -58,18 +45,55 @@ export class SubjectiveEvaluationService {
       maxMarks,
     });
     const promptVersion = resolvePromptVersion(input.variant, input.promptVersion);
-    const model = input.model || MODEL_ROUTES.REASONING;
+    const primaryModel =
+      input.model || process.env.OMNIROUTE_EVAL_MODEL || MODEL_ROUTES.FAST;
 
-    const response = await this.gateway.generateStructured({
-      messages: [{ role: "user", content: userPrompt }],
-      systemPrompt,
-      schema: subjectiveEvaluationResponseSchema,
-      model,
-      maxTokens: 900,
-      timeoutMs: 42000,
-      promptVersion,
-      signal: options?.signal,
-    });
+    const evalStartMs = Date.now();
+    const totalBudgetMs = options?.timeoutMs ?? 42_000;
+    const primaryTimeoutMs =
+      totalBudgetMs >= 40_000
+        ? Math.min(18_000, totalBudgetMs)
+        : Math.min(14_000, Math.max(3_000, Math.floor(totalBudgetMs * 0.45)));
+    const combinedSignal = createBoundedAbortSignal(totalBudgetMs, options?.signal);
+
+    let response;
+    try {
+      response = await this.gateway.generateStructured({
+        messages: [{ role: "user", content: userPrompt }],
+        systemPrompt,
+        schema: subjectiveEvaluationResponseSchema,
+        model: primaryModel,
+        maxTokens: 1200,
+        timeoutMs: primaryTimeoutMs,
+        maxRetries: 0,
+        promptVersion,
+        signal: combinedSignal,
+      });
+    } catch (primaryErr) {
+      const remainingMs = totalBudgetMs - (Date.now() - evalStartMs);
+      const fallbackCapMs = totalBudgetMs >= 40_000 ? totalBudgetMs : 20_000;
+      // Fallback to MODEL_ROUTES.AUTO if primary route fails/times out within shared budget
+      if (
+        primaryModel !== MODEL_ROUTES.AUTO &&
+        !combinedSignal?.aborted &&
+        remainingMs >= 3000 &&
+        !(primaryErr instanceof AiGatewayValidationError)
+      ) {
+        response = await this.gateway.generateStructured({
+          messages: [{ role: "user", content: userPrompt }],
+          systemPrompt,
+          schema: subjectiveEvaluationResponseSchema,
+          model: MODEL_ROUTES.AUTO,
+          maxTokens: 1200,
+          timeoutMs: Math.min(fallbackCapMs, remainingMs),
+          maxRetries: 0,
+          promptVersion,
+          signal: combinedSignal,
+        });
+      } else {
+        throw primaryErr;
+      }
+    }
 
     const data = response.data;
 
@@ -137,14 +161,14 @@ export class SubjectiveEvaluationService {
       throw new Error(`Subjective submission "${submissionId}" not found.`);
     }
 
-    // Mark stale in-flight jobs (>75s, e.g. interrupted serverless invocation) as FAILED so retries recover cleanly
+    // Mark stale in-flight jobs (>50s, e.g. interrupted serverless invocation) as FAILED so retries recover cleanly
     const nowMs = Date.now();
     const staleJob = submission.evaluationJobs.find((j) => {
       if (j.status !== EvaluationJobStatus.QUEUED && j.status !== EvaluationJobStatus.PROCESSING) {
         return false;
       }
       const refTime = (j.startedAt ?? j.queuedAt).getTime();
-      return nowMs - refTime > 75_000;
+      return nowMs - refTime > 50_000;
     });
     if (staleJob && typeof prisma.evaluationJob?.update === "function") {
       await prisma.evaluationJob.update({
@@ -166,7 +190,8 @@ export class SubjectiveEvaluationService {
       return activeJob;
     }
 
-    const targetModel = options?.targetModel || MODEL_ROUTES.REASONING;
+    const targetModel =
+      options?.targetModel || process.env.OMNIROUTE_EVAL_MODEL || MODEL_ROUTES.FAST;
     const promptVersion = options?.promptVersion || PROMPT_VERSIONS.SUBJECTIVE_V1;
 
     return await prisma.evaluationJob.create({
@@ -185,7 +210,7 @@ export class SubjectiveEvaluationService {
    */
   async processEvaluationJob(
     jobId: string,
-    options?: { forceRetry?: boolean; signal?: AbortSignal }
+    options?: { forceRetry?: boolean; signal?: AbortSignal; timeoutMs?: number }
   ) {
     const job = await prisma.evaluationJob.findUnique({
       where: { id: jobId },
@@ -304,7 +329,7 @@ export class SubjectiveEvaluationService {
           promptVersion: job.promptVersion,
           model: job.targetModel,
         },
-        { signal: options?.signal }
+        { signal: options?.signal, timeoutMs: options?.timeoutMs }
       );
 
       // Persist AIEvaluation record
@@ -382,20 +407,21 @@ export class SubjectiveEvaluationService {
    */
   async evaluateSubmissionDirect(
     submissionId: string,
-    options?: { targetModel?: string; promptVersion?: string; signal?: AbortSignal }
+    options?: { targetModel?: string; promptVersion?: string; signal?: AbortSignal; timeoutMs?: number }
   ) {
     const job = await this.createEvaluationJob(submissionId, options);
     return await this.processEvaluationJob(job.id, options);
   }
 
   /**
-   * Evaluates multiple typed subjective submissions in compact sequential batches
-   * (up to 7 items per OmniRoute request) so 6–15 short answers finish in ~15–30s
-   * without overwhelming upstream model concurrency or hitting serverless timeouts.
+   * Evaluates typed subjective submissions STRICTLY ONE BY ONE in sequence.
+   * Each question is evaluated, persisted to the database, and settled before
+   * moving to the next so large multi-question prompts never time out or fail
+   * JSON parsing in production.
    */
   async evaluateTypedBatchDirect(
     submissionIds: string[],
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal; timeoutMs?: number }
   ): Promise<{
     evaluatedIds: string[];
     errors: Array<{ submissionId: string; error: string }>;
@@ -404,267 +430,64 @@ export class SubjectiveEvaluationService {
     if (uniqueIds.length === 0) {
       return { evaluatedIds: [], errors: [] };
     }
-    if (uniqueIds.length === 1) {
-      try {
-        await this.evaluateSubmissionDirect(uniqueIds[0], options);
-        return { evaluatedIds: [uniqueIds[0]], errors: [] };
-      } catch (err) {
-        return {
-          evaluatedIds: [],
-          errors: [
-            {
-              submissionId: uniqueIds[0],
-              error: err instanceof Error ? err.message : "Evaluation failed",
-            },
-          ],
-        };
-      }
-    }
 
     const submissions = await prisma.subjectiveSubmission.findMany({
       where: {
         id: { in: uniqueIds },
-        submissionFormat: SubmissionFormat.TYPED_TEXT,
       },
       include: {
-        question: true,
-        examQuestion: true,
-        attempt: {
-          include: {
-            exam: { include: { subject: true, class: true, chapter: true } },
-          },
+        documents: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { structuredExtraction: true },
         },
         aiEvaluations: { select: { id: true }, take: 1 },
       },
+      orderBy: { createdAt: "asc" },
     });
 
+    const hasAnswerText = (s: (typeof submissions)[number]): boolean => {
+      const typed = (s.typedContent || "").trim();
+      const ocr =
+        (
+          s.documents?.[0]?.structuredExtraction as
+            | { plainText?: string }
+            | null
+            | undefined
+        )?.plainText?.trim() || "";
+      return typed.length > 0 || ocr.length > 0;
+    };
+
     const pending = submissions.filter(
-      (s) => s.aiEvaluations.length === 0 && (s.typedContent || "").trim().length > 0
+      (s) => s.aiEvaluations.length === 0 && hasAnswerText(s)
     );
     if (pending.length === 0) {
       return { evaluatedIds: [], errors: [] };
     }
-    if (pending.length === 1) {
-      try {
-        await this.evaluateSubmissionDirect(pending[0].id, options);
-        return { evaluatedIds: [pending[0].id], errors: [] };
-      } catch (err) {
-        return {
-          evaluatedIds: [],
-          errors: [
-            {
-              submissionId: pending[0].id,
-              error: err instanceof Error ? err.message : "Evaluation failed",
-            },
-          ],
-        };
-      }
-    }
 
     const evaluatedIds: string[] = [];
     const errors: Array<{ submissionId: string; error: string }> = [];
-    // Batch up to 6 concise short-answer items per OmniRoute call so every batch
-    // finishes comfortably within serverless limits, with individual fallback on error.
-    const CHUNK_SIZE = 6;
 
-    for (let offset = 0; offset < pending.length; offset += CHUNK_SIZE) {
-      const chunk = pending.slice(offset, offset + CHUNK_SIZE);
-      const itemBlocks = chunk.map((sub, idx) => {
-        const examQ = sub.examQuestion;
-        const rawSnap = (examQ?.questionSnapshot as Record<string, unknown>) || {};
-        const qText =
-          (typeof rawSnap.question === "object" && rawSnap.question && "text" in rawSnap.question
-            ? String((rawSnap.question as { text?: string }).text)
-            : null) ||
-          sub.question?.questionText ||
-          "Evaluate the student's submission.";
-        const maxMarks = Math.max(0.5, examQ?.marks || sub.question?.defaultMarks || 5.0);
-        const fallbackCorrect =
-          typeof rawSnap.correctAnswer === "string"
-            ? rawSnap.correctAnswer
-            : Array.isArray(rawSnap.correctAnswer)
-              ? rawSnap.correctAnswer.join(", ")
-              : null;
-        const referenceAnswer =
-          (rawSnap.explanation as string | undefined) ||
-          sub.question?.explanation ||
-          fallbackCorrect ||
-          null;
-        const rawRubric = (sub.question?.rubric ||
-          rawSnap.rubric ||
-          (rawSnap.evaluation as { rubric?: RubricInput } | undefined)?.rubric) as
-          | RubricInput
-          | undefined;
-
-        const rubricLines =
-          rawRubric?.criteria?.map(
-            (c, cIdx) => `  - (${cIdx + 1}) [ID: ${c.id}] ${c.title} (Max ${c.maxMarks})`
-          ) ?? [];
-
-        return [
-          `[ITEM ${idx + 1}] submissionId="${sub.id}" | maxMarks=${maxMarks}`,
-          `QUESTION: ${qText.trim()}`,
-          referenceAnswer ? `MODEL ANSWER: ${referenceAnswer.trim()}` : null,
-          rubricLines.length > 0 ? `RUBRIC CRITERIA:\n${rubricLines.join("\n")}` : null,
-          `STUDENT ANSWER:\n<student_submission>\n${(sub.typedContent || "").trim()}\n</student_submission>`,
-        ]
-          .filter(Boolean)
-          .join("\n");
-      });
-
-      const firstAttemptExam = chunk[0]?.attempt?.exam;
-      const contextHeader = [
-        firstAttemptExam?.subject?.name ? `Subject: ${firstAttemptExam.subject.name}` : null,
-        firstAttemptExam?.chapter?.name ? `Chapter: ${firstAttemptExam.chapter.name}` : null,
-      ]
-        .filter(Boolean)
-        .join(" | ");
-
-      const userPrompt = [
-        contextHeader ? `[ACADEMIC CONTEXT]\n${contextHeader}` : null,
-        `Evaluate ALL ${chunk.length} student answers below strictly against their questions, model answers, and rubric criteria. Accept valid scientific synonyms or clear minor phonetic spelling typos when scientific intent is unambiguous. Keep every feedback string very brief (max 15 words) so JSON stays compact.`,
-        itemBlocks.join("\n\n---\n\n"),
-        `[REQUIRED JSON OUTPUT FORMAT]
-Return compact minified/valid JSON with an "evaluations" array containing ONE entry per submissionId above:
-{
-  "evaluations": [
-    {
-      "submissionId": "<exact submissionId>",
-      "proposedMarks": <number 0..maxMarks>,
-      "maxMarks": <item maxMarks>,
-      "confidence": <number 0..1>,
-      "criteriaEvaluations": [],
-      "deductions": [
-        { "category": "CONCEPTUAL_ERROR | INCOMPLETE_STEP | CALCULATION_ERROR | MISSING_UNITS | POOR_STRUCTURE | FACTUAL_ERROR | OTHER", "pointsDeducted": <number>, "explanation": "<max 12 words>" }
-      ],
-      "positiveFeedback": "<non-empty concise feedback, max 15 words>",
-      "improvementSuggestions": ["<only if marks deducted, max 12 words>"],
-      "extractedAnswerSummary": null,
-      "uncertainties": []
-    }
-  ]
-}`,
-      ]
-        .filter(Boolean)
-        .join("\n\n");
+    for (const sub of pending) {
+      if (options?.signal?.aborted) {
+        errors.push({
+          submissionId: sub.id,
+          error: "Evaluation aborted before starting item",
+        });
+        continue;
+      }
 
       try {
-        const res = await this.gateway.generateStructured({
-          messages: [{ role: "user", content: userPrompt }],
-          systemPrompt: buildSubjectiveEvaluationSystemPrompt(),
-          schema: batchSubjectiveEvaluationResponseSchema,
-          model: MODEL_ROUTES.AUTO,
-          maxTokens: Math.min(3000, Math.max(800, chunk.length * 190)),
-          timeoutMs: 50000,
-          promptVersion: PROMPT_VERSIONS.SUBJECTIVE_V1,
-          signal: options?.signal,
+        await this.evaluateSubmissionDirect(sub.id, {
+          timeoutMs: 34_000,
+          ...options,
         });
-
-        const byId = new Map(res.data.evaluations.map((e) => [e.submissionId, e]));
-
-        const missingFromBatch: typeof chunk = [];
-        for (const sub of chunk) {
-          const item = byId.get(sub.id);
-          if (!item) {
-            missingFromBatch.push(sub);
-            continue;
-          }
-          const maxMarks = Math.max(0.5, sub.examQuestion?.marks || sub.question?.defaultMarks || 5.0);
-          const proposedMarks = Math.min(
-            Math.max(0, parseFloat((typeof item.proposedMarks === "number" ? item.proposedMarks : 0).toFixed(2))),
-            maxMarks
-          );
-          const sanitizedCriteria = (item.criteriaEvaluations || []).map((crit) => {
-            const cMax = Math.max(0, crit.maxMarks);
-            const cAwarded = Math.min(Math.max(0, crit.awardedMarks), cMax);
-            return { ...crit, maxMarks: cMax, awardedMarks: parseFloat(cAwarded.toFixed(2)) };
-          });
-
-          const now = new Date();
-          const job = await prisma.evaluationJob.create({
-            data: {
-              submissionId: sub.id,
-              status: EvaluationJobStatus.COMPLETED,
-              targetModel: res.metadata.model || MODEL_ROUTES.AUTO,
-              promptVersion: PROMPT_VERSIONS.SUBJECTIVE_V1,
-              startedAt: now,
-              completedAt: now,
-            },
-          });
-
-          await prisma.aIEvaluation.create({
-            data: {
-              submissionId: sub.id,
-              jobId: job.id,
-              proposedMarks,
-              maxMarks,
-              confidence: item.confidence ?? 0.9,
-              criteriaEvaluations: sanitizedCriteria as unknown as Prisma.InputJsonValue,
-              deductions: (item.deductions || []).map((d) => ({
-                ...d,
-                category: d.category ?? "OTHER",
-              })) as unknown as Prisma.InputJsonValue,
-              positiveFeedback: item.positiveFeedback,
-              improvementSuggestions: (item.improvementSuggestions || []) as unknown as Prisma.InputJsonValue,
-              extractedAnswerSummary: item.extractedAnswerSummary || null,
-              uncertainties: (item.uncertainties || []) as unknown as Prisma.InputJsonValue,
-              modelProvider: res.metadata.provider,
-              modelName: res.metadata.model,
-              promptVersion: PROMPT_VERSIONS.SUBJECTIVE_V1,
-              tokenUsage: {
-                promptTokens: res.metadata.promptTokens ?? null,
-                completionTokens: res.metadata.completionTokens ?? null,
-                totalTokens: res.metadata.totalTokens ?? null,
-              } as Prisma.InputJsonValue,
-              estimatedCostUsd: res.metadata.estimatedCostUsd ?? null,
-              rawResponse: {
-                durationMs: res.metadata.durationMs,
-                timestamp: res.metadata.timestamp,
-                batchSize: chunk.length,
-              } as Prisma.InputJsonValue,
-            },
-          });
-          evaluatedIds.push(sub.id);
-        }
-
-        // Fall back to individual evaluations only for any entries omitted by the batch model
-        for (const sub of missingFromBatch.slice(0, 2)) {
-          try {
-            await this.evaluateSubmissionDirect(sub.id, options);
-            evaluatedIds.push(sub.id);
-          } catch (fallbackErr) {
-            errors.push({
-              submissionId: sub.id,
-              error: fallbackErr instanceof Error ? fallbackErr.message : "Evaluation failed",
-            });
-          }
-        }
-        for (const sub of missingFromBatch.slice(2)) {
-          errors.push({ submissionId: sub.id, error: "Omitted from batch response" });
-        }
+        evaluatedIds.push(sub.id);
       } catch (err) {
-        // Fallback: if batch call fails on JSON/model routing, try single-item sequential
-        // evaluation (proven ~14s/item on OmniRoute) up to 2 items cleanly within time budget.
-        let recovered = 0;
-        for (const sub of chunk) {
-          if (recovered >= 2 || options?.signal?.aborted) {
-            errors.push({
-              submissionId: sub.id,
-              error: err instanceof Error ? err.message : "Batch evaluation failed",
-            });
-            continue;
-          }
-          try {
-            await this.evaluateSubmissionDirect(sub.id, options);
-            evaluatedIds.push(sub.id);
-            recovered += 1;
-          } catch (singleErr) {
-            errors.push({
-              submissionId: sub.id,
-              error: singleErr instanceof Error ? singleErr.message : "Evaluation failed",
-            });
-          }
-        }
+        errors.push({
+          submissionId: sub.id,
+          error: err instanceof Error ? err.message : "Evaluation failed",
+        });
       }
     }
 

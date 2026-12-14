@@ -688,3 +688,501 @@ export async function getNeedsAttentionStudents(filters?: {
 
   return flaggedStudents;
 }
+
+export interface AdminDashboardAtAGlance {
+  kpis: {
+    totalStudents: number;
+    activeStudents: number;
+    examsConducted: number;
+    upcomingExams: number;
+    testsThisMonth: number;
+    averagePercentage: number;
+    overallPassRate: number;
+    outstandingStudentsCount: number;
+    needsAttentionCount: number;
+  };
+  examTrends: Array<{
+    examId: string;
+    title: string;
+    subjectName: string;
+    className: string;
+    attemptsCount: number;
+    averagePercentage: number;
+    passRate: number;
+    date: string;
+  }>;
+  topPerformers: Array<{
+    studentId: string;
+    name: string;
+    studentCode: string;
+    className: string;
+    averagePercentage: number;
+    testsCount: number;
+  }>;
+  underperformers: Array<{
+    studentId: string;
+    name: string;
+    studentCode: string;
+    className: string;
+    averagePercentage: number;
+    passRate: number;
+    testsCount: number;
+    topTrigger: string | null;
+  }>;
+  hardestTopics: Array<{
+    topic: string;
+    subjectName: string;
+    totalQuestions: number;
+    correctCount: number;
+    accuracy: number;
+  }>;
+  mostTestedSubjects: Array<{
+    code: string;
+    name: string;
+    examsCount: number;
+    attemptsCount: number;
+    averagePercentage: number | null;
+    passRate: number | null;
+  }>;
+  backlog: {
+    pendingAiCount: number;
+    pendingReviewCount: number;
+    pendingAppealsCount: number;
+    dueFeesCount: number;
+    submittedFeesCount: number;
+  };
+}
+
+export interface StudentDashboardAnalytics {
+  recentTrend: Array<{
+    resultId: string;
+    examId: string;
+    examTitle: string;
+    subjectName: string;
+    percentage: number;
+    passed: boolean;
+    isOfficial: boolean;
+    date: string;
+  }>;
+  subjectMastery: Array<{
+    subjectCode: string;
+    subjectName: string;
+    averagePercentage: number;
+    testsCount: number;
+    passRate: number;
+  }>;
+  attendance: {
+    present: number;
+    absent: number;
+    late: number;
+    total: number;
+    rate: number;
+  };
+  pendingFeeCycle: {
+    hasDueFee: boolean;
+    billingMonth: string | null;
+    dueDate: string | null;
+    isLate: boolean;
+  } | null;
+}
+
+/**
+ * Rich graphical summary for the Admin "School at a Glance" dashboard.
+ */
+export async function getAdminDashboardAtAGlance(
+  sessionId?: string
+): Promise<AdminDashboardAtAGlance> {
+  const [
+    overview,
+    attentionStudents,
+    officialResults,
+    examsWithSubject,
+    pendingAiCount,
+    pendingReviewCount,
+    pendingAppealsCount,
+  ] = await Promise.all([
+    getAdminAnalyticsOverview(sessionId),
+    getNeedsAttentionStudents({ sessionId }),
+    prisma.result.findMany({
+      where: getEligibleResultWhereClause(),
+      include: {
+        student: {
+          select: {
+            id: true,
+            name: true,
+            studentCode: true,
+            enrollments: {
+              where: { status: "ACTIVE" },
+              take: 1,
+              include: { class: { select: { name: true } } },
+            },
+          },
+        },
+        exam: {
+          select: {
+            id: true,
+            title: true,
+            createdAt: true,
+            startAt: true,
+            class: { select: { name: true } },
+            subject: { select: { code: true, name: true } },
+          },
+        },
+        attempt: {
+          select: {
+            attemptQuestions: {
+              select: { id: true, examQuestionId: true, questionId: true, questionSnapshot: true },
+            },
+            attemptAnswers: {
+              select: { questionId: true, isCorrect: true },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 250,
+    }),
+    prisma.exam.findMany({
+      select: { id: true, subject: { select: { code: true } } },
+    }),
+    prisma.subjectiveSubmission.count({
+      where: {
+        attempt: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] } },
+        aiEvaluations: { none: {} },
+        teacherReviews: { none: { action: { in: ["APPROVED", "MODIFIED"] } } },
+      },
+    }),
+    prisma.subjectiveSubmission.count({
+      where: {
+        attempt: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] } },
+        teacherReviews: { none: { action: { in: ["APPROVED", "MODIFIED"] } } },
+      },
+    }),
+    prisma.evaluationAppeal.count({ where: { status: "PENDING" } }),
+  ]);
+
+  let dueFeesCount = 0;
+  let submittedFeesCount = 0;
+  const prismaAny = prisma as unknown as {
+    feePayment?: {
+      count?: (args: unknown) => Promise<number>;
+    };
+  };
+  if (typeof prismaAny.feePayment?.count === "function") {
+    try {
+      [dueFeesCount, submittedFeesCount] = await Promise.all([
+        prismaAny.feePayment.count({ where: { status: { in: ["PENDING", "REJECTED"] } } }),
+        prismaAny.feePayment.count({ where: { status: "SUBMITTED" } }),
+      ]);
+    } catch {
+      // Fee schema not yet migrated in target DB
+    }
+  }
+
+  // 1. Exam Trends (last 8 exams with official results, chronological)
+  const byExam = new Map<
+    string,
+    {
+      examId: string;
+      title: string;
+      subjectName: string;
+      className: string;
+      pctSum: number;
+      passed: number;
+      count: number;
+      dateMs: number;
+    }
+  >();
+
+  // 2. Top Performers & Hardest Topics
+  const byStudent = new Map<
+    string,
+    {
+      studentId: string;
+      name: string;
+      studentCode: string;
+      className: string;
+      pctSum: number;
+      count: number;
+    }
+  >();
+  const topicAgg = new Map<
+    string,
+    { topic: string; subjectName: string; totalQuestions: number; correctCount: number }
+  >();
+
+  for (const r of officialResults) {
+    const examDate = r.exam.startAt ?? r.exam.createdAt;
+    const examEntry = byExam.get(r.exam.id) ?? {
+      examId: r.exam.id,
+      title: r.exam.title,
+      subjectName: r.exam.subject.name,
+      className: r.exam.class.name,
+      pctSum: 0,
+      passed: 0,
+      count: 0,
+      dateMs: examDate.getTime(),
+    };
+    examEntry.pctSum += r.percentage;
+    if (r.passed) examEntry.passed += 1;
+    examEntry.count += 1;
+    byExam.set(r.exam.id, examEntry);
+
+    const stuEntry = byStudent.get(r.student.id) ?? {
+      studentId: r.student.id,
+      name: r.student.name,
+      studentCode: r.student.studentCode,
+      className: r.student.enrollments[0]?.class?.name ?? r.exam.class.name,
+      pctSum: 0,
+      count: 0,
+    };
+    stuEntry.pctSum += r.percentage;
+    stuEntry.count += 1;
+    byStudent.set(r.student.id, stuEntry);
+
+    const ansMap = new Map(r.attempt.attemptAnswers.map((a) => [a.questionId, a]));
+    for (const aq of r.attempt.attemptQuestions) {
+      const snap = aq.questionSnapshot as unknown as SnapshotData | null;
+      const topic = snap?.topic?.trim();
+      if (!topic) continue;
+      const key = `${r.exam.subject.name}::${topic}`;
+      const agg = topicAgg.get(key) ?? {
+        topic,
+        subjectName: r.exam.subject.name,
+        totalQuestions: 0,
+        correctCount: 0,
+      };
+      agg.totalQuestions += 1;
+      const qKey = aq.questionId || snap?.customId || aq.id;
+      const ans = ansMap.get(qKey) || ansMap.get(aq.id) || ansMap.get(aq.examQuestionId);
+      if (ans?.isCorrect) agg.correctCount += 1;
+      topicAgg.set(key, agg);
+    }
+  }
+
+  const examTrends = Array.from(byExam.values())
+    .sort((a, b) => b.dateMs - a.dateMs)
+    .slice(0, 8)
+    .reverse()
+    .map((e) => ({
+      examId: e.examId,
+      title: e.title,
+      subjectName: e.subjectName,
+      className: e.className,
+      attemptsCount: e.count,
+      averagePercentage: parseFloat((e.pctSum / e.count).toFixed(1)),
+      passRate: parseFloat(((e.passed / e.count) * 100).toFixed(1)),
+      date: new Date(e.dateMs).toISOString(),
+    }));
+
+  const topPerformers = Array.from(byStudent.values())
+    .map((s) => ({
+      studentId: s.studentId,
+      name: s.name,
+      studentCode: s.studentCode,
+      className: s.className,
+      averagePercentage: parseFloat((s.pctSum / s.count).toFixed(1)),
+      testsCount: s.count,
+    }))
+    .sort((a, b) =>
+      b.averagePercentage !== a.averagePercentage
+        ? b.averagePercentage - a.averagePercentage
+        : b.testsCount - a.testsCount
+    )
+    .slice(0, 5);
+
+  const underperformers = [...attentionStudents]
+    .sort((a, b) => a.averagePercentage - b.averagePercentage)
+    .slice(0, 5)
+    .map((s) => ({
+      studentId: s.studentId,
+      name: s.name,
+      studentCode: s.studentCode,
+      className: s.className,
+      averagePercentage: s.averagePercentage,
+      passRate: s.passRate,
+      testsCount: s.testsCount,
+      topTrigger: s.triggers[0]?.title ?? null,
+    }));
+
+  const hardestTopics = Array.from(topicAgg.values())
+    .filter((t) => t.totalQuestions >= 2)
+    .map((t) => ({
+      ...t,
+      accuracy: parseFloat(((t.correctCount / t.totalQuestions) * 100).toFixed(1)),
+    }))
+    .sort((a, b) => a.accuracy - b.accuracy)
+    .slice(0, 6);
+
+  const examCountBySubject = new Map<string, number>();
+  for (const ex of examsWithSubject) {
+    examCountBySubject.set(
+      ex.subject.code,
+      (examCountBySubject.get(ex.subject.code) ?? 0) + 1
+    );
+  }
+
+  const mostTestedSubjects = overview.subjectBreakdown
+    .map((sub) => ({
+      code: sub.code,
+      name: sub.name,
+      examsCount: examCountBySubject.get(sub.code) ?? 0,
+      attemptsCount: sub.testsCount,
+      averagePercentage: sub.averagePercentage,
+      passRate: sub.passRate,
+    }))
+    .sort((a, b) =>
+      b.attemptsCount !== a.attemptsCount
+        ? b.attemptsCount - a.attemptsCount
+        : b.examsCount - a.examsCount
+    )
+    .slice(0, 6);
+
+  return {
+    kpis: overview.kpis,
+    examTrends,
+    topPerformers,
+    underperformers,
+    hardestTopics,
+    mostTestedSubjects,
+    backlog: {
+      pendingAiCount,
+      pendingReviewCount,
+      pendingAppealsCount,
+      dueFeesCount,
+      submittedFeesCount,
+    },
+  };
+}
+
+/**
+ * Student Dashboard graphical analytics summary (never leaks raw fee amounts).
+ */
+export async function getStudentDashboardAnalytics(
+  studentId: string
+): Promise<StudentDashboardAnalytics> {
+  const [activeResults, attendanceRecords] = await Promise.all([
+    prisma.result.findMany({
+      where: {
+        studentId,
+        status: "ACTIVE",
+      },
+      include: {
+        exam: {
+          select: {
+            id: true,
+            title: true,
+            subject: { select: { code: true, name: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 25,
+    }),
+    prisma.attendanceRecord.findMany({
+      where: { studentId },
+      select: { status: true },
+    }),
+  ]);
+
+  const recentTrend = activeResults
+    .slice(0, 8)
+    .reverse()
+    .map((r) => ({
+      resultId: r.id,
+      examId: r.exam.id,
+      examTitle: r.exam.title,
+      subjectName: r.exam.subject.name,
+      percentage: r.percentage,
+      passed: r.passed,
+      isOfficial: r.isOfficial,
+      date: r.createdAt.toISOString(),
+    }));
+
+  const officialBySubject = new Map<
+    string,
+    { subjectCode: string; subjectName: string; pctSum: number; passed: number; count: number }
+  >();
+  for (const r of activeResults) {
+    if (!r.isOfficial) continue;
+    const key = r.exam.subject.code;
+    const entry = officialBySubject.get(key) ?? {
+      subjectCode: r.exam.subject.code,
+      subjectName: r.exam.subject.name,
+      pctSum: 0,
+      passed: 0,
+      count: 0,
+    };
+    entry.pctSum += r.percentage;
+    if (r.passed) entry.passed += 1;
+    entry.count += 1;
+    officialBySubject.set(key, entry);
+  }
+
+  const subjectMastery = Array.from(officialBySubject.values())
+    .map((s) => ({
+      subjectCode: s.subjectCode,
+      subjectName: s.subjectName,
+      averagePercentage: parseFloat((s.pctSum / s.count).toFixed(1)),
+      testsCount: s.count,
+      passRate: parseFloat(((s.passed / s.count) * 100).toFixed(1)),
+    }))
+    .sort((a, b) => b.averagePercentage - a.averagePercentage);
+
+  let present = 0;
+  let absent = 0;
+  let late = 0;
+  for (const rec of attendanceRecords) {
+    if (rec.status === "PRESENT") present += 1;
+    else if (rec.status === "ABSENT") absent += 1;
+    else if (rec.status === "LATE") late += 1;
+  }
+  const totalAttendance = present + absent + late;
+  const attendanceRate =
+    totalAttendance > 0
+      ? parseFloat((((present + late) / totalAttendance) * 100).toFixed(1))
+      : 0;
+
+  let pendingFeeCycle: StudentDashboardAnalytics["pendingFeeCycle"] = null;
+  const prismaAny = prisma as unknown as {
+    feePayment?: {
+      findFirst?: (args: unknown) => Promise<{
+        billingMonth: string;
+        dueDate: Date;
+        status: string;
+      } | null>;
+    };
+  };
+  if (typeof prismaAny.feePayment?.findFirst === "function") {
+    try {
+      const pending = await prismaAny.feePayment.findFirst({
+        where: { studentId, status: { in: ["PENDING", "REJECTED"] } },
+        orderBy: { dueDate: "asc" },
+        select: { billingMonth: true, dueDate: true, status: true },
+      });
+      if (pending) {
+        pendingFeeCycle = {
+          hasDueFee: true,
+          billingMonth: pending.billingMonth,
+          dueDate: pending.dueDate.toISOString(),
+          isLate: pending.dueDate.getTime() < Date.now(),
+        };
+      }
+    } catch {
+      // Fee table not yet migrated
+    }
+  }
+
+  return {
+    recentTrend,
+    subjectMastery,
+    attendance: {
+      present,
+      absent,
+      late,
+      total: totalAttendance,
+      rate: attendanceRate,
+    },
+    pendingFeeCycle,
+  };
+}

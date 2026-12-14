@@ -12,7 +12,13 @@ import {
 import { SubjectiveEvaluationService } from "@/lib/services/subjective-evaluation.service";
 import prisma from "@/lib/prisma";
 import { aiGateway } from "@/lib/ai";
-import { MATCHED_BLOCKS_VERSION } from "@/lib/ai/evaluation/matching-types";
+import {
+  buildMatchingUserPrompt,
+} from "@/lib/ai/evaluation/matching-prompts";
+import {
+  MATCHED_BLOCKS_VERSION,
+  questionMatchingResponseSchema,
+} from "@/lib/ai/evaluation/matching-types";
 
 vi.mock("@/lib/prisma", () => ({
   default: {
@@ -881,6 +887,76 @@ describe("AI-01H — Question Matching Service", () => {
       } as never);
 
       await expect(assertEligibleForEvaluation("sub-1")).rejects.toThrow(/does not match/);
+    });
+  });
+
+  describe("Matching prompt & response schema normalization", () => {
+    it("includes explicit JSON schema keys in buildMatchingUserPrompt and normalizes null arrays", () => {
+      const prompt = buildMatchingUserPrompt({
+        submissionId: "sub-1",
+        extractionId: "doc-1",
+        blocks: [
+          {
+            pageNumber: 1,
+            blockIndex: 0,
+            text: "Work done is force times displacement",
+            bbox: { x: 0, y: 0, width: 100, height: 40 },
+            confidence: 0.9,
+          },
+        ],
+        candidates: [
+          { examQuestionId: "eq-1", orderNumber: 1, questionText: "Define work", maxMarks: 2 },
+        ],
+        threshold: 0.85,
+      });
+
+      expect(prompt).toContain('"status"');
+      expect(prompt).toContain('"assignments"');
+      expect(prompt).toContain('"uncertainties"');
+      expect(prompt).toContain('"reason"');
+
+      const parsed = questionMatchingResponseSchema.parse({
+        status: "UNMATCHED",
+        confidence: null,
+        reason: null,
+        assignments: null,
+        uncertainties: null,
+      });
+
+      expect(parsed).toEqual({
+        status: "UNMATCHED",
+        confidence: 0.5,
+        reason: "",
+        assignments: [],
+        uncertainties: [],
+      });
+    });
+
+    it("includes short_answer ExamQuestions as valid matching candidates", async () => {
+      setSubmission(
+        submission({
+          examQuestionId: "eq-short",
+          attempt: {
+            examId: "exam-1",
+            exam: {
+              examQuestions: [
+                {
+                  id: "eq-short",
+                  orderNumber: 1,
+                  marks: 3,
+                  questionSnapshot: {
+                    type: "short_answer",
+                    question: { text: "State Ohm's law." },
+                  },
+                },
+              ],
+            },
+          },
+        })
+      );
+
+      const res = await matchSubjectiveAnswer("sub-1", ADMIN);
+      expect(res.mappingStatus).toBe(MappingStatus.MATCHED);
     });
   });
 });

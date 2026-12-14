@@ -4,11 +4,13 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ClipboardCheck,
   Sparkles,
   ExternalLink,
   CheckCircle2,
   Clock,
+  X,
 } from "lucide-react";
 import type { EvaluationQueueItem } from "@/lib/services/evaluation-queue.service";
 import { Button } from "@/components/ui/button";
@@ -22,6 +24,17 @@ interface EvaluationsQueueViewProps {
   items: EvaluationQueueItem[];
 }
 
+const RATE_LIMIT_WARNING_MESSAGE =
+  "Free-tier AI rate limit / high demand reached — pause 30–60s and retry, or grade manually below.";
+
+function isRateLimitFailure(status: number, code?: unknown, message?: unknown): boolean {
+  if (status === 429 || code === "AI_RATE_LIMITED") return true;
+  if (typeof message === "string" && /AI_RATE_LIMITED|rate limit|429|RESOURCE_EXHAUSTED|high demand|quota/i.test(message)) {
+    return true;
+  }
+  return false;
+}
+
 export function EvaluationsQueueView({ items }: EvaluationsQueueViewProps) {
   const router = useRouter();
   const toast = useToast();
@@ -31,67 +44,134 @@ export function EvaluationsQueueView({ items }: EvaluationsQueueViewProps) {
   const [evaluatingId, setEvaluatingId] = useState<string | null>(null);
   const [batchProcessing, setBatchProcessing] = useState(false);
   const [batchStatusText, setBatchStatusText] = useState<string | null>(null);
+  const [rateLimitWarning, setRateLimitWarning] = useState<string | null>(null);
   const [reviewSubmissionId, setReviewSubmissionId] = useState<string | null>(null);
 
   const needsAiCount = items.filter((i) => !i.hasAIProposal).length;
 
   const handleBatchProcess = async () => {
+    const pendingItems = items.filter((item) => !item.hasAIProposal);
+    if (pendingItems.length === 0) return;
+
+    // Order ready TYPED_TEXT / extracted handwritten items ahead of unextracted OCR items
+    const orderedQueue = [...pendingItems].sort((a, b) => {
+      const aReady =
+        a.submissionFormat !== "HANDWRITTEN_DOCUMENT" ||
+        Boolean(a.hasStructuredExtraction);
+      const bReady =
+        b.submissionFormat !== "HANDWRITTEN_DOCUMENT" ||
+        Boolean(b.hasStructuredExtraction);
+      if (aReady !== bReady) return aReady ? -1 : 1;
+      return 0;
+    });
+
+    const total = orderedQueue.length;
+    const CONCURRENCY = Math.min(3, total);
+    let nextIndex = 0;
+    let completed = 0;
+    let succeeded = 0;
+    let failed = 0;
+    let rateLimited = false;
+    let lastErrorMessage: string | null = null;
+
+    const updateProgressText = () => {
+      setBatchStatusText(
+        `Processed ${completed} / ${total} (${succeeded} scored${failed > 0 ? `, ${failed} failed` : ""})...`
+      );
+    };
+
     try {
       setBatchProcessing(true);
-      let totalEvaluated = 0;
-      let totalFailed = 0;
-      let lastErrorMessage: string | null = null;
-      let consecutiveStalls = 0;
-      const maxRounds = Math.max(2, Math.ceil(needsAiCount / 3) + 2);
+      setRateLimitWarning(null);
+      setBatchStatusText(`Evaluating ${total} item${total === 1 ? "" : "s"} (${CONCURRENCY}x parallel)...`);
 
-      for (let round = 0; round < maxRounds; round++) {
-        setBatchStatusText(
-          totalEvaluated > 0
-            ? `Processed ${totalEvaluated} of ${needsAiCount}...`
-            : `Evaluating batch ${round + 1}...`
-        );
-        const res = await fetch("/api/admin/evaluations/process-pending", {
-          method: "POST",
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          lastErrorMessage = data.error || "Batch AI request failed.";
-          break;
+      const runWorker = async () => {
+        while (nextIndex < orderedQueue.length && !rateLimited) {
+          const item = orderedQueue[nextIndex++];
+          if (!item) break;
+
+          try {
+            const res = await fetch("/api/admin/evaluations/process-pending", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                targetSubmissionId: item.submissionId,
+                autoReview: true,
+              }),
+            });
+            const contentType = res.headers.get("content-type") || "";
+            if (!contentType.includes("application/json")) {
+              failed += 1;
+              lastErrorMessage = `Server returned HTTP ${res.status} while evaluating.`;
+              if (res.status === 429) rateLimited = true;
+            } else {
+              const data = await res.json();
+              if (!res.ok || !data.success) {
+                failed += 1;
+                lastErrorMessage = data.error || "Batch AI request failed.";
+                if (isRateLimitFailure(res.status, data?.code, data?.error)) {
+                  rateLimited = true;
+                }
+              } else {
+                const {
+                  evaluatedCount = 0,
+                  failedCount = 0,
+                  errors,
+                } = data.data as {
+                  evaluatedCount?: number;
+                  failedCount?: number;
+                  errors?: Array<{ submissionId?: string; error?: string; code?: string }>;
+                };
+                if (evaluatedCount > 0) {
+                  succeeded += evaluatedCount;
+                } else if (failedCount > 0) {
+                  failed += failedCount;
+                  const firstErr = Array.isArray(errors) ? errors[0] : undefined;
+                  if (firstErr?.error) {
+                    lastErrorMessage = firstErr.error;
+                  }
+                  if (isRateLimitFailure(res.status, firstErr?.code ?? data?.code, firstErr?.error)) {
+                    rateLimited = true;
+                  }
+                }
+              }
+            }
+          } catch {
+            failed += 1;
+            lastErrorMessage = "Network error while contacting server.";
+          } finally {
+            completed += 1;
+            updateProgressText();
+          }
         }
-        const { evaluatedCount, failedCount, remainingCount, errors } = data.data;
-        totalEvaluated += evaluatedCount;
-        totalFailed += failedCount;
-        if (Array.isArray(errors) && errors.length > 0) {
-          lastErrorMessage = errors[0]?.error || lastErrorMessage;
-        }
-        router.refresh();
-        if (remainingCount <= 0 || data.data.attemptedCount === 0) {
-          break;
-        }
-        if (evaluatedCount === 0) {
-          consecutiveStalls += 1;
-          if (consecutiveStalls >= 2) break;
-        } else {
-          consecutiveStalls = 0;
-        }
+      };
+
+      await Promise.all(Array.from({ length: CONCURRENCY }, () => runWorker()));
+
+      if (rateLimited) {
+        setRateLimitWarning(RATE_LIMIT_WARNING_MESSAGE);
+        toast.warning("Free-tier AI rate limit reached", RATE_LIMIT_WARNING_MESSAGE);
       }
 
-      if (totalEvaluated > 0) {
+      if (succeeded > 0) {
         toast.success(
-          `Processed ${totalEvaluated} submission${totalEvaluated === 1 ? "" : "s"}`,
-          totalFailed > 0
-            ? `${totalFailed} item(s) could not finish yet — click again to retry remaining.`
+          `Processed ${succeeded} submission${succeeded === 1 ? "" : "s"}`,
+          failed > 0
+            ? `${failed} item(s) failed (${lastErrorMessage || "timeout/error"}) — click again or review individually.`
             : "All AI proposals are ready for teacher review."
         );
-      } else {
+      } else if (!rateLimited) {
         toast.error(
-          "Batch AI run could not score items",
+          `Batch AI run could not score items (${failed} failed)`,
           lastErrorMessage || "Check OmniRoute status or try Individual Run AI Proposal."
         );
       }
     } catch {
       toast.error("Batch AI run failed", "Network error while contacting server.");
     } finally {
+      if (succeeded > 0 || failed > 0) {
+        router.refresh();
+      }
       setBatchProcessing(false);
       setBatchStatusText(null);
     }
@@ -114,14 +194,77 @@ export function EvaluationsQueueView({ items }: EvaluationsQueueViewProps) {
     });
   }, [items, filter, selectedExam]);
 
+  const runHandwrittenPipelineForItem = async (submissionId: string) => {
+    const res = await fetch("/api/admin/evaluations/process-pending", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetSubmissionId: submissionId, autoReview: false }),
+    });
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      toast.error("AI evaluation failed", `Server returned HTTP ${res.status}. Please try again.`);
+      return;
+    }
+    const data = await res.json();
+    const firstErrObj = Array.isArray(data?.data?.errors) ? data.data.errors[0] : null;
+    const firstError = firstErrObj?.error ?? null;
+    if (!res.ok || !data.success || (data?.data?.evaluatedCount ?? 0) === 0) {
+      if (isRateLimitFailure(res.status, firstErrObj?.code ?? data?.code, firstError || data?.error)) {
+        setRateLimitWarning(RATE_LIMIT_WARNING_MESSAGE);
+        toast.warning("Free-tier AI rate limit reached", RATE_LIMIT_WARNING_MESSAGE);
+        return;
+      }
+      toast.error(
+        "AI evaluation failed",
+        firstError || data.error || "Could not extract and evaluate handwritten answer."
+      );
+      return;
+    }
+    setRateLimitWarning(null);
+    toast.success("AI proposal ready", "You can now review and approve marks.");
+    router.refresh();
+  };
+
   const handleRunAI = async (submissionId: string) => {
     try {
       setEvaluatingId(submissionId);
+      setRateLimitWarning(null);
+      const item = items.find((i) => i.submissionId === submissionId);
+      if (
+        item?.submissionFormat === "HANDWRITTEN_DOCUMENT" &&
+        !item.hasStructuredExtraction
+      ) {
+        await runHandwrittenPipelineForItem(submissionId);
+        return;
+      }
+
       const res = await fetch(`/api/admin/submissions/${submissionId}/evaluate`, {
         method: "POST",
       });
+      const contentType = res.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) {
+        if (res.status === 429) {
+          setRateLimitWarning(RATE_LIMIT_WARNING_MESSAGE);
+          toast.warning("Free-tier AI rate limit reached", RATE_LIMIT_WARNING_MESSAGE);
+          return;
+        }
+        toast.error("AI evaluation failed", `Server returned HTTP ${res.status}.`);
+        return;
+      }
       const data = await res.json();
+      if (
+        !res.ok &&
+        (data?.code === "MISSING_EXTRACTION" || data?.code === "MISSING_MAPPING")
+      ) {
+        await runHandwrittenPipelineForItem(submissionId);
+        return;
+      }
       if (!res.ok || !data.success) {
+        if (isRateLimitFailure(res.status, data?.code, data?.error)) {
+          setRateLimitWarning(RATE_LIMIT_WARNING_MESSAGE);
+          toast.warning("Free-tier AI rate limit reached", RATE_LIMIT_WARNING_MESSAGE);
+          return;
+        }
         toast.error("AI evaluation failed", data.error || "Please try again.");
         return;
       }
@@ -169,6 +312,30 @@ export function EvaluationsQueueView({ items }: EvaluationsQueueViewProps) {
           </Badge>
         </div>
       </div>
+
+      {/* Rate-Limit Warning Alert */}
+      {rateLimitWarning && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-panel border border-warning-border bg-warning-bg p-4 text-warning-fg shadow-raised"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-0.5">
+              <p className="text-body font-bold">AI Rate Limit Reached</p>
+              <p className="text-body-sm">{rateLimitWarning}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRateLimitWarning(null)}
+            aria-label="Dismiss rate limit warning"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control text-warning-fg hover:bg-surface-raised/60"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {/* Filters */}
       <Card>
@@ -272,6 +439,7 @@ export function EvaluationsQueueView({ items }: EvaluationsQueueViewProps) {
                       size="sm"
                       isLoading={evaluatingId === item.submissionId}
                       loadingLabel="Evaluating"
+                      className={evaluatingId === item.submissionId ? "ml-agentic-pulse" : ""}
                       onClick={() => handleRunAI(item.submissionId)}
                     >
                       <Sparkles className="h-3.5 w-3.5 text-brand-600" />

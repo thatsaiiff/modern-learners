@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { getStudentSession } from "@/lib/auth/session";
 import { submitAttempt } from "@/lib/services/exam-attempt.service";
+import { processAttemptAutoEvaluation } from "@/lib/services/auto-evaluation.service";
 
 export const maxDuration = 60;
 
@@ -18,21 +19,31 @@ export async function POST(
 
     /*
      * B6 — the server decides whether this was an auto-submission.
-     *
-     * `autoSubmitted` used to be read from the request body. That let a client
-     * record a MANUAL submit as EXAM_AUTO_SUBMITTED with actorRole STUDENT, which
-     * is a falsified audit event; it also backdated `submittedAt` to
-     * `serverDeadline`, so `durationSeconds` always equalled the full window
-     * regardless of when the student actually finished.
-     *
-     * `submitAttempt` now derives it from the server deadline, which is the only
-     * clock the system trusts. The body is ignored entirely.
      */
     const result = await submitAttempt(
       attemptId,
       student.studentId,
       req.headers.get("x-forwarded-for") || undefined
     );
+
+    // Run one-by-one AI evaluation + auto-review in the background after returning
+    // the submission confirmation so the student never hits a request timeout.
+    if (
+      !result.alreadySubmitted &&
+      "pendingSubjectiveReview" in result &&
+      (result.pendingSubjectiveReview ?? 0) > 0
+    ) {
+      after(async () => {
+        try {
+          await processAttemptAutoEvaluation(attemptId, {
+            autoReview: true,
+            timeBudgetMs: 42_000,
+          });
+        } catch (bgErr) {
+          console.error("Background auto-evaluation failed for attempt", attemptId, bgErr);
+        }
+      });
+    }
 
     return NextResponse.json({
       success: true,

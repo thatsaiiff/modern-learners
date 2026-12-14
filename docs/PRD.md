@@ -1375,5 +1375,77 @@ Instead of passive rote memorization, Modern Learners guides students from initi
 
 ## 16. Post-Web Native Android APK Roadmap (Phase 9)
 After web stabilization:
-- Package the production platform via **Capacitor** into a dedicated **Modern Learners Android APK** for students.
-- Native device capabilities: Camera integration for direct syllabus & handwritten answer sheet capture, local reminder notifications for assigned syllabus study dates/times, offline exam/answer draft persistence sync, and Android App Links for fast deep navigation.
+- Package the production platform into native **Android (`android-student`, `android-webapp`)** and **iOS (`ios-student`)** student wrappers.
+
+---
+
+# V3–V5 Platform Product Specification (December 2026 Live Baseline)
+
+## 17. Self-Service Enrollment & Admin Approval Gate (`/enroll`, `/admin/students`)
+- Public applicants submit their name, target ICSE class (6–10), email, phone number, WhatsApp opt-in preference, and chosen 4-digit PIN via `/enroll`.
+- Applicants receive a reference token to inspect status via `/api/enrollment-requests/status`; accounts remain `PENDING` (`EnrollmentRequest`) until an Admin explicitly approves and converts them into an active `Student` + `StudentEnrollment` with auto-assigned roll number.
+
+## 18. 48-Hour Homework System (`/student/homework`, `/admin/homework`)
+- **Automated Daily & Triggered Generation**:
+  - Daily Maths MCQ assignments (`DAILY_MATHS_MCQ`).
+  - Automatic Maths homework routing for Maths-only fee-tier students.
+  - Event-triggered homework whenever a student marks a syllabus topic `COMPLETED` or doubtful (`SYLLABUS_COMPLETED`).
+  - Scheduled **9:00 PM IST Cron (`AUTO_9PM_SYLLABUS`)**: For any active student who received no manual teacher homework that day, generates syllabus-aligned or fallback mixed homework (3 MCQ + 2 subjective).
+- **Admin Multi-Student Builder**: Admin chooses one or more target students or classes, sets separate MCQ + subjective counts, and optionally provides custom question prompts/instructions.
+- **48-Hour Window & Hybrid Grading**: Every assignment expires automatically after 48 hours (`EXPIRED`). Students answer MCQs, type subjective answers, or upload handwritten photos for AI evaluation with per-question rubric feedback.
+- **Home Page Priority**: Pending open exams appear first on student home; when no exam is active, pending homework cards surface prominently above other activities.
+
+## 19. Curated Educational Shorts Feed & Content Studio (`/student/learn`, `/student`, `/admin/content-studio`)
+- **Guided Onboarding**: First-time learners choose subjects (displaying `Computer` for Classes 6–8 and `Computer (Java)` for Classes 9–10, plus `Select All`) and probable upcoming ICSE exam chapters so home and Shorts feeds personalize immediately.
+- **Infinite Vertical 9:16 Shorts & Mixed Home Feed**:
+  - Seamless Instagram-style vertical scroll (`>50%` viewport intersection triggers autoplay; scrolling past pauses).
+  - Compact persistent mute/unmute state across videos (`lib/video-mute-store.ts`), no distracting seek bar, and no external YouTube redirect chrome.
+  - Cross-student comments and nested replies (`LearnContentComment`) visible across peers watching the same lesson.
+  - Mixed English ICSE + Hindi/Hinglish study videos (`100+` vertical Shorts + home lessons seeded & ingested).
+- **Inline Challenge Quizzes & AI Moderation**: Periodic post-video pop-up concept checks keep scrolling active and earn trophies; Admin Content Studio filters/approves ingested items (`totalScore >= 85` auto-publish option) and resolves student flags (`LearnContentReport`).
+
+## 20. 100-Trophy Achievement System & BSC Leaderboard (`/student/leaderboard`, `/admin/leaderboard`)
+- **100-Trophy Catalog (Collections A–J)**: Covers Onboarding/Exploration, Study Streaks/Discipline, Exam Mastery, Homework Responsibility, Subject Guilds, Practice Precision, AI Tutor/Socratic Depth, Shorts & Syllabus, Phoenix Comebacks, and Prestige Milestones across 5 tiers (`Bronze`, `Silver`, `Gold`, `Platinum`, `Crystal`).
+- **Trophy Reveal & Vault**: Real-time unlock toast reveal banner; Showcase displays earned glowing trophies and greyed locked silhouettes with unlock criteria hints on tap.
+- **Balance Score Card (BSC) Leaderboard**:
+  - Ranks students using composite weighted BSC (`35%` Exam Avg + `20%` Homework Completion + `15%` Attendance + `15%` Practice Sessions + `15%` Active Study Time).
+  - Students inspect overall school leader, class rankings, peer homework completion rates, individual class test scorecards (subject to privacy controls), and earned trophies.
+
+## 21. Student Self-Check-In Attendance & Date-Wise Logs (`/student/attendance`, `/admin/attendance`)
+- Students mark themselves `PRESENT` (`STUDENT_CHECKIN`) on active daily class sessions.
+- Admins inspect complete date-wise attendance history (`/api/attendance/logs`) and override/correct any student's attendance record anytime.
+
+## 22. Monthly Tuition Fees, UPI Wallet & PDF Receipts (`/student/fees`, `/admin/fees`)
+- **Student Liquid-Glass Fee Wallet**: Monthly cycles due by the 30th (`ohola@axisb`), instant UPI QR display (`qrcode`), PhonePe / Google Pay intent triggers, UTR claim submission, and `"I have paid cash today"` claim mode with instant admin notification.
+- **Admin Ledger & Reconciliation**: Sorting, filtering, fee config per student, `Verify` / `Reject` actions, permanent **Delete** button for rejected false entries, downloadable official **PDF Receipts** (`pdfkit` with Devanagari-safe typography), and automatic **Razorpay Webhook Reconciliation** (`FeeGatewayLink` decoupled from deletable claims).
+
+## 23. Student Profile Photo, PIN Change & Approval Controls (`/student/profile`, `/admin/settings`)
+- Students upload compressed profile photos (with playful fallback avatars/emoticons when unset), change their 4-digit PIN (verifying current PIN first), and submit name/phone/email updates.
+- Admin Settings controls whether profile edits auto-approve immediately or queue in Admin Profile Requests (`/api/admin/profile-requests`).
+
+## 24. Meta WhatsApp Cloud API, EmailGini & Outbound Audit Logs
+- Automated WhatsApp (Meta Cloud API) & Email (EmailGini HTTP + Gmail SMTP) notifications dispatch fee reminders, homework deadlines + student login roll/PIN nudges, syllabus reminders, profile-photo reminders, attendance alerts, and monthly student performance digests (`OutboundNotice`).
+- Tracks global WhatsApp kill switch and monthly `1,000`-message budget threshold warnings (`850`, `950`, `1000`), storing provider message IDs in admin logs without exposing message IDs to students.
+
+## 25. Image Compression Pipeline & Protected Document Viewer (`/api/documents/[id]`)
+- Handwritten student answer uploads and avatars are compressed server-side to **WebP/AVIF** via `sharp` and persisted in private **Vercel Blob** (or DB stream fallback).
+- Authorized Admin/Student document preview endpoint enforces strict session authorization and offers multi-step right rotation + AI re-evaluation controls inside the centered grading drawer.
+
+## 26. Institutional Intelligence & Teacher Interventions (`/admin/analytics`, `/admin/interventions`)
+- Multi-dimensional cohort analytics across 6 mastery bands (`CRITICAL` to `ADVANCED`), score distribution histograms, hardest topics, subject trends, attendance-to-score correlation, fee collection metrics, and stateful student intervention workflows (`NEW` through `RESOLVED`).
+
+## 27. Multi-Surface Visual Design Architecture (`Landing Stage`, `Quiet Luxury Student`, `Admin V3/V4`)
+- **Public Stage (`/`)**: **Hero Drop** Champagne Gold (`#D9BC85`) preloader curtain + curved-bottom Obsidian stage above Champagne bottom strip, centered geometric `MINDORA` header mark, oversized outline-free `MindoraMorphLogo` cycling 16 transparent animated WebP loops (`public/brand/mindora/*.webp` + `mindora-weave-60fps.mp4`), `"Learning, Reimagined."` variable-font hero (`LiquidTypeController`), interactive 12-sheet textbook canvas with animated serpent head + 6 SVG foods (`FloatingPages`), real analytics cards, sticky WhatsApp FAB, and subtle `"Maintained by Saif"` footer credit.
+- **Student Portal**: Quiet Luxury obsidian (`#161519`) / ivory (`#f5f3ee`) liquid-glass chrome with zone-aware Homework (champagne gold) & Exam (crimson) accents, single mobile dock (`Home`, `Homework`, `Shorts`, `Performance`, `Results` + menu drawer & `Cmd+K` search), and distraction-free test lock.
+- **Admin Workspace V3/V4**: High-density Obsidian (`#101114`) & Champagne (`#d9bc85`) console with unified action hierarchy, compact scannable tables, mobile card conversions, and bottom filter sheets.
+
+## 28. Native Mobile Distribution (`android-student`, `android-webapp`, `ios-student`)
+- Android Kotlin/Compose client (`Mindora-Student.apk`), Android full-parity WebView client (`Mindora-WebApp.apk`), and SwiftUI + `WKWebView` iOS build (`ModernLearners.xcodeproj` / `build-ipa.sh` for sideload signing).
+- Native device capabilities: Camera integration for direct syllabus & handwritten answer sheet capture, local reminder notifications for assigned syllabus study dates/times, Hero Drop welcome choreography matching web, and Android App Links for fast deep navigation.
+
+## 29. Coding Agent Onboarding & Brand Constraints (`Mindora`)
+Any coding or design agent working on this repository must preserve these non-negotiable platform invariants:
+1. **Primary Brand Identity**: Platform name is **Mindora** (`Maintained by Saif` strictly as subtle footer/shoutout credit). Zero public UI prominence for old brand strings (`Modern Learners`, `Saif Classes`) — except legacy machine schema markers like `modern-learners-exam-v1` HTML format compatibility and `modern_learners_legend` SVG asset filename.
+2. **Color & Surface Discipline**: Dark Obsidian (`#08080A` / `#101114` / `#161519`), Warm Porcelain (`#FAFAFA` / `#F5F3EE`), and Champagne Gold (`#D9BC85` / `#E2BA64`). **Never introduce blue/indigo/violet accents** across Web or Android.
+3. **Hero Drop & Transparent Emblem Fidelity**: Any changes to `/` must keep `.lg-root` CSS isolation, progressive enhancement (no blank screen without JS), `60–120fps` compositor-only animations (no CSS `infinite` animations inside `landing.css`, no `transition-all`), and transparent `360x360` WebP/icon cutouts in both Dark and Light modes.
+4. **Vitest Architectural Contracts**: Always run `npm run typecheck && npm test` before committing or deploying; `tests/design-system.test.ts`, `tests/landing-page.test.ts`, `tests/landing-visual-system.test.ts`, and `tests/navigation-manifest.test.ts` validate CSS scoping, routes, accessibility, and honest claims.

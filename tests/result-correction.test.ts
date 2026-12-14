@@ -311,4 +311,84 @@ describe("Admin Result Correction & Voiding Engine", () => {
     expect(shared.capturedAudit.action).toBe("RESULT_RESTORED");
     expect(shared.capturedAudit.newValue.status).toBe("ACTIVE");
   });
+
+  it("9. Administrative mark correction promotes pending result to isOfficial=true and surfaces aiSuggestionSummary when newer AI proposal differs", async () => {
+    const shared = getSharedState();
+    shared.currentState = {
+      ...getInitialResult(),
+      isOfficial: false,
+    };
+
+    const corrected = await correctResultMarks(
+      {
+        resultId: "res-uuid-001",
+        rawMarks: 24,
+        reason: "Already checked physically in copy; marks verified",
+      },
+      { userId: "admin-user-01", role: "ADMIN" }
+    );
+
+    expect(corrected.isOfficial).toBe(true);
+    expect(corrected.rawMarks).toBe(24);
+
+    shared.currentState = {
+      ...getInitialResult(),
+      rawMarks: 24,
+      maximumMarks: 30,
+      isOfficial: true,
+      student: {
+        id: "stu-uuid-001",
+        name: "Rahul Sharma",
+        studentCode: "STU-000001",
+        enrollments: [{ class: { name: "Class 8" }, academicSession: { name: "2026-27" } }],
+      },
+      exam: mockExam,
+      attempt: {
+        id: "att-uuid-001",
+        attemptNumber: 1,
+        durationSeconds: 1800,
+        submittedAt: new Date(),
+        attemptQuestions: [
+          {
+            id: "aq-1",
+            examQuestionId: "eq-1",
+            questionId: null,
+            questionSnapshot: { type: "short_answer", customId: "Q1", marks: 30, question: { text: "Explain work" } },
+          },
+        ],
+        attemptAnswers: [{ id: "aa-1", questionId: "Q1", marksAwarded: 24, isCorrect: true }],
+        subjectiveSubmissions: [
+          {
+            id: "sub-1",
+            examQuestionId: "eq-1",
+            typedContent: "Work is F*d",
+            aiEvaluations: [
+              {
+                id: "ai-2",
+                proposedMarks: 28,
+                positiveFeedback: "Strong answer",
+                improvementSuggestions: [],
+                createdAt: new Date("2026-12-08T12:00:00Z"),
+              },
+            ],
+            teacherReviews: [
+              {
+                id: "rev-1",
+                action: "APPROVED",
+                officialMarks: 24,
+                reviewedAt: new Date("2026-12-08T10:00:00Z"),
+              },
+            ],
+          },
+        ],
+      },
+    } as any;
+
+    const details = await getResultDetails("res-uuid-001", { isAdmin: true });
+    expect(details.result.aiSuggestionSummary).toMatchObject({
+      suggestedRawMarks: 28,
+      difference: 4,
+      changedQuestionCount: 1,
+    });
+  });
 });

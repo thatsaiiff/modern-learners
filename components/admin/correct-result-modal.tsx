@@ -1,9 +1,26 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { AlertCircle, CheckCircle2, ShieldAlert, Edit3, Ban, RotateCcw } from "lucide-react";
+
+const REASON_PRESETS: Record<"CORRECT" | "VOID" | "RESTORE", readonly string[]> = {
+  CORRECT: [
+    "Already checked physically in copy; marks verified",
+    "Handwritten answer verified by teacher",
+    "Partial credit adjusted after rechecking",
+    "Total marks recalculated after paper review",
+  ],
+  VOID: [
+    "Approved retake attempt supersedes this paper",
+    "Duplicate or invalidated exam attempt",
+  ],
+  RESTORE: [
+    "Verified attempt restored to active record",
+    "Void applied in error; restored by admin",
+  ],
+};
 
 interface CorrectResultModalProps {
   isOpen: boolean;
@@ -38,6 +55,15 @@ export function CorrectResultModal({
 
   const isCorrection = actionType === "CORRECT";
   const isVoid = actionType === "VOID";
+  const reasonPresets = REASON_PRESETS[actionType];
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setRawMarks(currentMarks);
+    setReason("");
+    setError(null);
+    setSuccessMsg(null);
+  }, [isOpen, currentMarks, actionType]);
 
   const modalTitle = isCorrection
     ? "Administrative Result Mark Correction"
@@ -160,12 +186,15 @@ export function CorrectResultModal({
             </label>
             <input
               type="number"
-              step="0.5"
+              step="0.25"
               min="0"
               max={maximumMarks}
               value={rawMarks}
-              onChange={(e) => setRawMarks(parseFloat(e.target.value) || 0)}
-              className="h-11 w-full rounded-control border border-ink-300 px-3.5 font-mono text-body font-bold text-ink-900 focus:border-brand-600 focus:outline-none"
+              onChange={(e) => {
+                const next = parseFloat(e.target.value);
+                setRawMarks(Number.isNaN(next) ? 0 : next);
+              }}
+              className="h-11 w-full rounded-control border border-ink-300 bg-surface-raised px-3.5 font-mono text-body font-bold text-ink-900 focus:border-brand-600 focus:outline-none"
               required
               disabled={isLoading}
             />
@@ -190,10 +219,30 @@ export function CorrectResultModal({
         )}
 
         {/* Mandatory Reason */}
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <label className="block text-body-sm font-bold text-ink-700 uppercase tracking-wider">
             Mandatory Justification Reason *
           </label>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick reason suggestions">
+            {reasonPresets.map((preset) => {
+              const isSelected = reason.trim() === preset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => setReason(preset)}
+                  className={`rounded-control border px-2.5 py-1.5 text-left text-label font-semibold transition-colors duration-fast ease-base disabled:opacity-50 ${
+                    isSelected
+                      ? "border-brand-600 bg-brand-50 text-brand-700"
+                      : "border-ink-200 bg-surface-sunken text-ink-700 hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700"
+                  }`}
+                >
+                  {preset}
+                </button>
+              );
+            })}
+          </div>
           <textarea
             rows={3}
             placeholder={
@@ -205,7 +254,7 @@ export function CorrectResultModal({
             }
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            className="w-full rounded-control border border-ink-300 p-3 text-body-sm text-ink-900 focus:border-brand-600 focus:outline-none"
+            className="w-full rounded-control border border-ink-300 bg-surface-raised p-3 text-body-sm text-ink-900 focus:border-brand-600 focus:outline-none"
             required
             disabled={isLoading}
           />

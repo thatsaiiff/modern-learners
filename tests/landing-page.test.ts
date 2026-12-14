@@ -171,22 +171,9 @@ describe("landing page — honesty", () => {
   });
 
   it("states only what the product does", () => {
-    /*
-     * AMENDED (was a single contiguous-substring match).
-     *
-     * The hero headline is now set as three controlled lines —
-     * "Examinations," / "practice and" / "progress." — because a display headline
-     * must not be left to wrap by itself. The contiguous string the old assertion
-     * looked for cannot exist any more.
-     *
-     * The INTENT is preserved and expressed more precisely: all three words are
-     * present as the page's <h1>, and each headline line is its own element.
-     */
-    expect(TEXT).toContain("learn");
+    expect(TEXT).toContain("student progress");
     expect(TEXT).toContain("practice");
-    expect(TEXT).toContain("master");
-    // Each line is an explicit block, not a wrap the browser chose.
-    expect((CODE.match(/lg-display-word/g) ?? []).length).toBeGreaterThanOrEqual(8);
+    expect(CODE).toContain("analytics.highestOfficialPct");
   });
 });
 

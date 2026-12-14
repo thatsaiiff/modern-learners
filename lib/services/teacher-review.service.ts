@@ -31,6 +31,7 @@ export interface ResolveReviewableEvaluationInput {
   submissionId: string;
   evaluationId?: string;
   currentExtractionId: string | null;
+  action?: TeacherReviewAction;
 }
 
 /**
@@ -139,12 +140,16 @@ export async function evaluateReviewability(
   }
 
   // A submission with a current extraction is a handwritten submission, whose
-  // official marks must come from an evaluation of THAT extraction. If no such
-  // evaluation exists the review cannot be performed: approving here would bind
-  // nothing and silently publish zero marks. Fail before any review is created.
-  // Typed submissions (no extraction) are unaffected and may still be reviewed
-  // manually, which is the pre-existing behaviour.
+  // AI-approved marks must come from an evaluation of THAT extraction.
+  // However, a teacher may still manually award explicit marks (MODIFIED) or
+  // reject the submission (REJECTED) even if AI evaluation failed/missing.
   if (input.currentExtractionId != null && evaluation == null) {
+    if (
+      input.action === TeacherReviewAction.MODIFIED ||
+      input.action === TeacherReviewAction.REJECTED
+    ) {
+      return { reviewable: true, evaluation: null, code: null, reason: null };
+    }
     return {
       reviewable: false,
       evaluation: null,
@@ -207,6 +212,7 @@ export async function submitTeacherReview(
     submissionId,
     evaluationId,
     currentExtractionId,
+    action,
   });
 
   if (!reviewability.reviewable) {

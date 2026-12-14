@@ -4,32 +4,33 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Upload,
-  FileCode,
-  Clock,
-  ListChecks,
-  Trophy,
-  Play,
-  Pencil,
-  History,
+  ArrowRight,
+  BookOpen,
   CheckCircle2,
+  ChevronRight,
+  Clock,
+  FileCode,
+  History,
+  ListChecks,
   Lock,
+  Pencil,
+  Play,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  Trophy,
+  Upload,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingState } from "@/components/ui/loading-state";
+import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PracticeExamGenerator } from "@/components/practice/practice-exam-generator";
 
-/**
- * B6.3.1 — a question the Practice importer parsed but deliberately skipped.
- * Mirrors `ExcludedPracticeQuestion` in the service; declared locally because
- * this is a client component and the service is server-only.
- */
 interface ExcludedQuestion {
   questionNumber: number;
   customId: string;
@@ -47,7 +48,6 @@ interface PaperSummary {
   totalMarks: number;
   durationMinutes: number;
   status: string;
-  /** B3 — PRIVATE (owner only) or SHARED_CLASS. Drives the visibility control. */
   visibility: string;
   className: string | null;
   subjectName: string | null;
@@ -57,10 +57,6 @@ interface PaperSummary {
   lastResultId: string | null;
 }
 
-/**
- * A classmate's shared paper, as returned by /api/practice/papers/class-shared.
- * Deliberately carries no question text, snapshots, or answer keys — only types.
- */
 interface ClassPaperSummary {
   id: string;
   practiceCode: string;
@@ -99,10 +95,17 @@ export default function MyPracticePage() {
   const toast = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [importMode, setImportMode] = useState<"file" | "paste">("file");
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       const t = new URLSearchParams(window.location.search).get("topic");
-      if (t) setInitialTopicParam(t);
+      if (t) {
+        setInitialTopicParam(t);
+        setIsCreateOpen(true);
+      }
     }
   }, []);
 
@@ -118,16 +121,11 @@ export default function MyPracticePage() {
   const [importError, setImportError] = useState<string | null>(null);
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [pasteHtml, setPasteHtml] = useState("");
-  // B6.3.1: the per-question exclusion report. Rendered explicitly so a skipped
-  // question is never a silent loss.
   const [excluded, setExcluded] = useState<ExcludedQuestion[]>([]);
 
   const [startingPaperId, setStartingPaperId] = useState<string | null>(null);
   const [changingVisibility, setChangingVisibility] = useState<string | null>(null);
-  /** Inline failure for the visibility control, which a toast alone would hide. */
   const [changeVisibilityError, setChangeVisibilityError] = useState<string | null>(null);
-  const [showLegacyImport, setShowLegacyImport] = useState(false);
-  const [showPasteForm, setShowPasteForm] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -142,8 +140,6 @@ export default function MyPracticePage() {
 
       const papersBody = await papersRes.json();
       const historyBody = await historyRes.json();
-      // Class-shared is an additional surface, not a load-bearing one: a failure
-      // here must not blank out the student's own papers, which still work.
       let classBody: { success?: boolean; papers?: ClassPaperSummary[] } = {};
       try {
         classBody = await classRes.json();
@@ -192,7 +188,7 @@ export default function MyPracticePage() {
       setImportMessage(body.message);
       setExcluded(Array.isArray(body.excluded) ? body.excluded : []);
       setPasteHtml("");
-      setShowPasteForm(false);
+      setIsImportOpen(false);
       await load();
       return true;
     } catch {
@@ -250,15 +246,6 @@ export default function MyPracticePage() {
     }
   };
 
-  /**
-   * B3 - PRIVATE <-> SHARED_CLASS, owner-only, enforced server-side.
-   *
-   * The change is applied optimistically so the control feels immediate, but the
-   * update is ALWAYS re-derived from the server's own response and is ROLLED BACK
-   * on failure. A failed share that left the card showing "Class" would be worse
-   * than no optimistic update at all: the student would believe classmates can see
-   * a paper they cannot. A failure restores the previous value exactly.
-   */
   const changeVisibility = async (
     paperId: string,
     next: "PRIVATE" | "SHARED_CLASS"
@@ -268,10 +255,8 @@ export default function MyPracticePage() {
 
     setChangeVisibilityError(null);
 
-    // Optimistic, so the control responds immediately.
     setPapers((prev) => prev.map((p) => (p.id === paperId ? { ...p, visibility: next } : p)));
     if (next === "PRIVATE") {
-      // Going private must remove it from the Class tab at once.
       setClassPapers((prev) => prev.filter((c) => c.id !== paperId));
     }
 
@@ -288,7 +273,6 @@ export default function MyPracticePage() {
         throw new Error(body.error || "Could not change visibility.");
       }
 
-      // Re-derive from the server-confirmed value, never from what we asked for.
       setPapers((prev) =>
         prev.map((p) =>
           p.id === paperId
@@ -316,93 +300,78 @@ export default function MyPracticePage() {
     }
   };
 
-return (
-    <div className="space-y-5">
-      {/* ── Header ──────────────────────────────────────────────────────────── */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-title-lg font-extrabold tracking-tight text-ink-900 sm:text-display">
-            Practice
-          </h1>
-          <p className="mt-1 text-body-sm text-ink-500">
-            Generate ICSE examination practice from completed syllabus chapters or build custom papers. Practice never affects official results, ranking or attendance.
-          </p>
-        </div>
-
-        {/* Low-profile utility triggers for Import HTML & Paste HTML */}
-        <div className="flex shrink-0 items-center gap-1.5 opacity-70 hover:opacity-100 transition-opacity">
-          <button
-            type="button"
-            onClick={() => {
-              setShowLegacyImport((v) => !v);
-              setShowPasteForm(false);
-            }}
-            className="inline-btn rounded-base border border-ink-200 px-2.5 py-1.5 text-label font-semibold text-ink-500 hover:text-ink-900 transition"
-          >
-            <Upload className="mr-1 inline h-3 w-3" aria-hidden="true" />
-            Import
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowPasteForm((v) => !v);
-              setShowLegacyImport(false);
-            }}
-            className="inline-btn rounded-base border border-ink-200 px-2.5 py-1.5 text-label font-semibold text-ink-500 hover:text-ink-900 transition"
-          >
-            <FileCode className="mr-1 inline h-3 w-3" aria-hidden="true" />
-            Paste HTML
-          </button>
-        </div>
+  return (
+    <div className="ml-studio mx-auto max-w-[1160px] pb-16 space-y-7">
+      {/* Studio Intro Header */}
+      <header className="space-y-2">
+        <p className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--st-gold)]">
+          <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+          INDEPENDENT LEARNING
+        </p>
+        <h1 className="font-serif text-[36px] sm:text-[48px] font-normal leading-[1.07] tracking-[-0.03em] text-[var(--st-ink)]">
+          Practice Studio
+        </h1>
+        <p className="text-[14px] sm:text-[15px] text-[var(--st-muted)] max-w-xl">
+          Build confidence, one paper at a time. Practise any chapter at your own pace.
+        </p>
       </header>
 
-      <PracticeExamGenerator
-        initialTopicParam={initialTopicParam}
-        onGenerated={load}
-        onStartPaper={startAttempt}
-      />
+      {/* Primary Two Actions: Create a practice paper + Import a paper */}
+      <section className="grid grid-cols-1 lg:grid-cols-[1.65fr_1fr] gap-4">
+        <div className="ml-studio-hero p-6 sm:p-7 flex flex-col items-start justify-between min-h-[210px]">
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--st-gold)]">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              AI-ASSISTED PRACTICE
+            </p>
+            <h2 className="font-serif text-[25px] sm:text-[29px] font-normal leading-[1.15] mt-2.5 text-[var(--st-ink)]">
+              Create a practice paper
+            </h2>
+            <p className="text-[13px] sm:text-[14px] text-[var(--st-muted)] max-w-sm mt-2">
+              Choose a chapter and get an ICSE-style paper tailored to your learning.
+            </p>
+          </div>
 
-      {showPasteForm && (
-        <Card>
-          <CardHeader className="border-b border-ink-100 p-4">
-            <CardTitle className="flex items-center justify-between text-body-sm font-bold text-ink-900">
-              <span>Quick Paste HTML Paper</span>
-              <Link href="/practice/import" className="text-label font-semibold text-brand-600 hover:underline">
-                Open Full Detection Wizard
-              </Link>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 p-4">
-            <textarea
-              rows={4}
-              placeholder="Paste HTML markup for your practice paper..."
-              value={pasteHtml}
-              onChange={(e) => setPasteHtml(e.target.value)}
-              className="w-full rounded-control border p-2.5 font-mono text-label"
-            />
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                isLoading={importing}
-                disabled={importing || !pasteHtml.trim()}
-                onClick={() => void submitRawHtml(pasteHtml)}
-              >
-                Import Pasted HTML
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setShowPasteForm(false)}>
-                Cancel
-              </Button>
+          <button
+            type="button"
+            onClick={() => setIsCreateOpen(true)}
+            className="ml-studio-primary-btn mt-5 inline-flex items-center gap-2.5 rounded-[10px] px-4 py-2.5 min-h-[44px] text-[13px] font-bold"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Create paper</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="ml-studio-card p-6 flex flex-col items-start justify-between">
+          <div>
+            <div className="h-10 w-10 rounded-[11px] border border-[var(--st-line)] bg-[var(--st-soft)] text-[var(--st-gold)] inline-flex items-center justify-center">
+              <Upload className="h-5 w-5" aria-hidden="true" />
             </div>
-          </CardContent>
-        </Card>
-      )}
+            <h3 className="text-[18px] font-bold tracking-tight mt-3.5 text-[var(--st-ink)]">
+              Import a paper
+            </h3>
+            <p className="text-[13px] text-[var(--st-muted)] mt-1">
+              Upload a file or paste an existing HTML question paper.
+            </p>
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center gap-2 w-full">
+            <button
+              type="button"
+              onClick={() => setIsImportOpen(true)}
+              className="inline-flex items-center gap-2 rounded-[10px] border border-[var(--st-line)] bg-[var(--st-bg)] px-4 py-2.5 min-h-[44px] text-[13px] font-semibold text-[var(--st-ink)] hover:border-[var(--st-gold)] transition"
+            >
+              <Upload className="h-4 w-4 text-[var(--st-gold)]" aria-hidden="true" />
+              <span>Import paper</span>
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </section>
 
       {importError && (
-        <ErrorState
-          compact
-          title="Import failed"
-          description={importError}
-        />
+        <ErrorState compact title="Import failed" description={importError} />
       )}
 
       {importMessage && (
@@ -412,140 +381,104 @@ return (
         </div>
       )}
 
-      {/*
-        The pre-typed upload. Kept separate from the Import HTML wizard because it
-        serves a genuinely different input: a file that already declares its
-        question types, including the objective types the wizard does not detect.
-        Collapsed by default so the primary path is not competing for attention.
-      */}
-      {showLegacyImport && (
-        <Card>
-          <CardHeader className="border-b border-ink-100 p-4">
-            <CardTitle className="flex items-center gap-2 text-body-sm font-bold text-ink-900">
-              <FileCode className="h-4 w-4 text-brand-600" aria-hidden="true" />
-              Upload a paper that declares its own question types
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 p-4">
-            <p className="text-body-sm text-ink-500">
-              For papers with type markup already in the HTML. Without it, use{" "}
-              <strong>Import HTML</strong> instead — that detects the type for you.
-            </p>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".html,.htm,text/html"
-              onChange={handleFile}
-              className="hidden"
-              id="practice-file-input"
-            />
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={importing}
-                isLoading={importing}
-              >
-                Choose HTML file
-              </Button>
-              {fileName && !importing && (
-                <span className="max-w-[220px] truncate text-body-sm text-ink-600">
-                  {fileName}
-                </span>
-              )}
-            </div>
-
-            {importing && (
-              <p className="text-body-sm font-semibold text-warning-fg">Validating and importing...</p>
-            )}
-
-            {excluded.length > 0 && (
-              <div className="rounded-control border border-warning-border bg-warning-bg p-3">
-                <p className="text-body-sm font-bold text-warning-fg">
-                  {excluded.length} question{excluded.length === 1 ? "" : "s"} skipped
-                </p>
-                <p className="mt-0.5 text-body-sm text-warning-fg">
-                  These could not be added. Import HTML can bring them in as typed questions.
-                </p>
-                <ul className="mt-2 space-y-1 pl-5">
-                  {excluded.map((e) => (
-                    <li key={`${e.questionNumber}-${e.customId}`} className="text-body-sm text-warning-fg">
-                      <span className="font-bold">
-                        Q{e.questionNumber} ({e.customId})
-                      </span>{" "}
-                      — {e.type}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+      {excluded.length > 0 && (
+        <div className="rounded-control border border-warning-border bg-warning-bg p-3">
+          <p className="text-body-sm font-bold text-warning-fg">
+            {excluded.length} question{excluded.length === 1 ? "" : "s"} skipped
+          </p>
+          <p className="mt-0.5 text-body-sm text-warning-fg">
+            These could not be added. Import HTML can bring them in as typed questions.
+          </p>
+          <ul className="mt-2 space-y-1 pl-5">
+            {excluded.map((e) => (
+              <li key={`${e.questionNumber}-${e.customId}`} className="text-body-sm text-warning-fg">
+                <span className="font-bold">
+                  Q{e.questionNumber} ({e.customId})
+                </span>{" "}
+                — {e.type}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
-      {/* ── Tabs ────────────────────────────────────────────────────────────── */}
-      <div
-        role="tablist"
-        aria-label="Practice library"
-        className="flex gap-1 rounded-panel bg-surface-sunken p-1"
-      >
-        {(
-          [
-            { key: "mine" as const, label: "My Practice", count: papers.length },
-            { key: "class" as const, label: "Class Practice", count: classPapers.length },
-          ]
-        ).map((t) => (
-          <button
-            key={t.key}
-            role="tab"
-            type="button"
-            aria-selected={tab === t.key}
-            onClick={() => setTab(t.key)}
-            className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-control px-3 text-body-sm font-bold transition-colors duration-fast ease-base ${
-              tab === t.key
-                ? "ml-nav-active shadow-raised"
-                : "ml-nav-link"
-            }`}
+      {/* Practice Library Section */}
+      <section aria-labelledby="libraryTitle" className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2
+            id="libraryTitle"
+            className="font-serif text-[25px] sm:text-[27px] font-normal tracking-tight text-[var(--st-ink)]"
           >
-            {t.label}
-            <span className="tabular-nums text-ink-400">{t.count}</span>
-          </button>
-        ))}
-      </div>
+            Practice library
+          </h2>
+          <Link
+            href="/student/syllabus"
+            className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--st-gold)] hover:underline"
+          >
+            <span>View syllabus</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
 
-      {loading ? (
-        <LoadingState label="Loading your practice papers..." />
-      ) : loadError ? (
-        <ErrorState
-          title="Could not load your practice papers"
-          description={loadError}
-          onRetry={() => void load()}
-          retryLabel="Retry"
-        />
-      ) : tab === "class" ? (
-        <Card>
-          <CardContent className="p-0">
-            {classPapers.length === 0 ? (
+        <div className="ml-studio-card overflow-hidden">
+          <div className="border-b border-[var(--st-line)] px-5">
+            <div role="tablist" aria-label="Practice library" className="flex gap-6">
+              {(
+                [
+                  { key: "mine" as const, label: "My practice", count: papers.length },
+                  { key: "class" as const, label: "Class practice", count: classPapers.length },
+                ]
+              ).map((t) => (
+                <button
+                  key={t.key}
+                  role="tab"
+                  type="button"
+                  aria-selected={tab === t.key}
+                  onClick={() => setTab(t.key)}
+                  className="ml-studio-tab inline-flex items-center gap-2 py-3.5 text-[13px] font-semibold transition"
+                >
+                  <span>{t.label}</span>
+                  <span className="rounded-[5px] bg-[var(--st-sub)] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[var(--st-muted)]">
+                    {t.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="p-8">
+              <LoadingState label="Loading your practice papers..." />
+            </div>
+          ) : loadError ? (
+            <div className="p-6">
+              <ErrorState
+                title="Could not load your practice papers"
+                description={loadError}
+                onRetry={() => void load()}
+                retryLabel="Retry"
+              />
+            </div>
+          ) : tab === "class" ? (
+            classPapers.length === 0 ? (
               <EmptyState
-                icon={<Users className="h-6 w-6 text-ink-300" aria-hidden="true" />}
+                icon={<Users className="h-6 w-6 text-[var(--st-gold)]" aria-hidden="true" />}
                 title="No class practice papers are available yet"
                 description="When someone in your class shares a paper with the class, it appears here. Papers shared with a different class, and private papers, never do."
                 action={
                   <Button variant="outline" onClick={() => setTab("mine")}>
-                    Go to My Practice
+                    Go to My practice
                   </Button>
                 }
               />
             ) : (
-              <ul className="divide-y divide-ink-100">
+              <ul className="divide-y divide-[var(--st-line)]">
                 {classPapers.map((paper) => (
-                  <li key={paper.id} className="p-4">
+                  <li key={paper.id} className="p-4 sm:px-5">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-body font-bold text-ink-900">
+                          <h3 className="truncate text-[14px] font-bold text-[var(--st-ink)]">
                             {paper.title}
                           </h3>
                           <Badge variant="info">
@@ -553,43 +486,17 @@ return (
                             Class
                           </Badge>
                         </div>
-
-                        <p className="mt-1 text-body-sm text-ink-500">
+                        <p className="mt-1 text-[12px] text-[var(--st-muted)]">
                           {paper.ownerDisplayName
                             ? `Shared by ${paper.ownerDisplayName}`
                             : "Shared by a classmate"}
-                          {paper.className ? ` · ${paper.className}` : ""}
+                          {paper.className ? ` · ${paper.className}` : ""} ·{" "}
+                          {paper.totalQuestions} Qs · {paper.totalMarks} marks · {paper.durationMinutes} min
                         </p>
-
-                        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-body-sm font-semibold tabular-nums text-ink-500">
-                          <span className="inline-flex items-center gap-1">
-                            <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
-                            {paper.totalQuestions} question
-                            {paper.totalQuestions === 1 ? "" : "s"}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                            {paper.totalMarks} marks
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                            {paper.durationMinutes} min
-                          </span>
-                        </p>
-
-                        {paper.questionTypes.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {paper.questionTypes.map((t) => (
-                              <Badge key={t} variant="outline" size="sm">
-                                {t.replace(/_/g, " ")}
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
                       </div>
 
                       <Button
-                        className="shrink-0"
+                        size="sm"
                         onClick={() => void startAttempt(paper.id)}
                         isLoading={startingPaperId === paper.id}
                         disabled={startingPaperId === paper.id}
@@ -601,72 +508,54 @@ return (
                   </li>
                 ))}
               </ul>
-            )}
-          </CardContent>
-        </Card>
-      ) : papers.length === 0 ? (
-        <Card>
-          <CardContent className="p-0">
+            )
+          ) : papers.length === 0 ? (
             <EmptyState
-              icon={<ListChecks className="h-6 w-6 text-ink-300" aria-hidden="true" />}
+              icon={<ListChecks className="h-6 w-6 text-[var(--st-gold)]" aria-hidden="true" />}
               title="Create your first practice paper"
-              description="Import an HTML question paper and Modern Learners will detect the question types for you. You can then edit, share with your class, and attempt it at your own pace."
+              description="Generate a tailored paper from your chapter or import an HTML question paper to attempt at your own pace."
               action={
                 <div className="flex flex-wrap justify-center gap-2">
-                  <Button onClick={() => router.push("/practice/import")}>Import HTML</Button>
-                  <Button variant="outline" onClick={() => setShowLegacyImport(true)}>
-                    Upload a file
-                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateOpen(true)}
+                    className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--st-gold)] hover:underline"
+                  >
+                    <span>Create your first paper</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
                 </div>
               }
             />
-          </CardContent>
-        </Card>
-      ) : (
-        <ul className="space-y-3">
-          {papers.map((paper) => {
-            const inProgress = paper.lastAttemptStatus === "IN_PROGRESS";
-            const isShared = paper.visibility === "SHARED_CLASS";
-            const archived = paper.status !== "ACTIVE";
+          ) : (
+            <ul className="divide-y divide-[var(--st-line)]">
+              {papers.map((paper) => {
+                const inProgress = paper.lastAttemptStatus === "IN_PROGRESS";
+                const isShared = paper.visibility === "SHARED_CLASS";
+                const archived = paper.status !== "ACTIVE";
 
-            return (
-              <li key={paper.id}>
-                <Card>
-                  <CardContent className="p-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                return (
+                  <li key={paper.id} className="p-4 sm:px-5 space-y-3">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-body font-bold text-ink-900">
+                          <h3 className="truncate text-[14px] font-bold text-[var(--st-ink)]">
                             {paper.title}
                           </h3>
                           <Badge variant="outline">{paper.practiceCode}</Badge>
                           {archived && <Badge variant="warning">Archived</Badge>}
                         </div>
 
-                        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-body-sm font-semibold tabular-nums text-ink-500">
-                          <span className="inline-flex items-center gap-1">
-                            <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
-                            {paper.totalQuestions} question
-                            {paper.totalQuestions === 1 ? "" : "s"}
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[12px] text-[var(--st-muted)] tabular-nums">
+                          <span>
+                            {paper.totalQuestions} question{paper.totalQuestions === 1 ? "" : "s"}
                           </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                            {paper.totalMarks} marks
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                            {paper.durationMinutes} min
-                          </span>
-                          {paper.className && <span>{paper.className}</span>}
-                          {paper.subjectName && <span>{paper.subjectName}</span>}
+                          <span>· {paper.totalMarks} marks</span>
+                          <span>· {paper.durationMinutes} min</span>
+                          {paper.subjectName && <span>· {paper.subjectName}</span>}
                         </p>
 
-                        {/*
-                          Visibility is stated with its CONSEQUENCE, not just its
-                          name. "Private" on its own does not tell a student what
-                          it means for them.
-                        */}
-                        <div className="mt-2 flex items-start gap-2">
+                        <div className="mt-2 flex items-center gap-2">
                           {isShared ? (
                             <Badge variant="info">
                               <Users className="mr-1 h-3 w-3" aria-hidden="true" />
@@ -678,27 +567,27 @@ return (
                               Private
                             </Badge>
                           )}
-                          <p className="text-body-sm text-ink-500">
+                          <span className="text-[12px] text-[var(--st-muted)]">
                             {isShared
                               ? "Students in your current class can access this."
                               : "Only you can access this."}
-                          </p>
+                          </span>
                         </div>
-
-                        {paper.lastResultId && (
-                          <Link
-                            href={`/practice/result/${paper.lastResultId}`}
-                            className="mt-2 inline-flex min-h-9 items-center gap-1 text-body-sm font-bold text-brand-700 hover:underline"
-                          >
-                            <History className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                            View last result
-                          </Link>
-                        )}
                       </div>
 
                       <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {paper.lastResultId && (
+                          <Link
+                            href={`/practice/result/${paper.lastResultId}`}
+                            className="inline-flex items-center gap-1 rounded-[9px] border border-[var(--st-line)] px-3 py-1.5 text-[12px] font-semibold text-[var(--st-gold)] hover:border-[var(--st-gold)]"
+                          >
+                            <History className="h-3.5 w-3.5" aria-hidden="true" />
+                            Result
+                          </Link>
+                        )}
                         {!archived && (
                           <Button
+                            size="sm"
                             variant="outline"
                             onClick={() => router.push(`/practice/paper/${paper.id}`)}
                           >
@@ -707,6 +596,7 @@ return (
                           </Button>
                         )}
                         <Button
+                          size="sm"
                           onClick={() => void startAttempt(paper.id)}
                           isLoading={startingPaperId === paper.id}
                           disabled={startingPaperId === paper.id || archived}
@@ -717,112 +607,214 @@ return (
                       </div>
                     </div>
 
-                    {/* ── Visibility control ──────────────────────────────────── */}
                     {!archived && (
-                      <div className="mt-3 border-t border-ink-100 pt-3">
-                        {changeVisibilityError && (
-                          <p className="mb-2 text-body-sm font-semibold text-danger-fg" role="alert">
-                            {changeVisibilityError}
+                      <div className="border-t border-[var(--st-line)] pt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          {changeVisibilityError && (
+                            <p className="mb-1 text-body-sm font-semibold text-danger-fg" role="alert">
+                              {changeVisibilityError}
+                            </p>
+                          )}
+                          <p className="text-[11px] text-[var(--st-muted)]">
+                            {isShared
+                              ? "Your classmates can no longer find it if you switch back to Private. The paper itself is never deleted."
+                              : "Students in your current class will be able to find and attempt this paper."}
                           </p>
-                        )}
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                          <div className="min-w-0">
-                            <p className="text-label font-bold uppercase tracking-wider text-ink-500">
-                              Visibility
+                          {!paper.className && (
+                            <p className="mt-0.5 text-[11px] text-warning-fg">
+                              You need a class before you can share a paper.
                             </p>
-                            <p className="text-body-sm text-ink-500">
-                              {isShared
-                                ? "Your classmates can no longer find it if you switch back to Private. The paper itself is never deleted."
-                                : "Students in your current class will be able to find and attempt this paper."}
-                            </p>
-                          </div>
-                          <Button
-                            variant="outline"
-                            className="shrink-0"
-                            disabled={
-                              changingVisibility === paper.id ||
-                              (!isShared && !paper.className)
-                            }
-                            isLoading={changingVisibility === paper.id}
-                            onClick={() =>
-                              void changeVisibility(
-                                paper.id,
-                                isShared ? "PRIVATE" : "SHARED_CLASS"
-                              )
-                            }
-                          >
-                            {isShared ? (
-                              <>
-                                <Lock className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                                Make private
-                              </>
-                            ) : (
-                              <>
-                                <Users className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                                Share with class
-                              </>
-                            )}
-                          </Button>
+                          )}
                         </div>
-                        {!paper.className && (
-                          <p className="mt-1.5 text-body-sm text-warning-fg">
-                            You need a class before you can share a paper.
-                          </p>
-                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="shrink-0"
+                          disabled={
+                            changingVisibility === paper.id ||
+                            (!isShared && !paper.className)
+                          }
+                          isLoading={changingVisibility === paper.id}
+                          onClick={() =>
+                            void changeVisibility(
+                              paper.id,
+                              isShared ? "PRIVATE" : "SHARED_CLASS"
+                            )
+                          }
+                        >
+                          {isShared ? (
+                            <>
+                              <Lock className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                              Make private
+                            </>
+                          ) : (
+                            <>
+                              <Users className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                              Share with class
+                            </>
+                          )}
+                        </Button>
                       </div>
                     )}
-                  </CardContent>
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {/* ── Attempt history ─────────────────────────────────────────────────── */}
-      {!loading && !loadError && history.length > 0 && (
-        <section aria-labelledby="practice-history" className="space-y-3">
-          <h2 id="practice-history" className="text-title-sm font-extrabold text-ink-900">
-            Attempt History
-            <span className="ml-2 text-body-sm font-semibold tabular-nums text-ink-500">
-              {history.length}
-            </span>
-          </h2>
-
-          <Card>
-            <CardContent className="p-0">
-              <ul className="divide-y divide-ink-100">
-                {history.map((row) => (
-                  <li key={row.resultId}>
-                    <Link
-                      href={`/practice/result/${row.resultId}`}
-                      className="flex items-center justify-between gap-3 p-4 transition-colors duration-fast ease-base hover:bg-surface-sunken"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-body-sm font-bold text-ink-900">
-                          {row.paperTitle}
-                        </p>
-                        <p className="mt-0.5 text-body-sm tabular-nums text-ink-500">
-                          Attempt {row.attemptNumber} · {row.correctCount} correct,{" "}
-                          {row.wrongCount} wrong, {row.unansweredCount} skipped
-                        </p>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="text-body font-extrabold tabular-nums text-ink-900">
-                          {row.percentage.toFixed(1)}%
-                        </p>
-                        <Badge variant={row.passed ? "success" : "danger"} className="mt-0.5">
-                          {row.grade}
-                        </Badge>
-                      </div>
-                    </Link>
                   </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-        </section>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <p className="inline-flex items-center gap-2 text-[12px] text-[var(--st-muted)]">
+          <ShieldCheck className="h-4 w-4 text-[var(--st-gold)] shrink-0" aria-hidden="true" />
+          <span>Practice does not affect your grades, ranking or attendance.</span>
+        </p>
+      </section>
+
+      {/* Attempt History (Compact Progressive Disclosure) */}
+      {!loading && !loadError && history.length > 0 && (
+        <details className="ml-studio-card overflow-hidden">
+          <summary className="px-5 py-3.5 flex items-center justify-between cursor-pointer list-none font-bold text-[14px] text-[var(--st-ink)]">
+            <span className="inline-flex items-center gap-2">
+              <Trophy className="h-4 w-4 text-[var(--st-gold)]" aria-hidden="true" />
+              Recent Practice Attempts ({history.length})
+            </span>
+            <span className="text-[12px] font-semibold text-[var(--st-gold)]">View history</span>
+          </summary>
+          <ul className="divide-y divide-[var(--st-line)] border-t border-[var(--st-line)]">
+            {history.map((row) => (
+              <li key={row.resultId}>
+                <Link
+                  href={`/practice/result/${row.resultId}`}
+                  className="flex items-center justify-between gap-3 px-5 py-3.5 hover:bg-[var(--st-soft)] transition"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-bold text-[var(--st-ink)]">
+                      {row.paperTitle}
+                    </p>
+                    <p className="text-[12px] tabular-nums text-[var(--st-muted)]">
+                      Attempt {row.attemptNumber} · {row.correctCount} correct · {row.wrongCount} wrong ·{" "}
+                      {row.unansweredCount} skipped
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-[14px] font-bold tabular-nums text-[var(--st-gold)]">
+                      {row.percentage.toFixed(1)}%
+                    </p>
+                    <Badge variant={row.passed ? "success" : "danger"}>{row.grade}</Badge>
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
+
+      {/* Modal 1: Paper Builder Side Sheet */}
+      <Modal
+        isOpen={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        title="Create practice paper"
+        description="Set the essentials. We'll generate an ICSE-style practice paper tailored to your chapter."
+      >
+        <PracticeExamGenerator
+          compactSheet
+          initialTopicParam={initialTopicParam}
+          onGenerated={async () => {
+            await load();
+          }}
+          onStartPaper={startAttempt}
+        />
+      </Modal>
+
+      {/* Modal 2: Paper Import Sheet */}
+      <Modal
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        title="Import a paper"
+        description="Upload an HTML file, paste HTML markup, or launch the full detection wizard."
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              aria-pressed={importMode === "file"}
+              onClick={() => setImportMode("file")}
+              className={`min-h-[48px] rounded-[10px] border px-3 py-2 text-[13px] font-semibold flex items-center justify-center gap-2 transition ${
+                importMode === "file"
+                  ? "border-[var(--st-gold)] bg-[var(--st-soft)] text-[var(--st-gold)]"
+                  : "border-[var(--st-line)] bg-[var(--st-bg)] text-[var(--st-muted)]"
+              }`}
+            >
+              <Upload className="h-4 w-4" />
+              <span>Upload file</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={importMode === "paste"}
+              onClick={() => setImportMode("paste")}
+              className={`min-h-[48px] rounded-[10px] border px-3 py-2 text-[13px] font-semibold flex items-center justify-center gap-2 transition ${
+                importMode === "paste"
+                  ? "border-[var(--st-gold)] bg-[var(--st-soft)] text-[var(--st-gold)]"
+                  : "border-[var(--st-line)] bg-[var(--st-bg)] text-[var(--st-muted)]"
+              }`}
+            >
+              <FileCode className="h-4 w-4" />
+              <span>Paste HTML</span>
+            </button>
+          </div>
+
+          {importMode === "file" ? (
+            <div className="space-y-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".html,.htm,text/html"
+                onChange={handleFile}
+                className="hidden"
+                id="practice-file-input"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={importing}
+                className="w-full rounded-[12px] border border-dashed border-[var(--st-line)] p-6 text-center hover:border-[var(--st-gold)] transition"
+              >
+                <Upload className="h-6 w-6 mx-auto text-[var(--st-gold)] mb-2" />
+                <p className="text-[14px] font-semibold">
+                  {importing ? "Validating & importing…" : fileName || "Choose an HTML file"}
+                </p>
+                <p className="text-[12px] text-[var(--st-muted)] mt-0.5">
+                  HTML question papers with declared types
+                </p>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <textarea
+                rows={6}
+                placeholder="Paste HTML markup for your practice paper..."
+                value={pasteHtml}
+                onChange={(e) => setPasteHtml(e.target.value)}
+                className="w-full rounded-[9px] border border-[var(--st-line)] bg-[var(--st-bg)] p-3 font-mono text-[12px]"
+              />
+              <Button
+                className="w-full"
+                isLoading={importing}
+                disabled={importing || !pasteHtml.trim()}
+                onClick={() => void submitRawHtml(pasteHtml)}
+              >
+                Import pasted HTML
+              </Button>
+            </div>
+          )}
+
+          <div className="pt-2 border-t border-[var(--st-line)] flex items-center justify-between text-[12px]">
+            <span className="text-[var(--st-muted)]">Need automatic question-type detection?</span>
+            <Link href="/practice/import" className="font-bold text-[var(--st-gold)] hover:underline">
+              Open Detection Wizard →
+            </Link>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

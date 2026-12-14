@@ -1,8 +1,6 @@
-Absolutely. Below is the Technical Architecture Document (TAD) for Modern Learners — Saif Classes. This is the document I would give to OpenCode after the PRD, so it understands not just what to build, but how the system should be structured.
+# Mindora — Technical Architecture Document (TAD)
 
-Modern Learners — Saif Classes
-
-Technical Architecture Document (TAD)
+> Historical V1 foundation TAD originally written for `Modern Learners — Saif Classes`. Current platform brand is **Mindora** (`Learning, Reimagined.`, subtle attribution `Maintained by Saif`); see [TRD.md](./TRD.md) and [PRD.md](./PRD.md) Section 29 for V5 runtime, WhatsApp Cloud API, Homework/Reels/Trophies, and Android APK details.
 
 Version: 1.0
 Status: Development Blueprint

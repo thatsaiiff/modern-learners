@@ -1,0 +1,907 @@
+{
+  "version": 1,
+  "total": 100,
+  "uniqueHashes": 100,
+  "items": [
+    {
+      "ordinal": 1,
+      "id": "first_steps",
+      "name": "First Steps",
+      "tier": "Bronze",
+      "collection": "A",
+      "assetPath": "/achievements/v1/first_steps.svg",
+      "sha256": "a2344c49ee0043b4"
+    },
+    {
+      "ordinal": 2,
+      "id": "the_explorer",
+      "name": "The Explorer",
+      "tier": "Bronze",
+      "collection": "A",
+      "assetPath": "/achievements/v1/the_explorer.svg",
+      "sha256": "0c049094a7697c3c"
+    },
+    {
+      "ordinal": 3,
+      "id": "knowledge_seeker",
+      "name": "Knowledge Seeker",
+      "tier": "Bronze",
+      "collection": "A",
+      "assetPath": "/achievements/v1/knowledge_seeker.svg",
+      "sha256": "07d660aba13e2be1"
+    },
+    {
+      "ordinal": 4,
+      "id": "first_challenge",
+      "name": "First Challenge",
+      "tier": "Bronze",
+      "collection": "A",
+      "assetPath": "/achievements/v1/first_challenge.svg",
+      "sha256": "2a5d255af3ca41da"
+    },
+    {
+      "ordinal": 5,
+      "id": "getting_started",
+      "name": "Getting Started",
+      "tier": "Bronze",
+      "collection": "A",
+      "assetPath": "/achievements/v1/getting_started.svg",
+      "sha256": "6c974caf2d6397a5"
+    },
+    {
+      "ordinal": 6,
+      "id": "curious_mind",
+      "name": "Curious Mind",
+      "tier": "Bronze",
+      "collection": "A",
+      "assetPath": "/achievements/v1/curious_mind.svg",
+      "sha256": "b3c99b56ef16b320"
+    },
+    {
+      "ordinal": 7,
+      "id": "first_victory",
+      "name": "First Victory",
+      "tier": "Bronze",
+      "collection": "A",
+      "assetPath": "/achievements/v1/first_victory.svg",
+      "sha256": "e1e3e013267683aa"
+    },
+    {
+      "ordinal": 8,
+      "id": "ready_to_learn",
+      "name": "Ready to Learn",
+      "tier": "Bronze",
+      "collection": "A",
+      "assetPath": "/achievements/v1/ready_to_learn.svg",
+      "sha256": "0d1f2fa97ca01d0c"
+    },
+    {
+      "ordinal": 9,
+      "id": "the_observer",
+      "name": "The Observer",
+      "tier": "Bronze",
+      "collection": "A",
+      "assetPath": "/achievements/v1/the_observer.svg",
+      "sha256": "38c029b4859664e5"
+    },
+    {
+      "ordinal": 10,
+      "id": "new_horizons",
+      "name": "New Horizons",
+      "tier": "Silver",
+      "collection": "A",
+      "assetPath": "/achievements/v1/new_horizons.svg",
+      "sha256": "9fdd5c10de30b3c0"
+    },
+    {
+      "ordinal": 11,
+      "id": "momentum",
+      "name": "Momentum",
+      "tier": "Bronze",
+      "collection": "B",
+      "assetPath": "/achievements/v1/momentum.svg",
+      "sha256": "a94be30ddaa7db9d"
+    },
+    {
+      "ordinal": 12,
+      "id": "weekly_warrior",
+      "name": "Weekly Warrior",
+      "tier": "Silver",
+      "collection": "B",
+      "assetPath": "/achievements/v1/weekly_warrior.svg",
+      "sha256": "65dffc5f060131fa"
+    },
+    {
+      "ordinal": 13,
+      "id": "the_consistent",
+      "name": "The Consistent",
+      "tier": "Silver",
+      "collection": "B",
+      "assetPath": "/achievements/v1/the_consistent.svg",
+      "sha256": "f34461061c0f45b3"
+    },
+    {
+      "ordinal": 14,
+      "id": "monthly_master",
+      "name": "Monthly Master",
+      "tier": "Gold",
+      "collection": "B",
+      "assetPath": "/achievements/v1/monthly_master.svg",
+      "sha256": "950be67225d7f826"
+    },
+    {
+      "ordinal": 15,
+      "id": "unwavering",
+      "name": "Unwavering",
+      "tier": "Gold",
+      "collection": "B",
+      "assetPath": "/achievements/v1/unwavering.svg",
+      "sha256": "aee5c0b74a932cae"
+    },
+    {
+      "ordinal": 16,
+      "id": "century_of_learning",
+      "name": "Century of Learning",
+      "tier": "Platinum",
+      "collection": "B",
+      "assetPath": "/achievements/v1/century_of_learning.svg",
+      "sha256": "cd75a285a5dc3cf4"
+    },
+    {
+      "ordinal": 17,
+      "id": "habit_builder",
+      "name": "Habit Builder",
+      "tier": "Silver",
+      "collection": "B",
+      "assetPath": "/achievements/v1/habit_builder.svg",
+      "sha256": "63375d042979b239"
+    },
+    {
+      "ordinal": 18,
+      "id": "the_dedicated",
+      "name": "The Dedicated",
+      "tier": "Gold",
+      "collection": "B",
+      "assetPath": "/achievements/v1/the_dedicated.svg",
+      "sha256": "b3a006954719ca9d"
+    },
+    {
+      "ordinal": 19,
+      "id": "year_of_growth",
+      "name": "Year of Growth",
+      "tier": "Platinum",
+      "collection": "B",
+      "assetPath": "/achievements/v1/year_of_growth.svg",
+      "sha256": "385ebf24ec01b933"
+    },
+    {
+      "ordinal": 20,
+      "id": "back_on_track",
+      "name": "Back on Track",
+      "tier": "Bronze",
+      "collection": "B",
+      "assetPath": "/achievements/v1/back_on_track.svg",
+      "sha256": "9e583a11b24e63e0"
+    },
+    {
+      "ordinal": 21,
+      "id": "rising_scholar",
+      "name": "Rising Scholar",
+      "tier": "Bronze",
+      "collection": "C",
+      "assetPath": "/achievements/v1/rising_scholar.svg",
+      "sha256": "8cf7fc0b05ed78e6"
+    },
+    {
+      "ordinal": 22,
+      "id": "merit_holder",
+      "name": "Merit Holder",
+      "tier": "Silver",
+      "collection": "C",
+      "assetPath": "/achievements/v1/merit_holder.svg",
+      "sha256": "b6322aee2d30c13a"
+    },
+    {
+      "ordinal": 23,
+      "id": "distinction",
+      "name": "Distinction",
+      "tier": "Silver",
+      "collection": "C",
+      "assetPath": "/achievements/v1/distinction.svg",
+      "sha256": "c8feaf332e05b786"
+    },
+    {
+      "ordinal": 24,
+      "id": "academic_elite",
+      "name": "Academic Elite",
+      "tier": "Gold",
+      "collection": "C",
+      "assetPath": "/achievements/v1/academic_elite.svg",
+      "sha256": "e26375318e72facc"
+    },
+    {
+      "ordinal": 25,
+      "id": "exceptional_mind",
+      "name": "Exceptional Mind",
+      "tier": "Gold",
+      "collection": "C",
+      "assetPath": "/achievements/v1/exceptional_mind.svg",
+      "sha256": "aee9dcb42f0f14e3"
+    },
+    {
+      "ordinal": 26,
+      "id": "the_perfectionist",
+      "name": "The Perfectionist",
+      "tier": "Gold",
+      "collection": "C",
+      "assetPath": "/achievements/v1/the_perfectionist.svg",
+      "sha256": "5051a4a586834c89"
+    },
+    {
+      "ordinal": 27,
+      "id": "triple_crown",
+      "name": "Triple Crown",
+      "tier": "Gold",
+      "collection": "C",
+      "assetPath": "/achievements/v1/triple_crown.svg",
+      "sha256": "82af53472ff61583"
+    },
+    {
+      "ordinal": 28,
+      "id": "golden_standard",
+      "name": "Golden Standard",
+      "tier": "Platinum",
+      "collection": "C",
+      "assetPath": "/achievements/v1/golden_standard.svg",
+      "sha256": "6c972004d1be8888"
+    },
+    {
+      "ordinal": 29,
+      "id": "exam_veteran",
+      "name": "Exam Veteran",
+      "tier": "Gold",
+      "collection": "C",
+      "assetPath": "/achievements/v1/exam_veteran.svg",
+      "sha256": "174f3b5d52ff7749"
+    },
+    {
+      "ordinal": 30,
+      "id": "hall_of_excellence",
+      "name": "Hall of Excellence",
+      "tier": "Crystal",
+      "collection": "C",
+      "assetPath": "/achievements/v1/hall_of_excellence.svg",
+      "sha256": "1f3b723d4ab00bd5"
+    },
+    {
+      "ordinal": 31,
+      "id": "task_finisher",
+      "name": "Task Finisher",
+      "tier": "Bronze",
+      "collection": "D",
+      "assetPath": "/achievements/v1/task_finisher.svg",
+      "sha256": "c287d4239538b953"
+    },
+    {
+      "ordinal": 32,
+      "id": "on_time",
+      "name": "On Time",
+      "tier": "Bronze",
+      "collection": "D",
+      "assetPath": "/achievements/v1/on_time.svg",
+      "sha256": "28bf7ba66d451e2b"
+    },
+    {
+      "ordinal": 33,
+      "id": "early_bird",
+      "name": "Early Bird",
+      "tier": "Silver",
+      "collection": "D",
+      "assetPath": "/achievements/v1/early_bird.svg",
+      "sha256": "bf54acc416a8e7a2"
+    },
+    {
+      "ordinal": 34,
+      "id": "homework_hero",
+      "name": "Homework Hero",
+      "tier": "Silver",
+      "collection": "D",
+      "assetPath": "/achievements/v1/homework_hero.svg",
+      "sha256": "d0d7c7b94cf167bd"
+    },
+    {
+      "ordinal": 35,
+      "id": "deadline_master",
+      "name": "Deadline Master",
+      "tier": "Gold",
+      "collection": "D",
+      "assetPath": "/achievements/v1/deadline_master.svg",
+      "sha256": "1b1aee6d791b520a"
+    },
+    {
+      "ordinal": 36,
+      "id": "clean_slate",
+      "name": "Clean Slate",
+      "tier": "Bronze",
+      "collection": "D",
+      "assetPath": "/achievements/v1/clean_slate.svg",
+      "sha256": "284698a0a420ed1d"
+    },
+    {
+      "ordinal": 37,
+      "id": "quality_work",
+      "name": "Quality Work",
+      "tier": "Silver",
+      "collection": "D",
+      "assetPath": "/achievements/v1/quality_work.svg",
+      "sha256": "3e1a1d218e11c450"
+    },
+    {
+      "ordinal": 38,
+      "id": "assignment_ace",
+      "name": "Assignment Ace",
+      "tier": "Gold",
+      "collection": "D",
+      "assetPath": "/achievements/v1/assignment_ace.svg",
+      "sha256": "6ec446adad37eb8e"
+    },
+    {
+      "ordinal": 39,
+      "id": "the_reliable",
+      "name": "The Reliable",
+      "tier": "Gold",
+      "collection": "D",
+      "assetPath": "/achievements/v1/the_reliable.svg",
+      "sha256": "17a5b8f12810f2e9"
+    },
+    {
+      "ordinal": 40,
+      "id": "century_club",
+      "name": "Century Club",
+      "tier": "Platinum",
+      "collection": "D",
+      "assetPath": "/achievements/v1/century_club.svg",
+      "sha256": "1a09d0a96f77d951"
+    },
+    {
+      "ordinal": 41,
+      "id": "mathematical_mind",
+      "name": "Mathematical Mind",
+      "tier": "Gold",
+      "collection": "E",
+      "assetPath": "/achievements/v1/mathematical_mind.svg",
+      "sha256": "3a5e7f775b17b1a1"
+    },
+    {
+      "ordinal": 42,
+      "id": "newtons_apprentice",
+      "name": "Newton's Apprentice",
+      "tier": "Gold",
+      "collection": "E",
+      "assetPath": "/achievements/v1/newtons_apprentice.svg",
+      "sha256": "5d47918b696d49a6"
+    },
+    {
+      "ordinal": 43,
+      "id": "the_alchemist",
+      "name": "The Alchemist",
+      "tier": "Gold",
+      "collection": "E",
+      "assetPath": "/achievements/v1/the_alchemist.svg",
+      "sha256": "97bfc15006333fa8"
+    },
+    {
+      "ordinal": 44,
+      "id": "life_scientist",
+      "name": "Life Scientist",
+      "tier": "Gold",
+      "collection": "E",
+      "assetPath": "/achievements/v1/life_scientist.svg",
+      "sha256": "96834dcfe7167add"
+    },
+    {
+      "ordinal": 45,
+      "id": "code_architect",
+      "name": "Code Architect",
+      "tier": "Gold",
+      "collection": "E",
+      "assetPath": "/achievements/v1/code_architect.svg",
+      "sha256": "e7c3ec8a2dba9ed7"
+    },
+    {
+      "ordinal": 46,
+      "id": "wordsmith",
+      "name": "Wordsmith",
+      "tier": "Gold",
+      "collection": "E",
+      "assetPath": "/achievements/v1/wordsmith.svg",
+      "sha256": "2cf4106ae184829c"
+    },
+    {
+      "ordinal": 47,
+      "id": "the_historian",
+      "name": "The Historian",
+      "tier": "Gold",
+      "collection": "E",
+      "assetPath": "/achievements/v1/the_historian.svg",
+      "sha256": "b6e0bc8b579385db"
+    },
+    {
+      "ordinal": 48,
+      "id": "world_explorer",
+      "name": "World Explorer",
+      "tier": "Gold",
+      "collection": "E",
+      "assetPath": "/achievements/v1/world_explorer.svg",
+      "sha256": "fb17f042c5bfe9e1"
+    },
+    {
+      "ordinal": 49,
+      "id": "literary_scholar",
+      "name": "Literary Scholar",
+      "tier": "Gold",
+      "collection": "E",
+      "assetPath": "/achievements/v1/literary_scholar.svg",
+      "sha256": "137727d332bb8207"
+    },
+    {
+      "ordinal": 50,
+      "id": "the_polymath",
+      "name": "The Polymath",
+      "tier": "Crystal",
+      "collection": "E",
+      "assetPath": "/achievements/v1/the_polymath.svg",
+      "sha256": "0b3693cef6a1f117"
+    },
+    {
+      "ordinal": 51,
+      "id": "practice_makes_progress",
+      "name": "Practice Makes Progress",
+      "tier": "Bronze",
+      "collection": "F",
+      "assetPath": "/achievements/v1/practice_makes_progress.svg",
+      "sha256": "7975e391343f347a"
+    },
+    {
+      "ordinal": 52,
+      "id": "problem_solver",
+      "name": "Problem Solver",
+      "tier": "Silver",
+      "collection": "F",
+      "assetPath": "/achievements/v1/problem_solver.svg",
+      "sha256": "ee39b885f297c352"
+    },
+    {
+      "ordinal": 53,
+      "id": "the_analyst",
+      "name": "The Analyst",
+      "tier": "Silver",
+      "collection": "F",
+      "assetPath": "/achievements/v1/the_analyst.svg",
+      "sha256": "08fb59fea6266afa"
+    },
+    {
+      "ordinal": 54,
+      "id": "question_conqueror",
+      "name": "Question Conqueror",
+      "tier": "Gold",
+      "collection": "F",
+      "assetPath": "/achievements/v1/question_conqueror.svg",
+      "sha256": "a7236e921b527c56"
+    },
+    {
+      "ordinal": 55,
+      "id": "millennium_mind",
+      "name": "Millennium Mind",
+      "tier": "Platinum",
+      "collection": "F",
+      "assetPath": "/achievements/v1/millennium_mind.svg",
+      "sha256": "84108fe5fb96663b"
+    },
+    {
+      "ordinal": 56,
+      "id": "sharp_shooter",
+      "name": "Sharp Shooter",
+      "tier": "Silver",
+      "collection": "F",
+      "assetPath": "/achievements/v1/sharp_shooter.svg",
+      "sha256": "3ab1e57ae1eaed52"
+    },
+    {
+      "ordinal": 57,
+      "id": "precision_master",
+      "name": "Precision Master",
+      "tier": "Gold",
+      "collection": "F",
+      "assetPath": "/achievements/v1/precision_master.svg",
+      "sha256": "cf6c32e63e4b0f42"
+    },
+    {
+      "ordinal": 58,
+      "id": "the_strategist",
+      "name": "The Strategist",
+      "tier": "Gold",
+      "collection": "F",
+      "assetPath": "/achievements/v1/the_strategist.svg",
+      "sha256": "87d9776ad425832c"
+    },
+    {
+      "ordinal": 59,
+      "id": "revision_expert",
+      "name": "Revision Expert",
+      "tier": "Silver",
+      "collection": "F",
+      "assetPath": "/achievements/v1/revision_expert.svg",
+      "sha256": "f1bb0d0a4061453e"
+    },
+    {
+      "ordinal": 60,
+      "id": "practice_grandmaster",
+      "name": "Practice Grandmaster",
+      "tier": "Crystal",
+      "collection": "F",
+      "assetPath": "/achievements/v1/practice_grandmaster.svg",
+      "sha256": "8bcc78718e9c970a"
+    },
+    {
+      "ordinal": 61,
+      "id": "the_inquirer",
+      "name": "The Inquirer",
+      "tier": "Bronze",
+      "collection": "G",
+      "assetPath": "/achievements/v1/the_inquirer.svg",
+      "sha256": "401b5228d797f30e"
+    },
+    {
+      "ordinal": 62,
+      "id": "why_and_how",
+      "name": "Why & How",
+      "tier": "Silver",
+      "collection": "G",
+      "assetPath": "/achievements/v1/why_and_how.svg",
+      "sha256": "1eb7aa67d0286ef1"
+    },
+    {
+      "ordinal": 63,
+      "id": "deep_thinker",
+      "name": "Deep Thinker",
+      "tier": "Silver",
+      "collection": "G",
+      "assetPath": "/achievements/v1/deep_thinker.svg",
+      "sha256": "ad5f592bc5f329bd"
+    },
+    {
+      "ordinal": 64,
+      "id": "feynman_apprentice",
+      "name": "Feynman Apprentice",
+      "tier": "Silver",
+      "collection": "G",
+      "assetPath": "/achievements/v1/feynman_apprentice.svg",
+      "sha256": "764ea4eb41788d89"
+    },
+    {
+      "ordinal": 65,
+      "id": "explain_it_simply",
+      "name": "Explain It Simply",
+      "tier": "Silver",
+      "collection": "G",
+      "assetPath": "/achievements/v1/explain_it_simply.svg",
+      "sha256": "bbac19421907c5d7"
+    },
+    {
+      "ordinal": 66,
+      "id": "independent_thinker",
+      "name": "Independent Thinker",
+      "tier": "Gold",
+      "collection": "G",
+      "assetPath": "/achievements/v1/independent_thinker.svg",
+      "sha256": "22ab02b3e3bb6c39"
+    },
+    {
+      "ordinal": 67,
+      "id": "concept_connector",
+      "name": "Concept Connector",
+      "tier": "Gold",
+      "collection": "G",
+      "assetPath": "/achievements/v1/concept_connector.svg",
+      "sha256": "9aef019b2bdfa930"
+    },
+    {
+      "ordinal": 68,
+      "id": "doubt_destroyer",
+      "name": "Doubt Destroyer",
+      "tier": "Gold",
+      "collection": "G",
+      "assetPath": "/achievements/v1/doubt_destroyer.svg",
+      "sha256": "7485662a0ffa2fa1"
+    },
+    {
+      "ordinal": 69,
+      "id": "critical_mind",
+      "name": "Critical Mind",
+      "tier": "Gold",
+      "collection": "G",
+      "assetPath": "/achievements/v1/critical_mind.svg",
+      "sha256": "49088a951c4eb568"
+    },
+    {
+      "ordinal": 70,
+      "id": "intellectual_explorer",
+      "name": "Intellectual Explorer",
+      "tier": "Platinum",
+      "collection": "G",
+      "assetPath": "/achievements/v1/intellectual_explorer.svg",
+      "sha256": "8c33c352c302e3bf"
+    },
+    {
+      "ordinal": 71,
+      "id": "micro_learner",
+      "name": "Micro Learner",
+      "tier": "Bronze",
+      "collection": "H",
+      "assetPath": "/achievements/v1/micro_learner.svg",
+      "sha256": "cd67cdd31e5544c3"
+    },
+    {
+      "ordinal": 72,
+      "id": "concept_collector",
+      "name": "Concept Collector",
+      "tier": "Silver",
+      "collection": "H",
+      "assetPath": "/achievements/v1/concept_collector.svg",
+      "sha256": "3931a686404606cf"
+    },
+    {
+      "ordinal": 73,
+      "id": "visual_scholar",
+      "name": "Visual Scholar",
+      "tier": "Gold",
+      "collection": "H",
+      "assetPath": "/achievements/v1/visual_scholar.svg",
+      "sha256": "e2a8649f192faa27"
+    },
+    {
+      "ordinal": 74,
+      "id": "watch_and_learn",
+      "name": "Watch & Learn",
+      "tier": "Silver",
+      "collection": "H",
+      "assetPath": "/achievements/v1/watch_and_learn.svg",
+      "sha256": "61dd5496234ba4a7"
+    },
+    {
+      "ordinal": 75,
+      "id": "beyond_the_screen",
+      "name": "Beyond the Screen",
+      "tier": "Silver",
+      "collection": "H",
+      "assetPath": "/achievements/v1/beyond_the_screen.svg",
+      "sha256": "3bf5c6440efdf088"
+    },
+    {
+      "ordinal": 76,
+      "id": "chapter_champion",
+      "name": "Chapter Champion",
+      "tier": "Silver",
+      "collection": "H",
+      "assetPath": "/achievements/v1/chapter_champion.svg",
+      "sha256": "216fc8c319d7050d"
+    },
+    {
+      "ordinal": 77,
+      "id": "halfway_there",
+      "name": "Halfway There",
+      "tier": "Silver",
+      "collection": "H",
+      "assetPath": "/achievements/v1/halfway_there.svg",
+      "sha256": "d148eb80a02cc836"
+    },
+    {
+      "ordinal": 78,
+      "id": "syllabus_finisher",
+      "name": "Syllabus Finisher",
+      "tier": "Gold",
+      "collection": "H",
+      "assetPath": "/achievements/v1/syllabus_finisher.svg",
+      "sha256": "9d3d56a644381c2b"
+    },
+    {
+      "ordinal": 79,
+      "id": "revision_scholar",
+      "name": "Revision Scholar",
+      "tier": "Gold",
+      "collection": "H",
+      "assetPath": "/achievements/v1/revision_scholar.svg",
+      "sha256": "80ae24ce7c598da3"
+    },
+    {
+      "ordinal": 80,
+      "id": "knowledge_architect",
+      "name": "Knowledge Architect",
+      "tier": "Platinum",
+      "collection": "H",
+      "assetPath": "/achievements/v1/knowledge_architect.svg",
+      "sha256": "8b6a203951f7f5d7"
+    },
+    {
+      "ordinal": 81,
+      "id": "better_than_yesterday",
+      "name": "Better Than Yesterday",
+      "tier": "Bronze",
+      "collection": "I",
+      "assetPath": "/achievements/v1/better_than_yesterday.svg",
+      "sha256": "285dc447301325cb"
+    },
+    {
+      "ordinal": 82,
+      "id": "rising_above",
+      "name": "Rising Above",
+      "tier": "Silver",
+      "collection": "I",
+      "assetPath": "/achievements/v1/rising_above.svg",
+      "sha256": "7b8b38b45c8dfb69"
+    },
+    {
+      "ordinal": 83,
+      "id": "the_comeback",
+      "name": "The Comeback",
+      "tier": "Silver",
+      "collection": "I",
+      "assetPath": "/achievements/v1/the_comeback.svg",
+      "sha256": "b2582edf7b7e4140"
+    },
+    {
+      "ordinal": 84,
+      "id": "breakthrough",
+      "name": "Breakthrough",
+      "tier": "Gold",
+      "collection": "I",
+      "assetPath": "/achievements/v1/breakthrough.svg",
+      "sha256": "c31149ea8e6caa69"
+    },
+    {
+      "ordinal": 85,
+      "id": "phoenix_rising",
+      "name": "Phoenix Rising",
+      "tier": "Platinum",
+      "collection": "I",
+      "assetPath": "/achievements/v1/phoenix_rising.svg",
+      "sha256": "44287175c242acd2"
+    },
+    {
+      "ordinal": 86,
+      "id": "never_give_up",
+      "name": "Never Give Up",
+      "tier": "Gold",
+      "collection": "I",
+      "assetPath": "/achievements/v1/never_give_up.svg",
+      "sha256": "cf1599375cc3dc7e"
+    },
+    {
+      "ordinal": 87,
+      "id": "personal_best",
+      "name": "Personal Best",
+      "tier": "Silver",
+      "collection": "I",
+      "assetPath": "/achievements/v1/personal_best.svg",
+      "sha256": "fd1b992c7de7424a"
+    },
+    {
+      "ordinal": 88,
+      "id": "upward_journey",
+      "name": "Upward Journey",
+      "tier": "Gold",
+      "collection": "I",
+      "assetPath": "/achievements/v1/upward_journey.svg",
+      "sha256": "647428941acc4d59"
+    },
+    {
+      "ordinal": 89,
+      "id": "transformation",
+      "name": "Transformation",
+      "tier": "Platinum",
+      "collection": "I",
+      "assetPath": "/achievements/v1/transformation.svg",
+      "sha256": "a278179b43a7354b"
+    },
+    {
+      "ordinal": 90,
+      "id": "the_unstoppable",
+      "name": "The Unstoppable",
+      "tier": "Platinum",
+      "collection": "I",
+      "assetPath": "/achievements/v1/the_unstoppable.svg",
+      "sha256": "9b2243f58adcb0db"
+    },
+    {
+      "ordinal": 91,
+      "id": "attendance_star",
+      "name": "Attendance Star",
+      "tier": "Silver",
+      "collection": "J",
+      "assetPath": "/achievements/v1/attendance_star.svg",
+      "sha256": "4be9b895a1b9e62e"
+    },
+    {
+      "ordinal": 92,
+      "id": "the_punctual",
+      "name": "The Punctual",
+      "tier": "Silver",
+      "collection": "J",
+      "assetPath": "/achievements/v1/the_punctual.svg",
+      "sha256": "a39411000c53cf2f"
+    },
+    {
+      "ordinal": 93,
+      "id": "distinguished_scholar",
+      "name": "Distinguished Scholar",
+      "tier": "Gold",
+      "collection": "J",
+      "assetPath": "/achievements/v1/distinguished_scholar.svg",
+      "sha256": "735f7acc5b226a6e"
+    },
+    {
+      "ordinal": 94,
+      "id": "class_laureate",
+      "name": "Class Laureate",
+      "tier": "Gold",
+      "collection": "J",
+      "assetPath": "/achievements/v1/class_laureate.svg",
+      "sha256": "f7388bc8e40cc33a"
+    },
+    {
+      "ordinal": 95,
+      "id": "defending_champion",
+      "name": "Defending Champion",
+      "tier": "Platinum",
+      "collection": "J",
+      "assetPath": "/achievements/v1/defending_champion.svg",
+      "sha256": "6450e444d8d60525"
+    },
+    {
+      "ordinal": 96,
+      "id": "all_rounder",
+      "name": "All-Rounder",
+      "tier": "Platinum",
+      "collection": "J",
+      "assetPath": "/achievements/v1/all_rounder.svg",
+      "sha256": "8c3600d32873d003"
+    },
+    {
+      "ordinal": 97,
+      "id": "order_of_merit",
+      "name": "Order of Merit",
+      "tier": "Gold",
+      "collection": "J",
+      "assetPath": "/achievements/v1/order_of_merit.svg",
+      "sha256": "0932b086fdae4710"
+    },
+    {
+      "ordinal": 98,
+      "id": "order_of_excellence",
+      "name": "Order of Excellence",
+      "tier": "Platinum",
+      "collection": "J",
+      "assetPath": "/achievements/v1/order_of_excellence.svg",
+      "sha256": "8894e24c1730ce78"
+    },
+    {
+      "ordinal": 99,
+      "id": "the_luminary",
+      "name": "The Luminary",
+      "tier": "Crystal",
+      "collection": "J",
+      "assetPath": "/achievements/v1/the_luminary.svg",
+      "sha256": "235b4cecc1648594"
+    },
+    {
+      "ordinal": 100,
+      "id": "modern_learners_legend",
+      "name": "Modern Learners Legend",
+      "tier": "Crystal",
+      "collection": "J",
+      "assetPath": "/achievements/v1/modern_learners_legend.svg",
+      "sha256": "c63e9dba8d605aa6"
+    }
+  ]
+}

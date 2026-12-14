@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_rising_scholar" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E6C7AD"/>
+      <stop offset="48%" stop-color="#B88A65"/>
+      <stop offset="100%" stop-color="#7D593D"/>
+    </linearGradient>
+  </defs>
+  
+        <circle cx="64" cy="64" r="52" fill="#101114" stroke="url(#rim_rising_scholar)" stroke-width="5"/>
+        <circle cx="64" cy="64" r="44" fill="none" stroke="url(#rim_rising_scholar)" stroke-width="1.2" opacity="0.45"/>
+      
+  <path d="M36 92 Q48 102 64 104 Q80 102 92 92" fill="none" stroke="#D4AC8B" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+  <g stroke="#E6C7AD" fill="none" stroke-width="2.6" stroke-linejoin="round">
+    <polygon points="62.5,42.1 69.3,55.5 84.4,55.8 73.7,66.4 78.1,80.9 64.7,74.0 52.3,82.7 54.7,67.7 42.7,58.7 57.6,56.3" fill="#B88A65" fill-opacity="0.18"/>
+    <circle cx="64" cy="64" r="4" fill="#B88A65"/>
+  </g>
+  <circle cx="92.5" cy="45.5" r="1.6" fill="#D4AC8B" opacity="0.65"/>
+</svg>

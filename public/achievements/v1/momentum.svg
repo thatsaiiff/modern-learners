@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_momentum" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E6C7AD"/>
+      <stop offset="48%" stop-color="#B88A65"/>
+      <stop offset="100%" stop-color="#7D593D"/>
+    </linearGradient>
+  </defs>
+  
+        <circle cx="64" cy="64" r="52" fill="#101114" stroke="url(#rim_momentum)" stroke-width="5"/>
+        <circle cx="64" cy="64" r="44" fill="none" stroke="url(#rim_momentum)" stroke-width="1.2" opacity="0.45"/>
+      
+  <circle cx="64" cy="64" r="36" fill="none" stroke="#D4AC8B" stroke-width="1" stroke-dasharray="2 6" opacity="0.55"/>
+  <g stroke="#E6C7AD" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M64 38 C72 48 79 56 79 67 C79 77 72 85 64 85 C56 85 49 77 49 67 C49 59 54 53 58 49 C58 55 62 58 64 58 C65 50 61 44 64 38 Z" fill="#B88A65" fill-opacity="0.2"/>
+      <path d="M64 65 C68 70 68 77 64 80 C60 77 60 70 64 65 Z" fill="#B88A65"/>
+    </g>
+  <circle cx="68.1" cy="30.3" r="1.6" fill="#D4AC8B" opacity="0.65"/>
+</svg>

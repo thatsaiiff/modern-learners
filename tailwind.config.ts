@@ -35,35 +35,35 @@ const config: Config = {
         // active navigation item, and selected states. Nowhere else.
         // Deliberately NOT renamed to `primary-*` — DESIGN.md names it `brand`.
         brand: {
-          50: "#eef2ff",
-          100: "#e0e7ff",
-          200: "#c7d2fe",
-          500: "#6366f1",
-          600: "#4f46e5",
-          700: "#4338ca",
-          950: "#1e1b4b",
+          50: "#f7f6f6",
+          100: "#f1eeee",
+          200: "#e5e0e0",
+          500: "#b1a3a4",
+          600: "#9e8d8e",
+          700: "#8b7778",
+          950: "#372f2f",
         },
 
         // Neutral scale for all text, borders, and muted fills.
         // ink-400 is disabled/decorative content ONLY — never text a user must
         // read (it fails contrast on the light surfaces by design).
         ink: {
-          50: "#f8fafc",
-          100: "#f1f5f9",
-          200: "#e2e8f0",
-          300: "#cbd5e1",
-          400: "#94a3b8",
-          500: "#64748b",
-          700: "#334155",
-          900: "#0f172a",
+          50: "#fafafa",
+          100: "#f6f4f4",
+          200: "#ebe7e7",
+          300: "#d9d3d3",
+          400: "#ad9f9f",
+          500: "#816e6f",
+          700: "#493f3f",
+          900: "#1f1a1a",
         },
 
         // Four explicit layers defining the page's physical structure.
         surface: {
-          page: "#f8fafc",
+          page: "#fafafa",
           raised: "#ffffff",
-          sunken: "#f1f5f9",
-          inverse: "#0f172a",
+          sunken: "#f6f4f4",
+          inverse: "#1f1a1a",
         },
 
         // Semantic families. Each is a bg/fg/border triple: a status
@@ -72,7 +72,7 @@ const config: Config = {
         success: { bg: "#ecfdf5", fg: "#065f46", border: "#a7f3d0" },
         warning: { bg: "#fffbeb", fg: "#92400e", border: "#fde68a" },
         danger: { bg: "#fff1f2", fg: "#9f1239", border: "#fecdd3" },
-        info: { bg: "#eef2ff", fg: "#3730a3", border: "#c7d2fe" },
+        info: { bg: "#f7f6f6", fg: "#726162", border: "#e5e0e0" },
       },
 
       fontFamily: {
@@ -114,11 +114,11 @@ const config: Config = {
       boxShadow: {
         flat: "none",
         // Resting cards and dropdowns sitting on the page.
-        raised: "0 1px 3px 0 rgb(15 23 42 / 0.07), 0 1px 2px -1px rgb(15 23 42 / 0.05)",
+        raised: "0 1px 3px 0 rgb(31 26 26 / 0.07), 0 1px 2px -1px rgb(31 26 26 / 0.05)",
         // Pressed/active state, and the resting state of a primary button.
-        lifted: "0 2px 6px -1px rgb(15 23 42 / 0.12), 0 1px 2px -1px rgb(15 23 42 / 0.06)",
+        lifted: "0 2px 6px -1px rgb(31 26 26 / 0.12), 0 1px 2px -1px rgb(31 26 26 / 0.06)",
         // Modals and drawers only.
-        overlay: "0 25px 50px -12px rgb(15 23 42 / 0.28)",
+        overlay: "0 25px 50px -12px rgb(31 26 26 / 0.28)",
       },
 
       // DESIGN.md section 7: Tailwind's 4px rhythm is unchanged, and exactly two
@@ -145,7 +145,7 @@ const config: Config = {
       // element, in the brand accent. This is the one place the accent is
       // allowed to appear on its own.
       ringColor: {
-        DEFAULT: "#4f46e5",
+        DEFAULT: "#9e8d8e",
       },
       ringOffsetColor: {
         DEFAULT: "#ffffff",

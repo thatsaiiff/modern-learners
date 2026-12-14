@@ -172,3 +172,18 @@ export function sanitizeSecretString(input: string): string {
     .replace(/key=[A-Za-z0-9_\-\.]+/gi, "key=[REDACTED]")
     .replace(/(api[-_]?key["']?\s*[:=]\s*["']?)[A-Za-z0-9_\-\.]+(["']?)/gi, "$1[REDACTED]$2");
 }
+
+export const AI_RATE_LIMIT_USER_MESSAGE =
+  "AI free-tier rate limit reached — wait 30–60s and retry";
+
+export function isRateLimitError(err: unknown): boolean {
+  if (err instanceof AiGatewayRateLimitError) return true;
+  if (!err || typeof err !== "object") return false;
+  const obj = err as { code?: unknown; statusCode?: unknown; message?: unknown };
+  if (obj.code === "RATE_LIMIT_ERROR" || obj.code === "AI_RATE_LIMITED") return true;
+  if (obj.statusCode === 429) return true;
+  const msg = typeof obj.message === "string" ? obj.message : "";
+  return /\b429\b|resource_exhausted|rate[_\s-]?limit|too many requests|quota exceeded/i.test(
+    msg
+  );
+}

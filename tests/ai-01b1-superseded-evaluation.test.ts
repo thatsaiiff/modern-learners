@@ -345,6 +345,33 @@ describe("AI-01I B1 — audit provenance and document ordering", () => {
       .include as { documents: { orderBy: unknown } };
     expect(include.documents.orderBy).toEqual([{ createdAt: "desc" }, { id: "desc" }]);
   });
+
+  it("16: handwritten submission without AI evaluation still permits manual MODIFIED marks and REJECTED", async () => {
+    setFindFirst(null);
+
+    const modified = await review({
+      action: TeacherReviewAction.MODIFIED,
+      officialMarks: 6.5,
+      reason: "Handwritten answer graded manually by teacher",
+    });
+    expect(modified.officialMarks).toBe(6.5);
+    expect(modified.action).toBe(TeacherReviewAction.MODIFIED);
+    expect(evaluateAndCreateResult).toHaveBeenCalledTimes(1);
+
+    vi.clearAllMocks();
+    txClient.teacherEvaluationReview.findFirst.mockResolvedValue(null);
+    setFindFirst(null);
+    setFindUnique(null);
+    setSubmission(submission([{ id: CURRENT_DOC }]));
+
+    const rejected = await review({
+      action: TeacherReviewAction.REJECTED,
+      officialMarks: 0,
+      reason: "Blank upload submitted by student",
+    });
+    expect(rejected.officialMarks).toBe(0);
+    expect(rejected.action).toBe(TeacherReviewAction.REJECTED);
+  });
 });
 
 describe("AI-01I B1 — resolver unit contract", () => {

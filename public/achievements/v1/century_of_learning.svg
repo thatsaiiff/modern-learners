@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_century_of_learning" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F7FA"/>
+      <stop offset="48%" stop-color="#E3E6E9"/>
+      <stop offset="100%" stop-color="#99A0AA"/>
+    </linearGradient>
+  </defs>
+  
+        <polygon points="64,9 97,20 116,49 112,84 89,112 39,112 16,84 12,49 31,20" fill="#101114" stroke="url(#rim_century_of_learning)" stroke-width="4.5" stroke-linejoin="round"/>
+        <polygon points="64,17 92,26 108,51 105,81 84,104 44,104 23,81 20,51 36,26" fill="none" stroke="url(#rim_century_of_learning)" stroke-width="1.2" opacity="0.5" stroke-linejoin="round"/>
+      
+  <circle cx="64" cy="64" r="36" fill="none" stroke="#FFFFFF" stroke-width="1" stroke-dasharray="2 6" opacity="0.55"/>
+  <g stroke="#F4F7FA" fill="none" stroke-width="2.6" stroke-linejoin="round">
+    <polygon points="62.5,42.1 68.4,55.0 82.2,51.7 74.0,63.3 83.8,73.6 69.6,72.3 65.5,85.9 59.6,73.0 45.8,76.3 54.0,64.7 44.2,54.4 58.4,55.7" fill="#E3E6E9" fill-opacity="0.18"/>
+    <circle cx="64" cy="64" r="4" fill="#E3E6E9"/>
+  </g>
+  <circle cx="48.0" cy="34.0" r="1.6" fill="#FFFFFF" opacity="0.65"/>
+</svg>

@@ -82,6 +82,13 @@ export interface ResultDetailsData {
     aiDraftPercentage?: number | null;
     aiCheckedCount?: number;
     pendingReviewCount?: number;
+    aiSuggestionSummary?: {
+      suggestedRawMarks: number;
+      suggestedPercentage: number;
+      difference: number;
+      changedQuestionCount: number;
+      latestEvalAt: string;
+    } | null;
   };
   student: {
     id: string;
@@ -121,6 +128,7 @@ export interface ResultDetailsData {
     correctAnswer?: unknown;
     explanation?: string | null;
     isSubjective?: boolean;
+    submissionId?: string | null;
     subjectiveStatus?: "TEACHER_REVIEWED" | "AI_EVALUATED" | "PENDING_EVALUATION" | null;
     aiProposedMarks?: number | null;
     aiFeedback?: string | null;
@@ -128,6 +136,20 @@ export interface ResultDetailsData {
     teacherFeedback?: string | null;
     reviewAction?: string | null;
     markingCriteria?: Array<{ id: string; title: string; maxMarks: number }> | null;
+  }>;
+  appeals?: Array<{
+    id: string;
+    submissionId: string | null;
+    examQuestionId: string | null;
+    questionNumber: number | null;
+    reason: string;
+    status: "PENDING" | "APPROVED" | "REJECTED";
+    previousMarks: number | null;
+    adjustedMarks: number | null;
+    reviewComment: string | null;
+    requestedAt: Date | string;
+    reviewedAt: Date | string | null;
+    reviewerName?: string | null;
   }>;
 }
 
@@ -481,9 +503,9 @@ export async function evaluateAndCreateResult(
 
   }
 
-  // Floor raw marks at 0 unless negative marks are allowed to go below 0
-  const finalRawMarks = Math.max(0, parseFloat(rawMarks.toFixed(2)));
+  // Floor raw marks at 0 and cap at finalMaxMarks so rawMarks never exceeds maximumMarks
   const finalMaxMarks = Math.max(1, parseFloat(maximumMarks.toFixed(2)));
+  const finalRawMarks = Math.min(finalMaxMarks, Math.max(0, parseFloat(rawMarks.toFixed(2))));
   const percentage = parseFloat(((finalRawMarks / finalMaxMarks) * 100).toFixed(2));
 
   const { grade, performanceLabel } = determineGrade(percentage, exam.gradingRules);
@@ -541,6 +563,21 @@ export async function evaluateAndCreateResult(
     },
     db
   );
+
+  // Send interlinked WhatsApp & Email test result update when official result is published
+  if (isOfficial) {
+    Promise.resolve()
+      .then(async () => {
+        const { queueInterlinkedStudentAlert } = await import("./notification.service");
+        await queueInterlinkedStudentAlert({
+          studentId: attempt.studentId,
+          eventKey: `result:published:${result.id}:${finalRawMarks}`,
+          subject: `Test Result Ready: ${attempt.exam?.title || "Exam"} (${percentage}%)`,
+          message: `Test Score: ${finalRawMarks}/${finalMaxMarks} (${percentage}% • ${grade}, ${passed ? "PASSED" : "NEEDS FOCUS"}). Check your achieved areas & feedback on https://modernlearns.vercel.app/student/results/${result.id}`,
+        });
+      })
+      .catch(() => {});
+  }
 
   return result;
 }
@@ -618,6 +655,9 @@ export async function getResultDetails(
   let aiCheckedCount = 0;
   let pendingReviewCount = 0;
   let draftMarksAccumulator = 0;
+  let suggestedMarksAccumulator = 0;
+  let changedSuggestionCount = 0;
+  let latestSuggestionEvalMs = 0;
 
   const questionBreakdown = attempt.attemptQuestions.map((aq, idx) => {
     const aqSnap = aq.questionSnapshot as unknown as RawSnapshotData;
@@ -663,19 +703,39 @@ export async function getResultDetails(
     }
 
     const marksAwarded = ans?.marksAwarded || 0;
-    const effectiveSubjectiveDraft =
+    const currentOfficialSubjective =
       latestReview
         ? latestReview.action === TeacherReviewAction.REJECTED
           ? 0
           : latestReview.officialMarks
+        : marksAwarded;
+    const effectiveSubjectiveDraft =
+      latestReview
+        ? currentOfficialSubjective
         : latestAiEval
           ? latestAiEval.proposedMarks
           : marksAwarded;
 
     if (isSubjective) {
       draftMarksAccumulator += effectiveSubjectiveDraft;
+      const aiEvalTime = latestAiEval?.createdAt ? new Date(latestAiEval.createdAt).getTime() : 0;
+      const reviewTime = latestReview?.reviewedAt ? new Date(latestReview.reviewedAt).getTime() : 0;
+      const hasNewerAiSuggestion =
+        Boolean(latestAiEval) &&
+        (!latestReview || aiEvalTime > reviewTime) &&
+        Math.abs((latestAiEval?.proposedMarks ?? 0) - currentOfficialSubjective) > 0.001;
+      if (hasNewerAiSuggestion && latestAiEval) {
+        suggestedMarksAccumulator += latestAiEval.proposedMarks;
+        changedSuggestionCount += 1;
+        if (aiEvalTime > latestSuggestionEvalMs) {
+          latestSuggestionEvalMs = aiEvalTime;
+        }
+      } else {
+        suggestedMarksAccumulator += currentOfficialSubjective;
+      }
     } else {
       draftMarksAccumulator += marksAwarded;
+      suggestedMarksAccumulator += marksAwarded;
     }
 
     const isCorrect = !!ans?.isCorrect;
@@ -714,6 +774,7 @@ export async function getResultDetails(
       correctAnswer: !actor.isAdmin && isSubjective && !result.isOfficial ? undefined : snap?.correctAnswer,
       explanation: !actor.isAdmin && isSubjective && !result.isOfficial ? null : snap?.explanation || null,
       isSubjective,
+      submissionId: submission?.id ?? null,
       subjectiveStatus,
       aiProposedMarks: latestAiEval ? latestAiEval.proposedMarks : null,
       aiFeedback: latestAiEval?.positiveFeedback ?? null,
@@ -746,6 +807,39 @@ export async function getResultDetails(
       ? parseFloat(((aiDraftRawMarks / Math.max(1, result.maximumMarks)) * 100).toFixed(2))
       : null;
 
+  let aiSuggestionSummary: ResultDetailsData["result"]["aiSuggestionSummary"] = null;
+  if (
+    result.isOfficial &&
+    result.status === ResultStatus.ACTIVE &&
+    changedSuggestionCount > 0 &&
+    latestSuggestionEvalMs > 0
+  ) {
+    const suggestedRawMarks = Math.min(
+      result.maximumMarks,
+      Math.max(0, parseFloat(suggestedMarksAccumulator.toFixed(2)))
+    );
+    const suggestedPercentage = parseFloat(
+      ((suggestedRawMarks / Math.max(1, result.maximumMarks)) * 100).toFixed(2)
+    );
+    const difference = parseFloat((suggestedRawMarks - result.rawMarks).toFixed(2));
+    aiSuggestionSummary = {
+      suggestedRawMarks,
+      suggestedPercentage,
+      difference,
+      changedQuestionCount: changedSuggestionCount,
+      latestEvalAt: new Date(latestSuggestionEvalMs).toISOString(),
+    };
+  }
+
+  const rawAppeals =
+    typeof prisma.evaluationAppeal?.findMany === "function"
+      ? await prisma.evaluationAppeal.findMany({
+          where: { resultId: result.id },
+          include: { reviewer: { select: { name: true } } },
+          orderBy: { requestedAt: "desc" },
+        })
+      : [];
+
   return {
     result: {
       id: result.id,
@@ -772,6 +866,7 @@ export async function getResultDetails(
       aiDraftPercentage,
       aiCheckedCount,
       pendingReviewCount,
+      aiSuggestionSummary,
     },
     student: {
       id: student.id,
@@ -806,6 +901,20 @@ export async function getResultDetails(
       weakTopics,
     },
     questions: questionBreakdown,
+    appeals: rawAppeals.map((a) => ({
+      id: a.id,
+      submissionId: a.submissionId,
+      examQuestionId: a.examQuestionId,
+      questionNumber: a.questionNumber,
+      reason: a.reason,
+      status: a.status,
+      previousMarks: a.previousMarks,
+      adjustedMarks: a.adjustedMarks,
+      reviewComment: a.reviewComment,
+      requestedAt: a.requestedAt,
+      reviewedAt: a.reviewedAt,
+      reviewerName: a.reviewer?.name ?? null,
+    })),
   };
 }
 
@@ -873,12 +982,59 @@ export async function correctResultMarks(
         grade,
         performanceLabel,
         passed,
+        isOfficial: true,
         status: ResultStatus.ACTIVE,
         correctionReason: reason.trim(),
         correctedAt: new Date(),
         correctedBy: actor.userId,
       },
     });
+
+    // Finalize any unreviewed subjective submissions so this result leaves Pending Review
+    const txWithSubs = tx as unknown as {
+      subjectiveSubmission?: {
+        findMany?: typeof prisma.subjectiveSubmission.findMany;
+      };
+      teacherEvaluationReview?: {
+        create?: typeof prisma.teacherEvaluationReview.create;
+      };
+    };
+    if (
+      typeof txWithSubs.subjectiveSubmission?.findMany === "function" &&
+      typeof txWithSubs.teacherEvaluationReview?.create === "function"
+    ) {
+      const unreviewedSubs = await txWithSubs.subjectiveSubmission.findMany({
+        where: {
+          attemptId: existingResult.attemptId,
+          teacherReviews: {
+            none: {
+              action: { in: [TeacherReviewAction.APPROVED, TeacherReviewAction.MODIFIED] },
+            },
+          },
+        },
+        include: {
+          examQuestion: { select: { marks: true } },
+          question: { select: { defaultMarks: true } },
+          aiEvaluations: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true } },
+        },
+      });
+      for (const sub of unreviewedSubs) {
+        const subMaxMarks = sub.examQuestion?.marks ?? sub.question?.defaultMarks ?? 1;
+        await txWithSubs.teacherEvaluationReview.create({
+          data: {
+            submissionId: sub.id,
+            aiEvaluationId: sub.aiEvaluations[0]?.id ?? null,
+            reviewerId: actor.userId,
+            action: TeacherReviewAction.APPROVED,
+            officialMarks: 0,
+            maxMarks: Math.max(0.5, subMaxMarks),
+            marksModified: false,
+            scoreDelta: 0,
+            teacherNotes: `Finalized via administrative mark correction: ${reason.trim()}`,
+          },
+        });
+      }
+    }
 
     await logAudit(
       {

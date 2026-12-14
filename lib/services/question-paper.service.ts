@@ -206,7 +206,7 @@ export async function createQuestionPaper(
     );
 
     return paper;
-  });
+  }, { maxWait: 10000, timeout: 30000 });
 }
 
 /**
@@ -529,5 +529,5 @@ export async function createExamFromPaper(
     );
 
     return exam;
-  });
+  }, { maxWait: 10000, timeout: 30000 });
 }

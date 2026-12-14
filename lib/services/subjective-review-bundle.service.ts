@@ -67,6 +67,7 @@ export interface SubjectiveReviewBundle {
     reviewedAt: Date | string | null;
   } | null;
   reviewable: boolean;
+  manualReviewable: boolean;
   reviewBlockReason: string | null;
 }
 
@@ -220,6 +221,9 @@ export async function getSubjectiveReviewBundle(
     reviewBlockReason = null;
   }
 
+  // Teachers can manually award MODIFIED marks or REJECT whenever linked & unreviewed
+  const manualReviewable = submission.examQuestionId != null && review == null;
+
   return {
     submission: {
       id: submission.id,
@@ -262,6 +266,7 @@ export async function getSubjectiveReviewBundle(
         }
       : null,
     reviewable,
+    manualReviewable,
     reviewBlockReason,
   };
 }

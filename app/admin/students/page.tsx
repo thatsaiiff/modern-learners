@@ -2,28 +2,28 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import {
-  Users,
-  UserPlus,
-  Search,
-  KeyRound,
-  Eye,
-  Pencil,
-  GraduationCap,
-  ChevronLeft,
-  ChevronRight,
-  ShieldAlert,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Users, UserPlus, GraduationCap, Wallet } from "lucide-react";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { AddStudentModal } from "@/components/admin/add-student-modal";
 import { ResetPinModal } from "@/components/admin/reset-pin-modal";
 import { EditStudentModal } from "@/components/admin/edit-student-modal";
+import {
+  AdminProfileRequestsPanel,
+  AdminWhatsAppWorkspace,
+  useStudentOpsData,
+} from "@/components/admin/admin-profile-and-reminders";
+import {
+  AdminFilterToolbar,
+  AdminPageHeader,
+  AdminPaginationFooter,
+  AdminRecordActionMenu,
+  AdminStatusPill,
+  AdminTabs,
+} from "@/components/admin/v3-ui";
 
 interface StudentItem {
   id: string;
@@ -38,23 +38,39 @@ interface StudentItem {
   classNumber: number | null;
   sessionName: string;
   enrollmentId: string | null;
+  monthlyFeeAmount?: number | null;
+  feeCurrency?: string;
+  feesActive?: boolean;
+  feeNotes?: string | null;
+  feeStartDate?: string | null;
+}
+
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "ST";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export default function StudentsManagementPage() {
   const toast = useToast();
+  const [activeTab, setActiveTab] = useState<"directory" | "requests" | "messaging">("directory");
+  const ops = useStudentOpsData();
+
   const [students, setStudents] = useState<StudentItem[]>([]);
   const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 20, totalPages: 1 });
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [isLoading, setIsLoading] = useState(true);
-  /** Load failure, surfaced rather than swallowed into the console. */
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Modals
+  // Modals & confirmation dialogs
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [resetPinStudent, setResetPinStudent] = useState<{ id: string; name: string } | null>(null);
   const [editStudent, setEditStudent] = useState<StudentItem | null>(null);
+  const [statusTarget, setStatusTarget] = useState<StudentItem | null>(null);
+  const [togglingStatus, setTogglingStatus] = useState(false);
 
   const fetchStudents = useCallback(async (page = 1) => {
     try {
@@ -87,22 +103,17 @@ export default function StudentsManagementPage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchStudents(1);
-    }, 300);
+      void fetchStudents(1);
+    }, 250);
     return () => clearTimeout(timer);
   }, [fetchStudents]);
 
-  const toggleStudentStatus = async (student: StudentItem) => {
-    const nextStatus = student.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
-    const confirmMsg =
-      nextStatus === "INACTIVE"
-        ? `Are you sure you want to deactivate ${student.name}? Deactivated students cannot login to write exams.`
-        : `Reactivate ${student.name}?`;
-
-    if (!confirm(confirmMsg)) return;
-
+  const confirmStatusToggle = async () => {
+    if (!statusTarget) return;
+    const nextStatus = statusTarget.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+    setTogglingStatus(true);
     try {
-      const res = await fetch(`/api/students/${student.id}`, {
+      const res = await fetch(`/api/students/${statusTarget.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: nextStatus }),
@@ -111,305 +122,383 @@ export default function StudentsManagementPage() {
       if (!res.ok || !data.success) {
         throw new Error(data.error || "Could not update the student status.");
       }
-      toast.success("Status updated", "The change is saved.");
+      toast.success("Status updated", `${statusTarget.name} marked ${nextStatus.toLowerCase()}.`);
+      setStatusTarget(null);
       await fetchStudents(pagination.page);
     } catch (err) {
-      // A status toggle that fails silently is a trap: the row still shows the old
-      // status with no indication that nothing happened.
       toast.error(
         "Could not update status",
-        err instanceof Error ? err.message : "Please try again."
+        err instanceof Error ? err.message : "Please try again.",
       );
+    } finally {
+      setTogglingStatus(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-title-lg font-extrabold text-ink-900 tracking-tight flex items-center">
-            <Users className="h-6 w-6 mr-2 text-brand-600" />
-            Student Management
-          </h2>
-          <p className="text-body-sm sm:text-body text-ink-500 mt-1">
-            Enrolled students across Class 6–10 with permanent IDs and academic roll numbers
-          </p>
-        </div>
-
-        <div className="flex items-center space-x-2">
-          <Link href="/admin/students/promotion">
-            <Button variant="outline" size="sm" className="space-x-1.5">
-              <GraduationCap className="h-4 w-4 text-brand-600" />
-              <span>Promotion & Rollback</span>
-            </Button>
-          </Link>
-          <Button size="sm" onClick={() => setIsAddOpen(true)} className="space-x-1.5">
-            <UserPlus className="h-4 w-4" />
-            <span>Add Student</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* Filter and Search Bar */}
-      <Card>
-        <CardContent className="p-4 flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-ink-400" />
-            <input
-              type="text"
-              placeholder="Search by name, roll number (e.g. 08-2627-001) or ID..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-11 pl-10 pr-4 rounded-base border border-ink-300 text-body focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
-            />
-          </div>
-
-          <div className="flex gap-2">
-            <select
-              value={classFilter}
-              onChange={(e) => setClassFilter(e.target.value)}
-              className="h-11 rounded-base border border-ink-300 bg-surface-raised px-3 text-body text-ink-700 focus:border-brand-600 focus:outline-none"
+    <div className="space-y-5">
+      {/* V4 Header (Figma 27-2 / 27-367) */}
+      <AdminPageHeader
+        title="Students"
+        subtitle="Manage enrollment, profile approvals, and WhatsApp student communication."
+        primaryAction={
+          <button
+            type="button"
+            onClick={() => setIsAddOpen(true)}
+            className="ml-adm-btn-primary inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 px-4 text-[13px]"
+          >
+            <UserPlus className="h-4 w-4" aria-hidden="true" />
+            <span>Add student</span>
+          </button>
+        }
+        secondaryAction={
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <Link
+              href="/admin/students/promotion"
+              className="ml-adm-btn-secondary inline-flex min-h-[44px] flex-1 sm:flex-none items-center justify-center gap-1.5 px-3.5 text-[12px]"
             >
-              <option value="all">All Classes</option>
-              <option value="6">Class 6</option>
-              <option value="7">Class 7</option>
-              <option value="8">Class 8</option>
-              <option value="9">Class 9</option>
-              <option value="10">Class 10</option>
-            </select>
-
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-11 rounded-base border border-ink-300 bg-surface-raised px-3 text-body text-ink-700 focus:border-brand-600 focus:outline-none"
+              <GraduationCap className="h-3.5 w-3.5 text-[var(--adm-gold)]" aria-hidden="true" />
+              <span>Promotion</span>
+            </Link>
+            <Link
+              href="/admin/fees"
+              className="ml-adm-btn-secondary inline-flex min-h-[44px] flex-1 sm:flex-none items-center justify-center gap-1.5 px-3.5 text-[12px]"
             >
-              <option value="all">All Statuses</option>
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
-            </select>
+              <Wallet className="h-3.5 w-3.5 text-[var(--adm-gold)]" aria-hidden="true" />
+              <span>Fees</span>
+            </Link>
           </div>
-        </CardContent>
-      </Card>
+        }
+      />
 
-      {/* Students List — Hybrid Desktop Table & Mobile Touch Cards */}
-      <Card>
-        <CardHeader className="p-4 sm:p-5 border-b border-ink-100 flex flex-row items-center justify-between">
-          <CardTitle className="text-body font-bold text-ink-900">
-            Total Students: <span className="tabular-nums">{pagination.total}</span>
-          </CardTitle>
-          {pagination.total > 0 && (
-            <span className="text-body-sm text-ink-400 tabular-nums font-medium">
-              Page {pagination.page} of {pagination.totalPages}
-            </span>
-          )}
-        </CardHeader>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <LoadingState label="Loading students list..." className="py-12" />
-          ) : loadError ? (
-            <ErrorState
-              title="Could not load students"
-              description={loadError}
-              onRetry={() => void fetchStudents(1)}
-              retryLabel="Retry"
-            />
-          ) : students.length === 0 ? (
-            <EmptyState
-              icon={<Users className="h-6 w-6 text-ink-300" aria-hidden="true" />}
-              title="No students found"
-              description="Add your first student to begin managing tuition classes."
-            />
-          ) : (
-            <>
-              {/* Mobile Touch Cards (< md) */}
-              <div className="md:hidden divide-y divide-ink-100">
-                {students.map((student) => (
-                  <div key={student.id} className="p-4 space-y-3 hover:bg-surface-sunken/70 transition">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-0.5 min-w-0 flex-1">
-                        <div className="flex items-center space-x-2">
-                          <h4 className="font-bold text-body text-ink-900 truncate">{student.name}</h4>
-                          {student.status === "ACTIVE" ? (
-                            <Badge variant="success">Active</Badge>
-                          ) : (
-                            <Badge variant="danger">Inactive</Badge>
-                          )}
-                        </div>
-                        <p className="text-body-sm text-ink-500 font-mono tabular-nums">
-                          ID: <span className="text-brand-600 font-bold">{student.studentCode}</span> • Roll: {student.rollNumber}
-                        </p>
-                        <p className="text-body-sm text-ink-400">
-                          {student.className} • Session {student.sessionName}
-                        </p>
-                      </div>
-                    </div>
+      {/* Separated V4 Workspace Tabs */}
+      <AdminTabs
+        activeId={activeTab}
+        onChange={(id) => setActiveTab(id as typeof activeTab)}
+        tabs={[
+          { id: "directory", label: "Directory", count: pagination.total },
+          { id: "requests", label: "Requests", count: ops.requests.length },
+          { id: "messaging", label: "Messaging", count: ops.waLogs.length },
+        ]}
+      />
 
-                    {/* Action Buttons with 44px min touch targets */}
-                    <div className="flex items-center justify-end space-x-1.5 pt-1 border-t border-ink-100">
-                      <Link href={`/admin/students/${student.id}`}>
-                        <Button size="sm" variant="outline" className="h-9 px-3 text-body-sm space-x-1">
-                          <Eye className="h-3.5 w-3.5 text-brand-600" />
-                          <span>Profile</span>
-                        </Button>
-                      </Link>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setEditStudent(student)}
-                        className="h-9 px-3 text-body-sm space-x-1"
-                      >
-                        <Pencil className="h-3.5 w-3.5 text-brand-600" />
-                        <span>Edit</span>
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setResetPinStudent({ id: student.id, name: student.name })}
-                        className="h-9 px-2.5 text-body-sm text-warning-fg"
-                        title="Reset PIN"
-                      >
-                        <KeyRound className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => toggleStudentStatus(student)}
-                        className={`h-9 px-2.5 text-body-sm ${
-                          student.status === "ACTIVE"
-                            ? "text-danger-fg hover:bg-danger-bg"
-                            : "text-success-fg hover:bg-success-bg"
-                        }`}
-                        title={student.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                      >
-                        <ShieldAlert className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+      {activeTab === "directory" && (
+        <div className="space-y-4">
+          <AdminFilterToolbar
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search name, roll number or ID..."
+            selects={[
+              {
+                id: "class",
+                label: "Class",
+                value: classFilter,
+                onChange: setClassFilter,
+                options: [
+                  { value: "all", label: "All classes" },
+                  { value: "6", label: "Class 6" },
+                  { value: "7", label: "Class 7" },
+                  { value: "8", label: "Class 8" },
+                  { value: "9", label: "Class 9" },
+                  { value: "10", label: "Class 10" },
+                ],
+              },
+              {
+                id: "status",
+                label: "Status",
+                value: statusFilter,
+                onChange: setStatusFilter,
+                options: [
+                  { value: "all", label: "All statuses" },
+                  { value: "ACTIVE", label: "Active" },
+                  { value: "INACTIVE", label: "Inactive" },
+                ],
+              },
+            ]}
+            summaryText={`${classFilter === "all" ? "All classes" : `Class ${classFilter}`} · ${statusFilter === "all" ? "All statuses" : statusFilter.toLowerCase()} (${pagination.total} students)`}
+            onReset={() => {
+              setSearch("");
+              setClassFilter("all");
+              setStatusFilter("all");
+            }}
+          />
 
-              {/* Desktop Table View (>= md) */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left text-body-sm sm:text-body text-ink-500">
-                  <thead className="bg-surface-sunken text-body-sm font-bold text-ink-500 uppercase tracking-wider border-b border-ink-200">
-                    <tr>
-                      <th scope="col" className="px-4 py-3.5">Student ID</th>
-                      <th scope="col" className="px-4 py-3.5">Student Name</th>
-                      <th scope="col" className="px-4 py-3.5">Roll Number</th>
-                      <th scope="col" className="px-4 py-3.5">Class</th>
-                      <th scope="col" className="px-4 py-3.5">Session</th>
-                      <th scope="col" className="px-4 py-3.5">Status</th>
-                      <th scope="col" className="px-4 py-3.5 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-ink-100">
-                    {students.map((student) => (
-                      <tr key={student.id} className="hover:bg-surface-sunken/70 transition">
-                        <td className="px-4 py-3.5 font-mono text-body-sm font-bold text-brand-700 tabular-nums">
-                          {student.studentCode}
-                        </td>
-                        <td className="px-4 py-3.5 font-bold text-ink-900">{student.name}</td>
-                        <td className="px-4 py-3.5 font-mono text-body-sm font-medium text-ink-700 tabular-nums">
-                          {student.rollNumber}
-                        </td>
-                        <td className="px-4 py-3.5 font-medium text-ink-900">{student.className}</td>
-                        <td className="px-4 py-3.5 text-body-sm text-ink-500">{student.sessionName}</td>
-                        <td className="px-4 py-3.5">
-                          {student.status === "ACTIVE" ? (
-                            <Badge variant="success">Active</Badge>
-                          ) : (
-                            <Badge variant="danger">Inactive</Badge>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5 text-right space-x-1">
-                          <Link href={`/admin/students/${student.id}`}>
-                            <button aria-label="View Full Profile & History"
-                              title="View Full Profile & History"
-                              className="p-2 rounded-base text-ink-500 hover:text-brand-600 hover:bg-brand-50 transition min-h-11 min-w-11"
-                            >
-                              <Eye className="h-4 w-4" />
-                            </button>
-                          </Link>
-                          <button
-                            onClick={() => setEditStudent(student)}
-                            title="Edit Student Name"
-                            className="p-2 rounded-base text-ink-500 hover:text-brand-600 hover:bg-brand-50 transition min-h-11 min-w-11"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button
-                            onClick={() =>
-                              setResetPinStudent({ id: student.id, name: student.name })
-                            }
-                            title="Reset PIN"
-                            className="p-2 rounded-base text-ink-500 hover:text-warning-fg hover:bg-warning-bg transition min-h-11 min-w-11"
-                          >
-                            <KeyRound className="h-4 w-4" />
-                          </button>
-                          <button
-                            onClick={() => toggleStudentStatus(student)}
-                            title={
-                              student.status === "ACTIVE"
-                                ? "Deactivate Student"
-                                : "Reactivate Student"
-                            }
-                            className={`p-2 rounded-base transition min-h-11 min-w-11 ${
-                              student.status === "ACTIVE"
-                                ? "text-ink-400 hover:text-danger-fg hover:bg-danger-bg"
-                                : "text-success-fg hover:bg-success-bg"
-                            }`}
-                          >
-                            <ShieldAlert className="h-4 w-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-
-          {/* Pagination Controls */}
-          {pagination.totalPages > 1 && (
-            <div className="p-4 border-t border-ink-100 flex items-center justify-between">
-              <span className="text-body-sm text-ink-500">
-                Showing {(pagination.page - 1) * pagination.limit + 1} to{" "}
-                {Math.min(pagination.page * pagination.limit, pagination.total)} of{" "}
-                {pagination.total} students
+          <div className="ml-adm-card overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[var(--adm-divider)] px-4 py-3">
+              <span className="text-[13px] font-bold text-[var(--adm-ink)] tabular-nums">
+                {pagination.total} student{pagination.total === 1 ? "" : "s"}
               </span>
-              <div className="flex space-x-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={pagination.page <= 1}
-                  onClick={() => fetchStudents(pagination.page - 1)}
-                >
-                  <ChevronLeft className="h-4 w-4 mr-1" /> Prev
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={pagination.page >= pagination.totalPages}
-                  onClick={() => fetchStudents(pagination.page + 1)}
-                >
-                  Next <ChevronRight className="h-4 w-4 ml-1" />
-                </Button>
-              </div>
+              {pagination.total > 0 && (
+                <span className="text-[12px] text-[var(--adm-muted)] tabular-nums">
+                  Page {pagination.page} of {pagination.totalPages}
+                </span>
+              )}
             </div>
-          )}
-        </CardContent>
-      </Card>
 
-      {/* Add Student Modal */}
+            {isLoading ? (
+              <LoadingState label="Loading students list..." className="py-12" />
+            ) : loadError ? (
+              <ErrorState
+                title="Could not load students"
+                description={loadError}
+                onRetry={() => void fetchStudents(1)}
+                retryLabel="Retry"
+              />
+            ) : students.length === 0 ? (
+              <EmptyState
+                icon={<Users className="h-6 w-6 text-[var(--adm-muted)]" aria-hidden="true" />}
+                title="No students found"
+                description="Add your first student or adjust the active directory filters."
+              />
+            ) : (
+              <>
+                {/* Desktop Directory Table (Figma 27-2) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-[13px]">
+                    <thead className="ml-adm-table-head text-[11px] font-semibold uppercase tracking-[0.08em]">
+                      <tr>
+                        <th scope="col" className="px-4 py-3">Student</th>
+                        <th scope="col" className="px-4 py-3">ID / Roll</th>
+                        <th scope="col" className="px-4 py-3">Class</th>
+                        <th scope="col" className="px-4 py-3">Monthly fee</th>
+                        <th scope="col" className="px-4 py-3">Status</th>
+                        <th scope="col" className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {students.map((student) => (
+                        <tr key={student.id} className="ml-adm-row">
+                          <td className="px-4 py-3">
+                            <Link
+                              href={`/admin/students/${student.id}`}
+                              className="flex items-center gap-3 group"
+                            >
+                              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--adm-gold-border)] bg-[var(--adm-gold-soft)] text-[11px] font-bold text-[var(--adm-gold)]">
+                                {initialsFromName(student.name)}
+                              </span>
+                              <div className="min-w-0">
+                                <span className="font-semibold text-[var(--adm-ink)] group-hover:text-[var(--adm-gold)] block truncate">
+                                  {student.name}
+                                </span>
+                                <span className="text-[11px] text-[var(--adm-muted)]">
+                                  Session {student.sessionName}
+                                </span>
+                              </div>
+                            </Link>
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[12px] tabular-nums">
+                            <span className="font-semibold text-[var(--adm-gold)] block">
+                              {student.studentCode}
+                            </span>
+                            <span className="text-[11px] text-[var(--adm-muted)]">
+                              {student.rollNumber}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-[var(--adm-ink)]">{student.className}</td>
+                          <td className="px-4 py-3 font-semibold text-[var(--adm-ink)] tabular-nums">
+                            {student.monthlyFeeAmount != null ? (
+                              <>
+                                ₹{student.monthlyFeeAmount.toLocaleString("en-IN")}
+                                {student.feesActive === false && (
+                                  <span className="ml-1 text-[11px] text-[var(--adm-muted)]">(Paused)</span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="text-[var(--adm-muted)] font-normal">Not set</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <AdminStatusPill tone={student.status === "ACTIVE" ? "success" : "danger"}>
+                              {student.status === "ACTIVE" ? "Active" : "Inactive"}
+                            </AdminStatusPill>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <AdminRecordActionMenu
+                              contextTitle={student.name}
+                              contextSubtitle={`${student.className} · ${student.studentCode} · ${student.rollNumber}`}
+                              actions={[
+                                {
+                                  id: "profile",
+                                  label: "Open full profile",
+                                  href: `/admin/students/${student.id}`,
+                                },
+                                {
+                                  id: "syllabus",
+                                  label: "Track syllabus",
+                                  href: `/admin/syllabus?studentId=${student.id}`,
+                                },
+                                {
+                                  id: "edit",
+                                  label: "Edit student & fee",
+                                  onClick: () => setEditStudent(student),
+                                },
+                                {
+                                  id: "pin",
+                                  label: "Reset login PIN",
+                                  onClick: () => setResetPinStudent({ id: student.id, name: student.name }),
+                                },
+                                {
+                                  id: "toggle-status",
+                                  label: student.status === "ACTIVE" ? "Deactivate account" : "Reactivate account",
+                                  destructive: student.status === "ACTIVE",
+                                  onClick: () => setStatusTarget(student),
+                                },
+                              ]}
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Vertical Directory Cards (Figma 27-367) */}
+                <div className="md:hidden divide-y divide-[var(--adm-divider)]">
+                  {students.map((student) => (
+                    <div key={student.id} className="p-4 flex items-start justify-between gap-3">
+                      <Link href={`/admin/students/${student.id}`} className="flex items-start gap-3 min-w-0 flex-1">
+                        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--adm-gold-border)] bg-[var(--adm-gold-soft)] text-[11px] font-bold text-[var(--adm-gold)] mt-0.5">
+                          {initialsFromName(student.name)}
+                        </span>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-[14px] font-semibold text-[var(--adm-ink)] truncate">
+                              {student.name}
+                            </p>
+                            <AdminStatusPill tone={student.status === "ACTIVE" ? "success" : "danger"}>
+                              {student.status === "ACTIVE" ? "Active" : "Inactive"}
+                            </AdminStatusPill>
+                          </div>
+                          <p className="text-[12px] text-[var(--adm-muted)]">
+                            {student.className} ·{" "}
+                            <span className="font-semibold text-[var(--adm-ink)] tabular-nums">
+                              {student.monthlyFeeAmount != null
+                                ? `₹${student.monthlyFeeAmount.toLocaleString("en-IN")}`
+                                : "Fee unset"}
+                            </span>
+                          </p>
+                          <p className="text-[11px] font-mono text-[var(--adm-muted)] tabular-nums">
+                            {student.studentCode} · {student.rollNumber}
+                          </p>
+                        </div>
+                      </Link>
+                      <AdminRecordActionMenu
+                        contextTitle={student.name}
+                        contextSubtitle={`${student.className} · ${student.studentCode}`}
+                        actions={[
+                          {
+                            id: "profile",
+                            label: "Open full profile",
+                            href: `/admin/students/${student.id}`,
+                          },
+                          {
+                            id: "syllabus",
+                            label: "Track syllabus",
+                            href: `/admin/syllabus?studentId=${student.id}`,
+                          },
+                          {
+                            id: "edit",
+                            label: "Edit student & fee",
+                            onClick: () => setEditStudent(student),
+                          },
+                          {
+                            id: "pin",
+                            label: "Reset login PIN",
+                            onClick: () => setResetPinStudent({ id: student.id, name: student.name }),
+                          },
+                          {
+                            id: "toggle-status",
+                            label: student.status === "ACTIVE" ? "Deactivate account" : "Reactivate account",
+                            destructive: student.status === "ACTIVE",
+                            onClick: () => setStatusTarget(student),
+                          },
+                        ]}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            <AdminPaginationFooter
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              totalItems={pagination.total}
+              limit={pagination.limit}
+              onPageChange={(p) => void fetchStudents(p)}
+            />
+          </div>
+        </div>
+      )}
+
+      {activeTab === "requests" && (
+        <AdminProfileRequestsPanel
+          requests={ops.requests}
+          autoApprove={ops.autoApprove}
+          busyId={ops.busyId}
+          onToggleAutoApprove={ops.toggleAutoApprove}
+          onResolveRequest={ops.resolveRequest}
+        />
+      )}
+
+      {activeTab === "messaging" && (
+        <AdminWhatsAppWorkspace
+          waStatus={ops.waStatus}
+          targetsByCat={ops.targetsByCat}
+          templates={ops.templates}
+          setTemplates={ops.setTemplates}
+          waLogs={ops.waLogs}
+          phoneNumberIdInput={ops.phoneNumberIdInput}
+          setPhoneNumberIdInput={ops.setPhoneNumberIdInput}
+          templateNameInput={ops.templateNameInput}
+          setTemplateNameInput={ops.setTemplateNameInput}
+          savingWaConfig={ops.savingWaConfig}
+          sendingReminders={ops.sendingReminders}
+          dispatchConfirmed={ops.dispatchConfirmed}
+          onToggleWhatsAppGlobal={ops.toggleWhatsAppGlobal}
+          onSaveWhatsAppCloudConfig={ops.saveWhatsAppCloudConfig}
+          onQueueCategory={ops.queueCategoryReminders}
+          onRunAllAutomations={ops.runAllAutomations}
+        />
+      )}
+
+      {/* Account Activation / Deactivation Confirmation */}
+      <Modal
+        isOpen={!!statusTarget}
+        onClose={() => !togglingStatus && setStatusTarget(null)}
+        title={statusTarget?.status === "ACTIVE" ? "Deactivate student?" : "Reactivate student?"}
+        description={
+          statusTarget?.status === "ACTIVE"
+            ? `${statusTarget.name} will no longer be able to sign in or take official examinations.`
+            : `Restore active portal and exam access for ${statusTarget?.name ?? "this student"}.`
+        }
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            disabled={togglingStatus}
+            onClick={() => setStatusTarget(null)}
+            className="ml-adm-btn-secondary inline-flex min-h-[44px] items-center px-4 text-[13px]"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={togglingStatus}
+            onClick={() => void confirmStatusToggle()}
+            className="ml-adm-btn-primary inline-flex min-h-[44px] items-center px-4 text-[13px]"
+          >
+            {statusTarget?.status === "ACTIVE" ? "Deactivate" : "Reactivate"}
+          </button>
+        </div>
+      </Modal>
+
       <AddStudentModal
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        onSuccess={() => fetchStudents(1)}
+        onSuccess={() => void fetchStudents(1)}
       />
 
-      {/* Edit Student Modal */}
       <EditStudentModal
         isOpen={!!editStudent}
         studentId={editStudent?.id || null}
@@ -417,17 +506,20 @@ export default function StudentsManagementPage() {
         studentCode={editStudent?.studentCode || ""}
         rollNumber={editStudent?.rollNumber || ""}
         currentPhone={editStudent?.phone}
+        currentMonthlyFeeAmount={editStudent?.monthlyFeeAmount ?? null}
+        currentFeesActive={editStudent?.feesActive ?? true}
+        currentFeeStartDate={editStudent?.feeStartDate ?? null}
+        currentFeeNotes={editStudent?.feeNotes ?? null}
         onClose={() => setEditStudent(null)}
-        onSuccess={() => fetchStudents(pagination.page)}
+        onSuccess={() => void fetchStudents(pagination.page)}
       />
 
-      {/* Reset PIN Modal */}
       <ResetPinModal
         isOpen={!!resetPinStudent}
         studentId={resetPinStudent?.id || null}
         studentName={resetPinStudent?.name || null}
         onClose={() => setResetPinStudent(null)}
-        onSuccess={() => fetchStudents(pagination.page)}
+        onSuccess={() => void fetchStudents(pagination.page)}
       />
     </div>
   );

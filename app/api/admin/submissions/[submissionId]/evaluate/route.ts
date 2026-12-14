@@ -7,7 +7,14 @@ import {
   HandwrittenEvaluationError,
 } from "@/lib/services/handwritten-evaluation.service";
 import { subjectiveEvaluationService } from "@/lib/services/subjective-evaluation.service";
-import { AiGatewayError } from "@/lib/ai/errors";
+import {
+  AI_RATE_LIMIT_USER_MESSAGE,
+  AiGatewayError,
+  AiGatewayRateLimitError,
+  isRateLimitError,
+} from "@/lib/ai/errors";
+
+export const maxDuration = 60;
 
 /**
  * Admin evaluation trigger for a subjective submission.
@@ -160,6 +167,18 @@ export async function POST(
       return NextResponse.json(
         { success: false, error: err.message, code: err.code },
         { status }
+      );
+    }
+
+    if (err instanceof AiGatewayRateLimitError || isRateLimitError(err)) {
+      console.error("Evaluation rate limit error:", err);
+      return NextResponse.json(
+        {
+          success: false,
+          error: AI_RATE_LIMIT_USER_MESSAGE,
+          code: "AI_RATE_LIMITED",
+        },
+        { status: 429 }
       );
     }
 

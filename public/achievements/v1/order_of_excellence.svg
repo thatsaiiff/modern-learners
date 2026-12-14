@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_order_of_excellence" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F7FA"/>
+      <stop offset="48%" stop-color="#E3E6E9"/>
+      <stop offset="100%" stop-color="#99A0AA"/>
+    </linearGradient>
+  </defs>
+  
+        <polygon points="64,9 97,20 116,49 112,84 89,112 39,112 16,84 12,49 31,20" fill="#101114" stroke="url(#rim_order_of_excellence)" stroke-width="4.5" stroke-linejoin="round"/>
+        <polygon points="64,17 92,26 108,51 105,81 84,104 44,104 23,81 20,51 36,26" fill="none" stroke="url(#rim_order_of_excellence)" stroke-width="1.2" opacity="0.5" stroke-linejoin="round"/>
+      
+  <circle cx="48" cy="27" r="1.8" fill="#FFFFFF" opacity="0.8"/><circle cx="64" cy="24" r="2.2" fill="#FFFFFF"/><circle cx="80" cy="27" r="1.8" fill="#FFFFFF" opacity="0.8"/>
+  <g stroke="#F4F7FA" fill="none" stroke-width="2.6" stroke-linejoin="round">
+    <polygon points="65.5,42.1 69.6,55.7 83.8,54.4 74.0,64.7 82.2,76.3 68.4,73.0 62.5,85.9 58.4,72.3 44.2,73.6 54.0,63.3 45.8,51.7 59.6,55.0" fill="#E3E6E9" fill-opacity="0.18"/>
+    <circle cx="64" cy="64" r="4" fill="#E3E6E9"/>
+  </g>
+  <circle cx="88.5" cy="40.4" r="1.6" fill="#FFFFFF" opacity="0.65"/>
+</svg>

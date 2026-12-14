@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_the_unstoppable" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F7FA"/>
+      <stop offset="48%" stop-color="#E3E6E9"/>
+      <stop offset="100%" stop-color="#99A0AA"/>
+    </linearGradient>
+  </defs>
+  
+        <polygon points="64,9 97,20 116,49 112,84 89,112 39,112 16,84 12,49 31,20" fill="#101114" stroke="url(#rim_the_unstoppable)" stroke-width="4.5" stroke-linejoin="round"/>
+        <polygon points="64,17 92,26 108,51 105,81 84,104 44,104 23,81 20,51 36,26" fill="none" stroke="url(#rim_the_unstoppable)" stroke-width="1.2" opacity="0.5" stroke-linejoin="round"/>
+      
+  <path d="M38 86 L48 74 M90 86 L80 74" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" opacity="0.55"/>
+  <g stroke="#F4F7FA" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="43,76 56,63 65,69 83,49"/>
+      <polyline points="71,49 83,49 83,61"/>
+      <line x1="43" y1="84" x2="85" y2="84" opacity="0.65"/>
+    </g>
+  <circle cx="81.0" cy="34.6" r="1.6" fill="#FFFFFF" opacity="0.65"/>
+</svg>

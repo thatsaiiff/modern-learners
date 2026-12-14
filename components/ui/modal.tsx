@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useId, useRef } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
 
@@ -70,11 +71,16 @@ export function Modal({
   const triggerRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Remember the trigger, and remember the page's scroll state, before the
   // dialog mounts. Restoring on unmount is what returns focus correctly.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !mounted) return;
 
     triggerRef.current = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
@@ -101,7 +107,7 @@ export function Modal({
       document.body.style.overflow = previousOverflow;
       triggerRef.current?.focus?.();
     };
-  }, [isOpen]);
+  }, [isOpen, mounted]);
 
   // Escape to dismiss.
   useEffect(() => {
@@ -147,9 +153,9 @@ export function Modal({
     }
   }, []);
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted) return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6"
       onKeyDown={handleKeyDown}
@@ -211,6 +217,7 @@ export function Modal({
         )}
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

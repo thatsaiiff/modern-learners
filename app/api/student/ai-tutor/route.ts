@@ -5,6 +5,8 @@ import {
   getStudentTutorHistory,
 } from "@/lib/services/student-tutor.service";
 
+export const maxDuration = 60;
+
 export async function GET() {
   try {
     const student = await getStudentSession();

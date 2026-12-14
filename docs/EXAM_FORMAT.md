@@ -1,10 +1,10 @@
-Modern Learners — Saif Classes
+Mindora (formerly Modern Learners — Saif Classes)
 
-HTML Exam Format Specification
+HTML Exam Format Specification (`modern-learners-exam-v1` schema preserved for backwards compatibility)
 
 Version: 1.0
 Status: Development Standard
-Purpose: Define the official HTML format accepted by Modern Learners for importing and rendering examinations.
+Purpose: Define the official HTML format accepted by Mindora for importing and rendering examinations.
 
 ⸻
 

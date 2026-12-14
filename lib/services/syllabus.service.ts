@@ -20,6 +20,7 @@ import { aiGateway } from "@/lib/ai";
 import { MODEL_ROUTES } from "@/lib/ai/config";
 import { SyllabusTopicStatus, type Prisma } from "@prisma/client";
 import { searchStudyVideos } from "./youtube-study.service";
+import { maybeAssignHomeworkOnTopicCompleted } from "./homework.service";
 
 const syllabusExtractionSchema = z.object({
   title: z.string().min(1).max(160),
@@ -275,7 +276,96 @@ export async function createSyllabusPlan(input: {
     throw new Error("No syllabus topics could be extracted. Please provide a clearer image or paste at least one topic.");
   }
 
-  const draftTopics = extracted.topics.map((t, idx) => ({
+  const normalizedSubject = (input.subjectName?.trim() || extracted.subjectName || "General").toLowerCase();
+  const normTopicTitle = (t: string) =>
+    t
+      .toLowerCase()
+      .replace(/^\d+[\.)\s-]+/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  // Deduplicate within the incoming batch itself
+  const seenBatch = new Set<string>();
+  const uniqueIncoming: typeof extracted.topics = [];
+  for (const t of extracted.topics) {
+    const key = normTopicTitle(t.title);
+    if (!key || seenBatch.has(key)) continue;
+    seenBatch.add(key);
+    uniqueIncoming.push(t);
+  }
+
+  const findExistingPlans = async () => {
+    try {
+      const found = await Promise.resolve(
+        prisma.syllabusPlan.findMany({
+          where: { studentId },
+          include: { topics: { orderBy: { orderIndex: "asc" } } },
+        }),
+      );
+      return Array.isArray(found) ? found : [];
+    } catch {
+      return [];
+    }
+  };
+  const existingPlans = await findExistingPlans();
+  const matchingPlan = existingPlans.find(
+    (p) => p.subjectName.trim().toLowerCase() === normalizedSubject
+  );
+
+  if (matchingPlan) {
+    const existingKeys = new Set(matchingPlan.topics.map((t) => normTopicTitle(t.title)));
+    const newTopicsToAdd = uniqueIncoming.filter((t) => !existingKeys.has(normTopicTitle(t.title)));
+    const skippedDuplicates = uniqueIncoming.length - newTopicsToAdd.length;
+    const baseIndex = matchingPlan.topics.length;
+
+    const draftNew = newTopicsToAdd.map((t, idx) => ({
+      unitName: t.unitName ?? "Core Syllabus",
+      title: t.title.trim(),
+      orderIndex: baseIndex + idx,
+      status: SyllabusTopicStatus.NOT_STARTED,
+      currentStage: "INQUIRE",
+      estimatedMinutes: t.estimatedMinutes ?? 45,
+      socraticPrompt:
+        t.socraticPrompt ??
+        `Before memorizing "${t.title}", why does this principle hold and what would break if a key assumption changed?`,
+      youtubeQuery: t.youtubeQuery ?? `${t.title} ${matchingPlan.subjectName} revision`,
+    }));
+
+    if (draftNew.length > 0) {
+      const schedule = buildSocraticSchedule(draftNew, {
+        examTargetDate: examTargetDate ?? matchingPlan.examTargetDate,
+        dailyMinutes: matchingPlan.dailyMinutes,
+      });
+      await prisma.syllabusTopic.createMany({
+        data: draftNew.map((topic, idx) => ({
+          planId: matchingPlan.id,
+          studentId,
+          unitName: topic.unitName,
+          title: topic.title,
+          orderIndex: topic.orderIndex,
+          status: topic.status,
+          currentStage: topic.currentStage,
+          estimatedMinutes: topic.estimatedMinutes,
+          socraticPrompt: topic.socraticPrompt,
+          youtubeQuery: topic.youtubeQuery,
+          assignedDate: schedule[idx]?.assignedDate ?? null,
+          assignedTimeSlot: schedule[idx]?.assignedTimeSlot ?? null,
+        })),
+      });
+    }
+
+    const updatedPlan = await prisma.syllabusPlan.findUniqueOrThrow({
+      where: { id: matchingPlan.id },
+      include: { topics: { orderBy: { orderIndex: "asc" } } },
+    });
+    return Object.assign(updatedPlan, {
+      mergedIntoExisting: true,
+      addedCount: draftNew.length,
+      skippedDuplicates,
+    });
+  }
+
+  const draftTopics = uniqueIncoming.map((t, idx) => ({
     unitName: t.unitName ?? "Core Syllabus",
     title: t.title,
     orderIndex: idx,
@@ -404,6 +494,7 @@ export async function updateSyllabusTopic(
 ) {
   const existing = await prisma.syllabusTopic.findUnique({
     where: { id: topicId },
+    include: { plan: { select: { subjectName: true } } },
   });
   if (!existing || existing.studentId !== studentId) {
     throw new Error("Syllabus topic not found.");
@@ -440,7 +531,33 @@ export async function updateSyllabusTopic(
     classNumber: undefined,
   });
 
+  if (
+    existing.status !== SyllabusTopicStatus.COMPLETED &&
+    nextStatus === SyllabusTopicStatus.COMPLETED
+  ) {
+    try {
+      await maybeAssignHomeworkOnTopicCompleted(studentId, {
+        title: updated.title,
+        planSubjectName: existing.plan?.subjectName,
+      });
+    } catch (hwErr) {
+      console.warn("[syllabus] Auto-homework generation skipped:", hwErr);
+    }
+  }
+
   return { topic: updated, videos };
+}
+
+export async function deleteSyllabusTopic(topicId: string, studentId: string) {
+  const existing = await prisma.syllabusTopic.findUnique({
+    where: { id: topicId },
+    select: { id: true, studentId: true, title: true },
+  });
+  if (!existing || existing.studentId !== studentId) {
+    throw new Error("Syllabus topic not found.");
+  }
+  await prisma.syllabusTopic.delete({ where: { id: topicId } });
+  return { deletedTopicId: topicId, title: existing.title };
 }
 
 export async function replanSyllabusSchedule(
@@ -498,4 +615,302 @@ export async function replanSyllabusSchedule(
     where: { id: planId },
     include: { topics: { orderBy: { orderIndex: "asc" } } },
   });
+}
+
+export interface AdminSyllabusRosterStudent {
+  id: string;
+  studentCode: string;
+  name: string;
+  status: string;
+  classNumber: number | null;
+  className: string | null;
+  rollNumber: string | null;
+  planCount: number;
+  totalTopics: number;
+  completedCount: number;
+  inProgressCount: number;
+  flaggedCount: number;
+  notStartedCount: number;
+  completionRate: number;
+  subjects: string[];
+  lastUpdatedAt: string | null;
+}
+
+export interface AdminSyllabusRosterResponse {
+  students: AdminSyllabusRosterStudent[];
+  summary: {
+    totalStudents: number;
+    studentsWithPlans: number;
+    totalTopics: number;
+    completedTopics: number;
+    flaggedTopics: number;
+    averageCompletionRate: number;
+  };
+}
+
+/**
+ * Lists all enrolled students along with per-student syllabus plan and topic progress
+ * for the Admin individual syllabus tracker.
+ */
+export async function getAdminSyllabusRoster(filters?: {
+  classNumber?: number;
+  search?: string;
+  attentionOnly?: boolean;
+}): Promise<AdminSyllabusRosterResponse> {
+  const students = await prisma.student.findMany({
+    orderBy: [{ name: "asc" }],
+    select: {
+      id: true,
+      studentCode: true,
+      name: true,
+      status: true,
+      enrollments: {
+        where: { status: "ACTIVE" },
+        take: 1,
+        orderBy: { createdAt: "desc" },
+        select: {
+          rollNumber: true,
+          class: {
+            select: {
+              classNumber: true,
+              name: true,
+            },
+          },
+        },
+      },
+      syllabusPlans: {
+        select: {
+          id: true,
+          subjectName: true,
+          updatedAt: true,
+        },
+      },
+      syllabusTopics: {
+        select: {
+          status: true,
+          updatedAt: true,
+        },
+      },
+    },
+  });
+
+  const rows: AdminSyllabusRosterStudent[] = students.map((s) => {
+    const enrollment = s.enrollments[0] ?? null;
+    const totalTopics = s.syllabusTopics.length;
+    const completedCount = s.syllabusTopics.filter(
+      (t) => t.status === SyllabusTopicStatus.COMPLETED
+    ).length;
+    const flaggedCount = s.syllabusTopics.filter(
+      (t) =>
+        t.status === SyllabusTopicStatus.HIGHLY_DOUBTFUL ||
+        t.status === SyllabusTopicStatus.NOT_UNDERSTOOD ||
+        t.status === SyllabusTopicStatus.NEEDS_IMPROVEMENT
+    ).length;
+    const inProgressCount = s.syllabusTopics.filter(
+      (t) =>
+        t.status === SyllabusTopicStatus.UNDERSTAND ||
+        t.status === SyllabusTopicStatus.LEARN ||
+        t.status === SyllabusTopicStatus.TEST ||
+        t.status === SyllabusTopicStatus.REPEAT
+    ).length;
+    const notStartedCount = s.syllabusTopics.filter(
+      (t) => t.status === SyllabusTopicStatus.NOT_STARTED
+    ).length;
+    const completionRate =
+      totalTopics > 0 ? Number(((completedCount / totalTopics) * 100).toFixed(1)) : 0;
+
+    const latestTimestamp = [
+      ...s.syllabusPlans.map((p) => p.updatedAt.getTime()),
+      ...s.syllabusTopics.map((t) => t.updatedAt.getTime()),
+    ].sort((a, b) => b - a)[0];
+
+    const subjects = Array.from(
+      new Set(s.syllabusPlans.map((p) => p.subjectName).filter(Boolean))
+    );
+
+    return {
+      id: s.id,
+      studentCode: s.studentCode,
+      name: s.name,
+      status: s.status,
+      classNumber: enrollment?.class?.classNumber ?? null,
+      className: enrollment?.class?.name ?? null,
+      rollNumber: enrollment?.rollNumber ?? null,
+      planCount: s.syllabusPlans.length,
+      totalTopics,
+      completedCount,
+      inProgressCount,
+      flaggedCount,
+      notStartedCount,
+      completionRate,
+      subjects,
+      lastUpdatedAt: latestTimestamp ? new Date(latestTimestamp).toISOString() : null,
+    };
+  });
+
+  const totalStudents = rows.length;
+  const studentsWithPlans = rows.filter((r) => r.planCount > 0).length;
+  const totalTopics = rows.reduce((sum, r) => sum + r.totalTopics, 0);
+  const completedTopics = rows.reduce((sum, r) => sum + r.completedCount, 0);
+  const flaggedTopics = rows.reduce((sum, r) => sum + r.flaggedCount, 0);
+  const trackedRows = rows.filter((r) => r.totalTopics > 0);
+  const averageCompletionRate =
+    trackedRows.length > 0
+      ? Number(
+          (
+            trackedRows.reduce((sum, r) => sum + r.completionRate, 0) / trackedRows.length
+          ).toFixed(1)
+        )
+      : 0;
+
+  let filtered = rows;
+  if (filters?.classNumber) {
+    filtered = filtered.filter((r) => r.classNumber === filters.classNumber);
+  }
+  if (filters?.search && filters.search.trim().length > 0) {
+    const q = filters.search.trim().toLowerCase();
+    filtered = filtered.filter(
+      (r) =>
+        r.name.toLowerCase().includes(q) ||
+        r.studentCode.toLowerCase().includes(q) ||
+        (r.rollNumber ?? "").toLowerCase().includes(q) ||
+        r.subjects.some((subj) => subj.toLowerCase().includes(q))
+    );
+  }
+  if (filters?.attentionOnly) {
+    filtered = filtered.filter((r) => r.flaggedCount > 0 || r.planCount === 0);
+  }
+
+  return {
+    students: filtered,
+    summary: {
+      totalStudents,
+      studentsWithPlans,
+      totalTopics,
+      completedTopics,
+      flaggedTopics,
+      averageCompletionRate,
+    },
+  };
+}
+
+/**
+ * Returns full student profile metadata plus all syllabus plans & topics for Admin inspection.
+ */
+export async function getAdminStudentSyllabusDetail(studentId: string) {
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: {
+      id: true,
+      studentCode: true,
+      name: true,
+      status: true,
+      enrollments: {
+        where: { status: "ACTIVE" },
+        take: 1,
+        orderBy: { createdAt: "desc" },
+        select: {
+          rollNumber: true,
+          class: {
+            select: {
+              classNumber: true,
+              name: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!student) {
+    throw new Error("Student not found.");
+  }
+
+  const overview = await getStudentSyllabusOverview(studentId);
+  const enrollment = student.enrollments[0] ?? null;
+
+  return {
+    student: {
+      id: student.id,
+      studentCode: student.studentCode,
+      name: student.name,
+      status: student.status,
+      classNumber: enrollment?.class?.classNumber ?? null,
+      className: enrollment?.class?.name ?? null,
+      rollNumber: enrollment?.rollNumber ?? null,
+    },
+    ...overview,
+  };
+}
+
+/**
+ * Allows an admin to append a topic to an existing student's syllabus plan.
+ */
+export async function addTopicToSyllabusPlan(
+  planId: string,
+  input: {
+    title: string;
+    unitName?: string | null;
+    estimatedMinutes?: number;
+    status?: SyllabusTopicStatus;
+    assignedDate?: string | null;
+    assignedTimeSlot?: string | null;
+    studentNotes?: string | null;
+  }
+) {
+  const plan = await prisma.syllabusPlan.findUnique({
+    where: { id: planId },
+    include: {
+      topics: {
+        orderBy: { orderIndex: "desc" },
+        take: 1,
+      },
+    },
+  });
+
+  if (!plan) {
+    throw new Error("Syllabus plan not found.");
+  }
+
+  const trimmedTitle = input.title.trim();
+  if (!trimmedTitle) {
+    throw new Error("Topic title is required.");
+  }
+
+  const nextOrder = (plan.topics[0]?.orderIndex ?? -1) + 1;
+  const status = input.status ?? SyllabusTopicStatus.NOT_STARTED;
+
+  return prisma.syllabusTopic.create({
+    data: {
+      planId: plan.id,
+      studentId: plan.studentId,
+      unitName: input.unitName?.trim() || "Core Syllabus",
+      title: trimmedTitle.slice(0, 200),
+      orderIndex: nextOrder,
+      status,
+      currentStage: status === SyllabusTopicStatus.COMPLETED ? "REPEAT" : "INQUIRE",
+      estimatedMinutes: Math.max(15, Math.min(180, input.estimatedMinutes ?? 45)),
+      assignedDate: input.assignedDate ? new Date(input.assignedDate) : null,
+      assignedTimeSlot: input.assignedTimeSlot?.trim() || null,
+      studentNotes: input.studentNotes?.trim() || null,
+      completedAt: status === SyllabusTopicStatus.COMPLETED ? new Date() : null,
+      youtubeQuery: `${trimmedTitle} ${plan.subjectName} revision`,
+      socraticPrompt: `Why does "${trimmedTitle}" behave the way it does, and what happens if one condition changes?`,
+    },
+  });
+}
+
+/**
+ * Allows an admin to delete a syllabus plan and its child topics.
+ */
+export async function deleteSyllabusPlan(planId: string) {
+  const existing = await prisma.syllabusPlan.findUnique({
+    where: { id: planId },
+    select: { id: true },
+  });
+  if (!existing) {
+    throw new Error("Syllabus plan not found.");
+  }
+  await prisma.syllabusPlan.delete({ where: { id: planId } });
+  return { deletedId: planId };
 }

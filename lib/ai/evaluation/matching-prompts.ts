@@ -54,7 +54,24 @@ export function buildMatchingUserPrompt(input: MatchingInput): string {
   parts.push(`[EXTRACTED BLOCKS]\n<extracted_blocks>\n${blockLines.join("\n")}\n</extracted_blocks>`);
 
   parts.push(
-    `Map the extracted blocks to the candidate questions and return the structured JSON response.`
+    `[REQUIRED JSON SCHEMA]
+Return strictly valid JSON with EXACTLY these keys:
+{
+  "status": "MATCHED | AMBIGUOUS | UNMATCHED",
+  "confidence": <number between 0 and 1>,
+  "reason": "<concise justification>",
+  "assignments": [
+    {
+      "pageNumber": <integer >= 1>,
+      "blockIndex": <integer >= 0>,
+      "examQuestionId": "<exact candidate examQuestionId>",
+      "confidence": <number between 0 and 1>
+    }
+  ],
+  "uncertainties": ["<optional note>"]
+}
+
+Map the extracted blocks to the candidate questions and return the structured JSON response.`
   );
 
   return parts.join("\n\n");

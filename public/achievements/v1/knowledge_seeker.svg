@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_knowledge_seeker" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E6C7AD"/>
+      <stop offset="48%" stop-color="#B88A65"/>
+      <stop offset="100%" stop-color="#7D593D"/>
+    </linearGradient>
+  </defs>
+  
+        <circle cx="64" cy="64" r="52" fill="#101114" stroke="url(#rim_knowledge_seeker)" stroke-width="5"/>
+        <circle cx="64" cy="64" r="44" fill="none" stroke="url(#rim_knowledge_seeker)" stroke-width="1.2" opacity="0.45"/>
+      
+  <path d="M64 24 L66 29 M64 99 L64 104 M24 64 L29 64 M99 64 L104 64" stroke="#D4AC8B" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+  <g stroke="#E6C7AD" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M42 46 C50 42 58 43 64 47 C70 43 78 42 86 46 V80 C78 76 70 77 64 81 C58 77 50 76 42 80 Z" fill="#B88A65" fill-opacity="0.15"/>
+      <path d="M64 47 V81"/>
+      <path d="M48 56 H58 M48 64 H56 M70 56 H80 M72 64 H80"/>
+    </g>
+  <circle cx="58.7" cy="30.4" r="1.6" fill="#D4AC8B" opacity="0.65"/>
+</svg>

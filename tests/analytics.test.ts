@@ -1,6 +1,23 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const mockPrisma = vi.hoisted(() => ({
+  academicSession: { findFirst: vi.fn() },
+  student: { count: vi.fn(), findMany: vi.fn() },
+  exam: { count: vi.fn(), findMany: vi.fn() },
+  result: { count: vi.fn(), findMany: vi.fn() },
+  class: { findMany: vi.fn() },
+  subject: { findMany: vi.fn() },
+  subjectiveSubmission: { count: vi.fn() },
+  evaluationAppeal: { count: vi.fn() },
+  attendanceRecord: { findMany: vi.fn() },
+}));
+
+vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma, default: mockPrisma }));
+
 import {
   calculateTrendDirection,
+  getAdminDashboardAtAGlance,
+  getStudentDashboardAnalytics,
 } from "@/lib/services/analytics.service";
 import { ANALYTICS_THRESHOLDS } from "@/lib/analytics/constants";
 
@@ -132,5 +149,129 @@ describe("Needs-Attention Engine Rule Evaluation", () => {
       avg < ANALYTICS_THRESHOLDS.LOW_SUBJECT_AVERAGE_THRESHOLD;
     expect(isTriggered).toBe(true);
     expect(parseFloat(avg.toFixed(1))).toBe(58.3);
+  });
+});
+
+describe("Dashboard At-a-Glance & Student Analytics Contracts", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns graphical admin dashboard data with trends, top/underperformers, topics, and backlog", async () => {
+    mockPrisma.academicSession.findFirst.mockResolvedValue({ id: "sess-1", isActive: true });
+    mockPrisma.student.count.mockResolvedValueOnce(10).mockResolvedValueOnce(9);
+    mockPrisma.exam.count.mockResolvedValueOnce(4).mockResolvedValueOnce(1);
+    mockPrisma.result.count.mockResolvedValueOnce(5);
+    mockPrisma.class.findMany.mockResolvedValue([
+      { classNumber: 8, name: "Class 8", enrollments: [{ id: "e1" }] },
+    ]);
+    mockPrisma.subject.findMany.mockResolvedValue([
+      { code: "PHY", name: "Physics" },
+    ]);
+    mockPrisma.student.findMany.mockResolvedValue([
+      {
+        id: "stu-low",
+        name: "Aarav",
+        studentCode: "ML-02",
+        enrollments: [{ rollNumber: "2", class: { name: "Class 8", classNumber: 8 } }],
+        examAssignments: [],
+        results: [
+          {
+            percentage: 45,
+            passed: false,
+            exam: { title: "Sound Test", subject: { code: "PHY", name: "Physics" } },
+            attempt: { attemptQuestions: [], attemptAnswers: [] },
+          },
+          {
+            percentage: 55,
+            passed: false,
+            exam: { title: "Heat Test", subject: { code: "PHY", name: "Physics" } },
+            attempt: { attemptQuestions: [], attemptAnswers: [] },
+          },
+        ],
+      },
+    ]);
+    mockPrisma.result.findMany.mockResolvedValue([
+      {
+        id: "res-1",
+        percentage: 92,
+        passed: true,
+        student: {
+          id: "stu-top",
+          name: "Saif",
+          studentCode: "ML-01",
+          enrollments: [{ class: { name: "Class 8" } }],
+        },
+        exam: {
+          id: "ex-1",
+          title: "Heat Test",
+          createdAt: new Date("2026-12-01T10:00:00Z"),
+          startAt: new Date("2026-12-01T10:00:00Z"),
+          class: { classNumber: 8, name: "Class 8" },
+          subject: { code: "PHY", name: "Physics" },
+        },
+        attempt: {
+          attemptQuestions: [
+            { id: "aq-1", examQuestionId: "eq-1", questionId: "q-1", questionSnapshot: { topic: "Conduction" } },
+            { id: "aq-2", examQuestionId: "eq-2", questionId: "q-2", questionSnapshot: { topic: "Conduction" } },
+          ],
+          attemptAnswers: [
+            { questionId: "q-1", isCorrect: true },
+            { questionId: "q-2", isCorrect: false },
+          ],
+        },
+      },
+    ]);
+    mockPrisma.exam.findMany.mockResolvedValue([
+      { id: "ex-1", subject: { code: "PHY" } },
+    ]);
+    mockPrisma.subjectiveSubmission.count.mockResolvedValueOnce(3).mockResolvedValueOnce(7);
+    mockPrisma.evaluationAppeal.count.mockResolvedValueOnce(2);
+
+    const glance = await getAdminDashboardAtAGlance();
+    expect(glance.kpis.totalStudents).toBe(10);
+    expect(glance.examTrends).toHaveLength(1);
+    expect(glance.topPerformers[0].name).toBe("Saif");
+    expect(glance.underperformers[0].name).toBe("Aarav");
+    expect(glance.hardestTopics[0]).toMatchObject({ topic: "Conduction", accuracy: 50 });
+    expect(glance.backlog).toMatchObject({
+      pendingAiCount: 3,
+      pendingReviewCount: 7,
+      pendingAppealsCount: 2,
+    });
+  });
+
+  it("returns student dashboard analytics with trend, subject mastery, attendance, and masked fee status", async () => {
+    mockPrisma.result.findMany.mockResolvedValueOnce([
+      {
+        id: "r1",
+        percentage: 88,
+        passed: true,
+        isOfficial: true,
+        createdAt: new Date("2026-12-05T10:00:00Z"),
+        exam: { id: "ex-1", title: "Sound Test", subject: { code: "PHY", name: "Physics" } },
+      },
+    ]);
+    mockPrisma.attendanceRecord.findMany.mockResolvedValueOnce([
+      { status: "PRESENT" },
+      { status: "PRESENT" },
+      { status: "LATE" },
+      { status: "ABSENT" },
+    ]);
+
+    const studentAnalytics = await getStudentDashboardAnalytics("stu-1");
+    expect(studentAnalytics.recentTrend).toHaveLength(1);
+    expect(studentAnalytics.subjectMastery[0]).toMatchObject({
+      subjectCode: "PHY",
+      averagePercentage: 88,
+    });
+    expect(studentAnalytics.attendance).toEqual({
+      present: 2,
+      absent: 1,
+      late: 1,
+      total: 4,
+      rate: 75,
+    });
+    expect(studentAnalytics.pendingFeeCycle).toBeNull();
   });
 });

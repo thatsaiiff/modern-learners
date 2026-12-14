@@ -4,20 +4,28 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
-  ArrowLeft,
-  GraduationCap,
-  Calendar,
-  History,
   Award,
-  Phone,
+  BookOpen,
+  Calendar,
+  CalendarCheck2,
   CheckCircle2,
-  Pencil,
   FileText,
+  History,
+  KeyRound,
+  Pencil,
+  Phone,
+  Trophy,
+  Wallet,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { EditStudentModal } from "@/components/admin/edit-student-modal";
+import { ResetPinModal } from "@/components/admin/reset-pin-modal";
+import { LoadingState } from "@/components/ui/loading-state";
+import { ErrorState } from "@/components/ui/error-state";
+import {
+  AdminKpiGrid,
+  AdminPageHeader,
+  AdminStatusPill,
+} from "@/components/admin/v3-ui";
 
 interface EnrollmentDetail {
   id: string;
@@ -57,6 +65,13 @@ interface StudentDetailData {
   results: ResultDetail[];
 }
 
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "ST";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export default function StudentDetailPage() {
   const params = useParams();
   const id = params.id as string;
@@ -65,255 +80,233 @@ export default function StudentDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isResetPinOpen, setIsResetPinOpen] = useState(false);
 
   const loadStudent = useCallback(async () => {
     try {
       setIsLoading(true);
       const res = await fetch(`/api/students/${id}`);
       const data = await res.json();
-      if (data.success) {
-        setStudent(data.student);
-      } else {
-        setErrorMsg(data.error || "Student not found.");
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Student not found.");
       }
-    } catch {
-      setErrorMsg("Network error loading student details.");
+      setErrorMsg(null);
+      setStudent(data.student);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Network error loading student details.");
     } finally {
       setIsLoading(false);
     }
   }, [id]);
 
   useEffect(() => {
-    loadStudent();
+    void loadStudent();
   }, [loadStudent]);
 
   if (isLoading) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-3">
-        <div className="h-10 w-10 border-4 border-brand-600 border-t-transparent rounded-pill animate-spin" />
-        <p className="text-body-sm font-semibold text-ink-500">Loading student profile...</p>
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <LoadingState label="Loading student profile..." />
       </div>
     );
   }
 
   if (errorMsg || !student) {
     return (
-      <div className="max-w-md mx-auto my-12 p-6 bg-surface-raised rounded-panel border border-danger-border text-center space-y-4">
-        <h3 className="font-bold text-body-md text-ink-900">Student Not Found</h3>
-        <p className="text-body-sm text-ink-500">{errorMsg}</p>
-        <Link href="/admin/students">
-          <Button size="sm" variant="outline">
-            Back to Students
-          </Button>
-        </Link>
-      </div>
+      <ErrorState
+        title="Student not found"
+        description={errorMsg || "Unable to load this student record."}
+        onRetry={() => void loadStudent()}
+        retryLabel="Retry"
+      />
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Top Breadcrumb */}
-      <div className="flex items-center justify-between">
-        <Link
-          href="/admin/students"
-          className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition"
-        >
-          <ArrowLeft className="h-4 w-4 mr-1" />
-          Back to Students
-        </Link>
-      </div>
-
-      {/* Main Student Header Card */}
-      <div className="rounded-panel bg-surface-raised border border-ink-200 p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center space-x-4">
-          <div className="h-14 w-14 rounded-panel bg-brand-50 border border-brand-100 text-brand-700 flex items-center justify-center font-bold text-title">
-            <GraduationCap className="h-8 w-8" />
+    <div className="space-y-5">
+      <AdminPageHeader
+        backHref="/admin/students"
+        backLabel="Back to directory"
+        title={student.name}
+        subtitle={`${student.studentCode} · Roll ${student.activeEnrollment?.rollNumber || "N/A"} · ${student.activeEnrollment?.class?.name || "Unassigned"}`}
+        primaryAction={
+          <button
+            type="button"
+            onClick={() => setIsEditOpen(true)}
+            className="ml-adm-btn-primary inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 px-4 text-[13px]"
+          >
+            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Edit account</span>
+          </button>
+        }
+        secondaryAction={
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setIsResetPinOpen(true)}
+              className="ml-adm-btn-secondary inline-flex min-h-[44px] flex-1 sm:flex-none items-center justify-center gap-1.5 px-3.5 text-[12px]"
+            >
+              <KeyRound className="h-3.5 w-3.5 text-[var(--adm-gold)]" aria-hidden="true" />
+              <span>Reset PIN</span>
+            </button>
+            <Link
+              href={`/admin/students/${student.id}/report-card`}
+              className="ml-adm-btn-secondary inline-flex min-h-[44px] flex-1 sm:flex-none items-center justify-center gap-1.5 px-3.5 text-[12px]"
+            >
+              <FileText className="h-3.5 w-3.5 text-[var(--adm-gold)]" aria-hidden="true" />
+              <span>Report card</span>
+            </Link>
           </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h2 className="text-title sm:text-title-lg font-extrabold text-ink-900">
+        }
+      />
+
+      {/* Profile Identity Strip (Figma 27-1082 / 27-1276) */}
+      <div className="ml-adm-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="h-12 w-12 shrink-0 rounded-full border border-[var(--adm-gold-border)] bg-[var(--adm-gold-soft)] text-[var(--adm-gold)] flex items-center justify-center text-[15px] font-bold">
+            {initialsFromName(student.name)}
+          </div>
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[15px] font-bold text-[var(--adm-ink)] truncate">
                 {student.name}
-              </h2>
-              {student.status === "ACTIVE" ? (
-                <Badge variant="success">Active</Badge>
-              ) : (
-                <Badge variant="danger">Inactive</Badge>
-              )}
+              </span>
+              <AdminStatusPill tone={student.status === "ACTIVE" ? "success" : "danger"}>
+                {student.status === "ACTIVE" ? "Active" : student.status}
+              </AdminStatusPill>
             </div>
-            <p className="text-body-sm text-ink-500 mt-1 flex flex-wrap gap-x-3 gap-y-1">
-              <span>
-                Permanent ID: <strong className="font-mono text-brand-600">{student.studentCode}</strong>
-              </span>
-              <span>•</span>
-              <span>
-                Current Roll: <strong className="font-mono text-ink-700">{student.activeEnrollment?.rollNumber || "N/A"}</strong>
-              </span>
-              <span>•</span>
-              <span>
-                Class: <strong className="text-ink-700">{student.activeEnrollment?.class?.name || "Unassigned"}</strong>
-              </span>
+            <p className="text-[12px] text-[var(--adm-muted)] font-mono tabular-nums">
+              {student.studentCode} · Roll {student.activeEnrollment?.rollNumber || "N/A"}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center space-x-2">
-          {student.phone && (
-            <div className="inline-flex items-center text-body-sm font-medium text-ink-500 bg-surface-sunken px-3 py-1.5 rounded-base border border-ink-200">
-              <Phone className="h-3.5 w-3.5 mr-1 text-ink-400" />
-              {student.phone}
-            </div>
-          )}
-          <Link href={`/admin/students/${student.id}/report-card`}>
-            <Button size="sm" variant="outline" className="space-x-1 text-body-sm">
-              <FileText className="h-3.5 w-3.5 text-brand-600" />
-              <span>Report Card</span>
-            </Button>
-          </Link>
-          <Button
-            size="sm"
-            onClick={() => setIsEditOpen(true)}
-            className="space-x-1.5 bg-brand-600 hover:bg-brand-700"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            <span>Edit Student</span>
-          </Button>
-        </div>
+        {student.phone && (
+          <div className="inline-flex items-center gap-2 rounded-[10px] border border-[var(--adm-border)] bg-[var(--adm-bg)] px-3 py-2 text-[12px] font-medium text-[var(--adm-ink)] tabular-nums self-start sm:self-center">
+            <Phone className="h-3.5 w-3.5 text-[var(--adm-gold)]" aria-hidden="true" />
+            <span>{student.phone}</span>
+          </div>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Academic Enrollments & History */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Enrollment History Card */}
-          <Card>
-            <CardHeader className="p-5 border-b border-ink-100">
-              <CardTitle className="text-body-md font-bold flex items-center">
-                <Calendar className="h-4 w-4 mr-2 text-brand-600" />
-                Academic Session History
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-5 space-y-4">
-              {student.enrollments.map((enr, idx) => (
-                <div
-                  key={enr.id}
-                  className="flex items-start space-x-3 p-3.5 rounded-control border border-ink-100 bg-surface-sunken/50"
-                >
-                  <div className="mt-0.5">
-                    {enr.status === "ACTIVE" ? (
-                      <CheckCircle2 className="h-5 w-5 text-success-fg" />
-                    ) : (
-                      <div className="h-5 w-5 rounded-pill bg-ink-100 text-ink-500 flex items-center justify-center text-label font-bold">
-                        {idx + 1}
-                      </div>
-                    )}
+      {/* KPI Strip */}
+      <AdminKpiGrid
+        columns={4}
+        items={[
+          {
+            label: "Official tests",
+            value: student.results.length,
+            sublabel: "Completed assessments",
+            icon: <Award className="h-4 w-4" />,
+          },
+          {
+            label: "Enrollments",
+            value: student.enrollments.length,
+            sublabel: student.activeEnrollment?.class?.name || "Unassigned",
+            icon: <Calendar className="h-4 w-4" />,
+          },
+          {
+            label: "Joined",
+            value: new Date(student.joinedAt).toLocaleDateString("en-IN", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            }),
+            sublabel: "Tuition onboarding",
+            icon: <CheckCircle2 className="h-4 w-4" />,
+          },
+          {
+            label: "Account status",
+            value: student.status === "ACTIVE" ? "Active" : student.status,
+            sublabel: "Portal sign-in state",
+            accent: student.status === "ACTIVE" ? "success" : "danger",
+          },
+        ]}
+      />
+
+      {/* Quick Module Links (Syllabus, Results, BSC, Attendance, Fees) */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+        {[
+          { label: "Syllabus", href: `/admin/syllabus?studentId=${student.id}`, Icon: BookOpen },
+          { label: "Results", href: "/admin/results", Icon: Award },
+          { label: "BSC & Trophies", href: "/admin/leaderboard", Icon: Trophy },
+          { label: "Attendance", href: "/admin/attendance", Icon: CalendarCheck2 },
+          { label: "Fee ledger", href: "/admin/fees", Icon: Wallet },
+        ].map(({ label, href, Icon }) => (
+          <Link
+            key={label}
+            href={href}
+            className="ml-adm-card px-3.5 py-3 flex items-center gap-2.5 text-[13px] font-semibold text-[var(--adm-ink)] hover:border-[var(--adm-gold-border)] hover:bg-[var(--adm-elevated)] transition-colors"
+          >
+            <Icon className="h-4 w-4 text-[var(--adm-gold)] shrink-0" aria-hidden="true" />
+            <span className="truncate">{label}</span>
+          </Link>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Session History */}
+        <div className="ml-adm-card overflow-hidden">
+          <div className="border-b border-[var(--adm-divider)] px-4 py-3 flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-[var(--adm-gold)]" aria-hidden="true" />
+            <h2 className="text-[14px] font-bold text-[var(--adm-ink)]">
+              Academic session history
+            </h2>
+          </div>
+          <div className="divide-y divide-[var(--adm-divider)]">
+            {student.enrollments.map((enr) => (
+              <div key={enr.id} className="p-4 flex items-start justify-between gap-3">
+                <div className="space-y-0.5">
+                  <p className="text-[13px] font-semibold text-[var(--adm-ink)]">
+                    {enr.class.name} · Session {enr.academicSession.name}
+                  </p>
+                  <p className="text-[12px] font-mono text-[var(--adm-muted)] tabular-nums">
+                    Roll {enr.rollNumber} · Enrolled{" "}
+                    {new Date(enr.createdAt).toLocaleDateString("en-IN")}
+                  </p>
+                </div>
+                <AdminStatusPill tone={enr.status === "ACTIVE" ? "success" : "neutral"}>
+                  {enr.status}
+                </AdminStatusPill>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Movement Log */}
+        <div className="ml-adm-card overflow-hidden">
+          <div className="border-b border-[var(--adm-divider)] px-4 py-3 flex items-center gap-2">
+            <History className="h-4 w-4 text-[var(--adm-gold)]" aria-hidden="true" />
+            <h2 className="text-[14px] font-bold text-[var(--adm-ink)]">
+              Promotion &amp; rollback log
+            </h2>
+          </div>
+          {student.academicMovements.length === 0 ? (
+            <p className="p-6 text-center text-[13px] text-[var(--adm-muted)]">
+              No promotion or rollback movements recorded yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-[var(--adm-divider)]">
+              {student.academicMovements.map((move) => (
+                <div key={move.id} className="p-4 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <AdminStatusPill tone={move.movementType === "PROMOTION" ? "gold" : "neutral"}>
+                      {move.movementType}
+                    </AdminStatusPill>
+                    <span className="text-[11px] text-[var(--adm-muted)] tabular-nums">
+                      {new Date(move.createdAt).toLocaleDateString("en-IN")}
+                    </span>
                   </div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-body font-bold text-ink-900">
-                        {enr.class.name} — Session {enr.academicSession.name}
-                      </h4>
-                      <Badge
-                        variant={
-                          enr.status === "ACTIVE"
-                            ? "success"
-                            : enr.status === "PROMOTED"
-                            ? "info"
-                            : "default"
-                        }
-                      >
-                        {enr.status}
-                      </Badge>
-                    </div>
-                    <p className="text-body-sm text-ink-500 mt-1">
-                      Academic Roll: <span className="font-mono font-medium text-ink-700">{enr.rollNumber}</span>
-                    </p>
-                    <p className="text-body-sm text-ink-400 mt-0.5">
-                      Enrolled on {new Date(enr.createdAt).toLocaleDateString()}
-                    </p>
-                  </div>
+                  {move.reason && (
+                    <p className="text-[12px] text-[var(--adm-ink)] pt-1">{move.reason}</p>
+                  )}
                 </div>
               ))}
-            </CardContent>
-          </Card>
-
-          {/* Academic Movements Card */}
-          <Card>
-            <CardHeader className="p-5 border-b border-ink-100">
-              <CardTitle className="text-body-md font-bold flex items-center">
-                <History className="h-4 w-4 mr-2 text-brand-600" />
-                Promotion & Rollback Movement Log
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-5">
-              {student.academicMovements.length === 0 ? (
-                <p className="text-body-sm text-ink-400 py-4 text-center">
-                  No promotion or rollback movements recorded yet.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {student.academicMovements.map((move) => (
-                    <div
-                      key={move.id}
-                      className="p-3.5 rounded-control border border-ink-100 bg-surface-raised text-body-sm space-y-1"
-                    >
-                      <div className="flex items-center justify-between">
-                        <Badge
-                          variant={
-                            move.movementType === "PROMOTION"
-                              ? "info"
-                              : move.movementType === "ROLLBACK"
-                              ? "warning"
-                              : "default"
-                          }
-                        >
-                          {move.movementType}
-                        </Badge>
-                        <span className="text-ink-400">
-                          {new Date(move.createdAt).toLocaleString()}
-                        </span>
-                      </div>
-                      {move.reason && (
-                        <p className="text-ink-700 font-medium pt-1">
-                          Reason: {move.reason}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Right Column: Statistics & Quick Actions */}
-        <div className="space-y-6">
-          <Card>
-            <CardHeader className="p-5 border-b border-ink-100">
-              <CardTitle className="text-body-md font-bold flex items-center">
-                <Award className="h-4 w-4 mr-2 text-warning-fg" />
-                Examination Performance
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-5 space-y-3 text-body-sm">
-              <div className="flex justify-between py-1.5 border-b border-ink-100">
-                <span className="text-ink-500">Official Tests</span>
-                <span className="font-bold text-ink-900">{student.results.length}</span>
-              </div>
-              <div className="flex justify-between py-1.5 border-b border-ink-100">
-                <span className="text-ink-500">Joined Tuition</span>
-                <span className="font-medium text-ink-700">
-                  {new Date(student.joinedAt).toLocaleDateString()}
-                </span>
-              </div>
-              <div className="flex justify-between py-1.5">
-                <span className="text-ink-500">Account Status</span>
-                <span className="font-bold text-ink-900">{student.status}</span>
-              </div>
-            </CardContent>
-          </Card>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Edit Student Modal */}
       <EditStudentModal
         isOpen={isEditOpen}
         studentId={student.id}
@@ -325,6 +318,14 @@ export default function StudentDetailPage() {
         onSuccess={(updatedName) => {
           setStudent((prev) => (prev ? { ...prev, name: updatedName } : null));
         }}
+      />
+
+      <ResetPinModal
+        isOpen={isResetPinOpen}
+        studentId={student.id}
+        studentName={student.name}
+        onClose={() => setIsResetPinOpen(false)}
+        onSuccess={() => void loadStudent()}
       />
     </div>
   );

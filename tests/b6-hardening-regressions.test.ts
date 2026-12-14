@@ -69,6 +69,13 @@ describe("D1 — unauthenticated academic routes", () => {
     const offenders = files.filter((f) => {
       const src = read(f);
       if (/\/api\/auth\/(admin\/login|student\/login|logout)\//.test(f)) return false;
+      if (/\/api\/enrollment-requests(\/status)?\/route\.ts$/.test(f)) return false;
+      if (/\/api\/webhooks\/razorpay\/route\.ts$/.test(f)) {
+        return !/isSignedFeeWebhook/.test(src);
+      }
+      if (/\/api\/cron\/notifications\/route\.ts$/.test(f)) {
+        return !/CRON_SECRET/.test(src);
+      }
       return !/getAdminSession|getStudentSession|getAnySession/.test(src);
     });
     expect(offenders, offenders.join("\n")).toEqual([]);

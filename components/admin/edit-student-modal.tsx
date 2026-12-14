@@ -13,8 +13,17 @@ interface EditStudentModalProps {
   studentCode: string;
   rollNumber: string;
   currentPhone?: string | null;
+  currentMonthlyFeeAmount?: number | null;
+  currentFeesActive?: boolean;
+  currentFeeStartDate?: string | null;
+  currentFeeNotes?: string | null;
   onClose: () => void;
   onSuccess: (updatedName: string) => void;
+}
+
+function toDateInputValue(iso: string | null | undefined): string {
+  if (!iso) return "2026-12-30";
+  return iso.slice(0, 10);
 }
 
 export function EditStudentModal({
@@ -24,11 +33,23 @@ export function EditStudentModal({
   studentCode,
   rollNumber,
   currentPhone,
+  currentMonthlyFeeAmount,
+  currentFeesActive = true,
+  currentFeeStartDate,
+  currentFeeNotes,
   onClose,
   onSuccess,
 }: EditStudentModalProps) {
   const [name, setName] = useState(currentName);
   const [phone, setPhone] = useState(currentPhone || "");
+  const [monthlyFeeAmount, setMonthlyFeeAmount] = useState(
+    currentMonthlyFeeAmount != null ? String(currentMonthlyFeeAmount) : ""
+  );
+  const [feesActive, setFeesActive] = useState(currentFeesActive);
+  const [feeStartDate, setFeeStartDate] = useState(
+    toDateInputValue(currentFeeStartDate)
+  );
+  const [feeNotes, setFeeNotes] = useState(currentFeeNotes || "");
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -36,9 +57,23 @@ export function EditStudentModal({
   useEffect(() => {
     setName(currentName);
     setPhone(currentPhone || "");
+    setMonthlyFeeAmount(
+      currentMonthlyFeeAmount != null ? String(currentMonthlyFeeAmount) : ""
+    );
+    setFeesActive(currentFeesActive);
+    setFeeStartDate(toDateInputValue(currentFeeStartDate));
+    setFeeNotes(currentFeeNotes || "");
     setError(null);
     setSuccessMsg(null);
-  }, [currentName, currentPhone, isOpen]);
+  }, [
+    currentName,
+    currentPhone,
+    currentMonthlyFeeAmount,
+    currentFeesActive,
+    currentFeeStartDate,
+    currentFeeNotes,
+    isOpen,
+  ]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,6 +87,13 @@ export function EditStudentModal({
       return;
     }
 
+    const trimmedFee = monthlyFeeAmount.trim();
+    const parsedFee = trimmedFee === "" ? null : Number(trimmedFee);
+    if (parsedFee !== null && (Number.isNaN(parsedFee) || parsedFee < 0)) {
+      setError("Monthly tuition fee must be 0 or higher.");
+      return;
+    }
+
     try {
       setIsLoading(true);
       const res = await fetch(`/api/students/${studentId}`, {
@@ -60,6 +102,10 @@ export function EditStudentModal({
         body: JSON.stringify({
           name: trimmedName,
           phone: phone.trim() || null,
+          monthlyFeeAmount: parsedFee,
+          feesActive,
+          feeStartDate: feeStartDate || "2026-12-30",
+          feeNotes: feeNotes.trim() || null,
         }),
       });
 
@@ -87,8 +133,8 @@ export function EditStudentModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Edit Student Name"
-      description="Update the student's full name. Permanent Student ID and roll number remain protected."
+      title="Edit Student & Fee Settings"
+      description="Update student details and monthly tuition fee settings. Permanent Student ID and roll number remain protected."
     >
       {error && (
         <div className="mb-4 rounded-base bg-danger-bg border border-danger-border p-3 flex items-start space-x-2 text-body-sm text-danger-fg">
@@ -135,6 +181,48 @@ export function EditStudentModal({
           onChange={(e) => setPhone(e.target.value)}
           disabled={isLoading}
         />
+
+        {/* Monthly Tuition Fee Configuration */}
+        <div className="space-y-3 rounded-control border border-ink-200 bg-surface-sunken/70 p-3.5">
+          <p className="text-label font-bold uppercase tracking-wider text-ink-700">
+            Monthly Tuition Fee (Due 30th of each month)
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Input
+              label="Monthly Fee (INR)"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="e.g. 2500"
+              value={monthlyFeeAmount}
+              onChange={(e) => setMonthlyFeeAmount(e.target.value)}
+              disabled={isLoading}
+            />
+            <Input
+              label="Billing Start Date"
+              type="date"
+              value={feeStartDate}
+              onChange={(e) => setFeeStartDate(e.target.value)}
+              disabled={isLoading}
+            />
+          </div>
+          <label className="flex min-h-[44px] items-center gap-2.5 rounded-control border border-ink-200 bg-surface-raised px-3 py-2 text-body-sm font-semibold text-ink-900">
+            <input
+              type="checkbox"
+              checked={feesActive}
+              onChange={(e) => setFeesActive(e.target.checked)}
+              disabled={isLoading}
+            />
+            <span>Fee billing active (student can pay via Google Pay / UPI)</span>
+          </label>
+          <Input
+            label="Fee Notes (Optional)"
+            placeholder="e.g. Scholarship / batch note"
+            value={feeNotes}
+            onChange={(e) => setFeeNotes(e.target.value)}
+            disabled={isLoading}
+          />
+        </div>
 
         <div className="flex justify-end space-x-2 pt-4 border-t border-ink-100">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>

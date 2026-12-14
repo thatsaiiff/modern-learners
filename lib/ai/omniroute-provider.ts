@@ -5,7 +5,11 @@ import {
   AiMessage,
   AiContentPart,
 } from "./types";
-import { AiGatewayConfig, getAiGatewayConfig } from "./config";
+import {
+  AiGatewayConfig,
+  getAiGatewayConfig,
+  resolveProviderModel,
+} from "./config";
 import {
   AiGatewayAuthenticationError,
   AiGatewayInvalidRequestError,
@@ -52,27 +56,35 @@ interface OpenAIChatCompletionResponse {
 }
 
 export class OmniRouteProvider implements AiGatewayProvider {
-  readonly name = "omniroute";
+  readonly name: string;
   private readonly config: AiGatewayConfig;
   private readonly customFetch?: typeof fetch;
 
   constructor(options?: { config?: Partial<AiGatewayConfig>; fetch?: typeof fetch }) {
     this.config = getAiGatewayConfig(options?.config);
+    this.name = this.config.providerName || "omniroute";
     this.customFetch = options?.fetch;
   }
 
   async executeChatCompletion(params: ProviderChatParams): Promise<ProviderChatResult> {
     const fetchFn = this.customFetch || globalThis.fetch;
+    const requestedModel = params.model || this.config.defaultModel;
+    const model = resolveProviderModel(requestedModel, this.config);
+
     if (!fetchFn) {
       throw new AiGatewayUnavailableError("No global fetch implementation found in runtime environment", {
         provider: this.name,
-        model: params.model,
+        model,
       });
     }
 
     const maxRetries = params.maxRetries ?? this.config.defaultMaxRetries;
     const timeoutMs = params.timeoutMs ?? this.config.defaultTimeoutMs;
-    const model = params.model || this.config.defaultModel;
+
+    const requestStart = Date.now();
+    // Bound total retry budget (<= 42_000ms for default 28_000ms) so retries stay safely under serverless limits
+    const maxTotalBudgetMs = timeoutMs + Math.min(timeoutMs, 14000);
+    const minAttemptBudgetMs = Math.min(500, Math.max(10, Math.floor(timeoutMs * 0.25)));
 
     let lastError: Error | null = null;
     const totalAttempts = Math.max(1, maxRetries + 1);
@@ -86,6 +98,15 @@ export class OmniRouteProvider implements AiGatewayProvider {
         });
       }
 
+      const elapsedMs = Date.now() - requestStart;
+      const remainingBudgetMs = maxTotalBudgetMs - elapsedMs;
+      if (attempt > 0 && remainingBudgetMs <= minAttemptBudgetMs) {
+        break;
+      }
+
+      const effectiveTimeoutMs =
+        attempt > 0 ? Math.min(timeoutMs, remainingBudgetMs) : timeoutMs;
+
       const startTime = Date.now();
       const controller = new AbortController();
       let isTimeout = false;
@@ -93,7 +114,7 @@ export class OmniRouteProvider implements AiGatewayProvider {
       const timer = setTimeout(() => {
         isTimeout = true;
         controller.abort();
-      }, timeoutMs);
+      }, effectiveTimeoutMs);
 
       const abortListener = () => {
         controller.abort();
@@ -171,6 +192,21 @@ export class OmniRouteProvider implements AiGatewayProvider {
 
           errorMessage = sanitizeSecretString(errorMessage);
 
+          const payloadStatus =
+            errorPayload &&
+            typeof errorPayload === "object" &&
+            "error" in errorPayload &&
+            typeof (errorPayload as { error: { status?: string } }).error?.status === "string"
+              ? (errorPayload as { error: { status: string } }).error.status
+              : "";
+
+          const isRateLimitPayload =
+            status === 429 ||
+            payloadStatus === "RESOURCE_EXHAUSTED" ||
+            /\b429\b|resource_exhausted|rate[_\s-]?limit|too many requests|quota exceeded/i.test(
+              errorMessage
+            );
+
           // Handle specific HTTP Status Codes
           if (status === 401 || status === 403) {
             throw new AiGatewayAuthenticationError(errorMessage, {
@@ -182,7 +218,7 @@ export class OmniRouteProvider implements AiGatewayProvider {
             });
           }
 
-          if (status === 429) {
+          if (isRateLimitPayload) {
             const retryAfterHeader = response.headers?.get?.("retry-after");
             const retryAfterSec = retryAfterHeader ? parseInt(retryAfterHeader, 10) : NaN;
             const retryAfterMs = Number.isNaN(retryAfterSec) ? undefined : retryAfterSec * 1000;
@@ -197,8 +233,15 @@ export class OmniRouteProvider implements AiGatewayProvider {
             });
 
             if (attempt < totalAttempts - 1) {
+              const remainingAfterFailure = maxTotalBudgetMs - (Date.now() - requestStart);
+              if (params.signal?.aborted || remainingAfterFailure <= minAttemptBudgetMs) {
+                throw err;
+              }
               lastError = err;
-              await this.waitBackoff(attempt, retryAfterMs);
+              const waited = await this.waitBackoff(attempt, retryAfterMs, params.signal, remainingAfterFailure);
+              if (!waited) {
+                throw err;
+              }
               continue;
             }
             throw err;
@@ -225,8 +268,15 @@ export class OmniRouteProvider implements AiGatewayProvider {
             });
 
             if (attempt < totalAttempts - 1) {
+              const remainingAfterFailure = maxTotalBudgetMs - (Date.now() - requestStart);
+              if (params.signal?.aborted || remainingAfterFailure <= minAttemptBudgetMs) {
+                throw err;
+              }
               lastError = err;
-              await this.waitBackoff(attempt);
+              const waited = await this.waitBackoff(attempt, undefined, params.signal, remainingAfterFailure);
+              if (!waited) {
+                throw err;
+              }
               continue;
             }
             throw err;
@@ -272,11 +322,19 @@ export class OmniRouteProvider implements AiGatewayProvider {
           params.signal.removeEventListener("abort", abortListener);
         }
 
-        if (isTimeout) {
-          throw new AiGatewayTimeoutError(`AI gateway request timed out after ${timeoutMs}ms`, {
+        if (params.signal?.aborted) {
+          throw new AiGatewayTimeoutError("AI request was aborted by caller signal", {
             provider: this.name,
             model,
-            timeoutMs,
+            timeoutMs: effectiveTimeoutMs,
+          });
+        }
+
+        if (isTimeout) {
+          throw new AiGatewayTimeoutError(`AI gateway request timed out after ${effectiveTimeoutMs}ms`, {
+            provider: this.name,
+            model,
+            timeoutMs: effectiveTimeoutMs,
           });
         }
 
@@ -294,11 +352,18 @@ export class OmniRouteProvider implements AiGatewayProvider {
               (error as Error)?.message?.includes("ETIMEDOUT");
 
         if (isNetworkOrTransient && attempt < totalAttempts - 1) {
+          const remainingAfterFailure = maxTotalBudgetMs - (Date.now() - requestStart);
           lastError =
             error instanceof Error
               ? error
               : new Error(sanitizeSecretString(String(error)));
-          await this.waitBackoff(attempt);
+          if (remainingAfterFailure <= minAttemptBudgetMs) {
+            break;
+          }
+          const waited = await this.waitBackoff(attempt, undefined, params.signal, remainingAfterFailure);
+          if (!waited) {
+            break;
+          }
           continue;
         }
 
@@ -357,20 +422,47 @@ export class OmniRouteProvider implements AiGatewayProvider {
     });
   }
 
-  private async waitBackoff(attempt: number, explicitRetryAfterMs?: number): Promise<void> {
-    if (typeof explicitRetryAfterMs === "number" && explicitRetryAfterMs > 0) {
-      const clampedDelay = Math.min(explicitRetryAfterMs, 30000);
-      await new Promise((resolve) => setTimeout(resolve, clampedDelay));
-      return;
+  private async waitBackoff(
+    attempt: number,
+    explicitRetryAfterMs?: number,
+    signal?: AbortSignal,
+    remainingBudgetMs?: number
+  ): Promise<boolean> {
+    if (signal?.aborted) {
+      return false;
     }
 
-    const base = this.config.initialBackoffMs;
-    const factor = this.config.backoffFactor;
-    const delay = base * Math.pow(factor, attempt);
-    // Add jitter (up to 20%)
-    const jitter = delay * 0.2 * Math.random();
-    const finalDelay = Math.min(delay + jitter, 15000);
+    let finalDelay: number;
+    if (typeof explicitRetryAfterMs === "number" && explicitRetryAfterMs > 0) {
+      finalDelay = Math.min(explicitRetryAfterMs, 3000);
+    } else {
+      const base = this.config.initialBackoffMs;
+      const factor = this.config.backoffFactor;
+      const delay = base * Math.pow(factor, attempt);
+      // Add jitter (up to 20%) while capping backoff at <= 3000ms
+      const jitter = delay * 0.2 * Math.random();
+      finalDelay = Math.min(delay + jitter, 3000);
+    }
 
-    await new Promise((resolve) => setTimeout(resolve, finalDelay));
+    if (typeof remainingBudgetMs === "number" && finalDelay >= remainingBudgetMs) {
+      return false;
+    }
+
+    return await new Promise<boolean>((resolve) => {
+      let settled = false;
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(false);
+      };
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener("abort", onAbort);
+        resolve(!signal?.aborted);
+      }, finalDelay);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
   }
 }

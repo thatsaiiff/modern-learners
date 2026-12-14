@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_precision_master" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAF0DC"/>
+      <stop offset="48%" stop-color="#D9BC85"/>
+      <stop offset="100%" stop-color="#9A7B47"/>
+    </linearGradient>
+  </defs>
+  
+        <path d="M64 10 L108 26 L104 72 C100 94 82 110 64 118 C46 110 28 94 24 72 L20 26 Z" fill="#101114" stroke="url(#rim_precision_master)" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M64 18 L100 31 L97 70 C93 88 79 102 64 109 C49 102 35 88 31 70 L28 31 Z" fill="none" stroke="url(#rim_precision_master)" stroke-width="1.2" opacity="0.55" stroke-linejoin="round"/>
+      
+  <path d="M38 38 L43 43 M90 38 L85 43 M38 90 L43 85 M90 90 L85 85" stroke="#F0DAB0" stroke-width="1.8" stroke-linecap="round" opacity="0.55"/>
+  <g stroke="#FAF0DC" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="64" cy="64" r="20"/>
+      <circle cx="64" cy="64" r="11" opacity="0.8"/>
+      <circle cx="64" cy="64" r="3.5" fill="#D9BC85"/>
+      <path d="M64 40 V47 M64 81 V88 M40 64 H47 M81 64 H88"/>
+    </g>
+  <circle cx="37.6" cy="42.6" r="1.6" fill="#F0DAB0" opacity="0.65"/>
+</svg>

@@ -291,11 +291,14 @@ export default function StudentLoginPage() {
               </form>
             </div>
           )}
+          <div className="mt-5 text-center">
+            <Link href="/enroll" className={buttonClasses({ variant: "link" })}>New student? Request enrollment</Link>
+          </div>
         </div>
       </div>
 
       <div className="text-center text-body-sm text-ink-400 py-4">
-        Modern Learners — Saif Classes
+        Mindora
       </div>
     </div>
   );

@@ -12,7 +12,18 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const type = (searchParams.get("type") as LeaderboardType) || "AVERAGE_PERCENTAGE";
+    const rawType = searchParams.get("type") || "BSC";
+    const allowedTypes: LeaderboardType[] = [
+      "BSC",
+      "AVERAGE_PERCENTAGE",
+      "TOTAL_MARKS",
+      "PASS_RATE",
+    ];
+    const type: LeaderboardType = allowedTypes.includes(rawType as LeaderboardType)
+      ? (rawType as LeaderboardType)
+      : "BSC";
+    const minTestsParam = searchParams.get("minTests");
+    const minTests = minTestsParam !== null ? parseInt(minTestsParam, 10) : undefined;
     const classNumber = searchParams.get("classNumber")
       ? parseInt(searchParams.get("classNumber")!, 10)
       : undefined;
@@ -29,6 +40,7 @@ export async function GET(req: NextRequest) {
         academicSessionId,
         startDate,
         endDate,
+        minTests: Number.isNaN(minTests) ? undefined : minTests,
       },
       {
         studentId: student?.studentId,

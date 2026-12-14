@@ -145,4 +145,74 @@ describe("Question-level mark correction", () => {
       })
     ).rejects.toThrow("Marks must be between 0 and 5");
   });
+
+  it("matches customId-keyed subjective AttemptAnswer without double-counting TeacherEvaluationReview", async () => {
+    mockPrisma.result.findUnique.mockResolvedValueOnce({
+      id: "r1",
+      attemptId: "att-1",
+      rawMarks: 22,
+      maximumMarks: 10,
+      status: "ACTIVE",
+      exam: { passingPercentage: 80, gradingRules: [] },
+      attempt: {
+        attemptQuestions: [
+          {
+            id: "aq-mcq",
+            examQuestionId: "eq-mcq",
+            questionId: null,
+            questionSnapshot: { type: "mcq", customId: "PHY9-001", marks: 5 },
+            examQuestion: { marks: 5, questionSnapshot: { type: "mcq", customId: "PHY9-001" } },
+          },
+          {
+            id: "aq-sub",
+            examQuestionId: "eq-sub",
+            questionId: null,
+            questionSnapshot: { type: "short_answer", customId: "PHY9-SOUND-011", marks: 5 },
+            examQuestion: { marks: 5, questionSnapshot: { type: "short_answer", customId: "PHY9-SOUND-011" } },
+          },
+        ],
+        attemptAnswers: [
+          { id: "aa-mcq", questionId: "PHY9-001", marksAwarded: 4 },
+          { id: "aa-sub", questionId: "PHY9-SOUND-011", marksAwarded: 2 },
+        ],
+      },
+    });
+
+    mockPrisma.subjectiveSubmission.findFirst.mockResolvedValueOnce({
+      id: "sub-1",
+      teacherReviews: [{ id: "rev-1", officialMarks: 2 }],
+      aiEvaluations: [{ id: "ai-1", proposedMarks: 2 }],
+    });
+    mockPrisma.attemptAnswer.findMany.mockResolvedValueOnce([
+      { id: "aa-mcq", questionId: "PHY9-001", marksAwarded: 4 },
+      { id: "aa-sub", questionId: "PHY9-SOUND-011", marksAwarded: 3 },
+    ]);
+    mockPrisma.teacherEvaluationReview.findMany.mockResolvedValueOnce([
+      {
+        id: "rev-1",
+        action: "MODIFIED",
+        officialMarks: 3,
+        submission: { examQuestionId: "eq-sub" },
+      },
+    ]);
+    mockPrisma.result.update.mockImplementationOnce(async ({ data }: any) => ({
+      id: "r1",
+      ...data,
+    }));
+
+    const out = await adjustQuestionMarks({
+      resultId: "r1",
+      questionId: "eq-sub",
+      newMarks: 3,
+      reason: "Verified answer copy",
+      actor: { userId: "admin-1", role: "ADMIN" },
+    });
+
+    // Must be 4 (MCQ) + 3 (subjective) = 7, NEVER 4 + 3 + 3 = 10
+    expect(out.updatedResult.rawMarks).toBe(7);
+    expect(mockPrisma.attemptAnswer.update).toHaveBeenCalledWith({
+      where: { id: "aa-sub" },
+      data: { marksAwarded: 3 },
+    });
+  });
 });

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_defending_champion" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F7FA"/>
+      <stop offset="48%" stop-color="#E3E6E9"/>
+      <stop offset="100%" stop-color="#99A0AA"/>
+    </linearGradient>
+  </defs>
+  
+        <polygon points="64,9 97,20 116,49 112,84 89,112 39,112 16,84 12,49 31,20" fill="#101114" stroke="url(#rim_defending_champion)" stroke-width="4.5" stroke-linejoin="round"/>
+        <polygon points="64,17 92,26 108,51 105,81 84,104 44,104 23,81 20,51 36,26" fill="none" stroke="url(#rim_defending_champion)" stroke-width="1.2" opacity="0.5" stroke-linejoin="round"/>
+      
+  <circle cx="48" cy="27" r="1.8" fill="#FFFFFF" opacity="0.8"/><circle cx="64" cy="24" r="2.2" fill="#FFFFFF"/><circle cx="80" cy="27" r="1.8" fill="#FFFFFF" opacity="0.8"/>
+  <g stroke="#F4F7FA" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M47 44 H81 V56 C81 67 73 74 64 74 C55 74 47 67 47 56 Z" fill="#E3E6E9" fill-opacity="0.16"/>
+      <path d="M47 48 H39 C39 58 43 62 47 62 M81 48 H89 C89 58 85 62 81 62"/>
+      <path d="M64 74 V84 M53 84 H75"/>
+      <circle cx="64" cy="56" r="3" fill="#E3E6E9"/>
+    </g>
+  <circle cx="61.0" cy="30.1" r="1.6" fill="#FFFFFF" opacity="0.65"/>
+</svg>

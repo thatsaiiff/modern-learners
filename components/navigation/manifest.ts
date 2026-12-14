@@ -172,11 +172,18 @@ export const STUDENT_NAV: NavItem[] = [
     match: "exact",
   },
   {
+    key: "homework",
+    label: "Homework",
+    href: "/student/homework",
+    icon: "ClipboardList",
+    surfaces: ["mobile", "desktop"],
+  },
+  {
     key: "practice",
     label: "Practice",
     href: "/practice",
     icon: "NotebookPen",
-    surfaces: ["mobile", "desktop"],
+    surfaces: ["mobile-bar", "desktop"],
   },
   {
     key: "syllabus",
@@ -193,11 +200,18 @@ export const STUDENT_NAV: NavItem[] = [
     surfaces: ["mobile-bar", "desktop"],
   },
   {
+    key: "learn",
+    label: "Shorts",
+    href: "/student/learn",
+    icon: "PlaySquare",
+    surfaces: ["mobile", "desktop"],
+  },
+  {
     key: "attendance",
     label: "Attendance",
     href: "/student/attendance",
     icon: "CalendarCheck2",
-    surfaces: ["mobile", "desktop"],
+    surfaces: ["mobile-bar", "desktop"],
   },
   {
     key: "performance",
@@ -227,6 +241,13 @@ export const STUDENT_NAV: NavItem[] = [
     icon: "Printer",
     surfaces: ["mobile-bar", "desktop"],
   },
+  {
+    key: "fees",
+    label: "Fees",
+    href: "/student/fees",
+    icon: "Wallet",
+    surfaces: ["mobile-bar", "desktop"],
+  },
 ];
 
 /**
@@ -246,6 +267,10 @@ export const ADMIN_NAV: NavItem[] = [
     match: "exact",
   },
   { key: "students", label: "Students", href: "/admin/students", icon: "Users", surfaces: ["sidebar", "drawer"] },
+  { key: "syllabus", label: "Syllabus", href: "/admin/syllabus", icon: "BookOpen", surfaces: ["sidebar", "drawer"] },
+  { key: "content-studio", label: "Content Studio", href: "/admin/content-studio", icon: "Film", surfaces: ["sidebar", "drawer"] },
+  { key: "homework", label: "Homework", href: "/admin/homework", icon: "NotebookPen", surfaces: ["sidebar", "drawer"] },
+  { key: "fees", label: "Fees", href: "/admin/fees", icon: "Wallet", surfaces: ["sidebar", "drawer"] },
   { key: "attendance", label: "Attendance", href: "/admin/attendance", icon: "CalendarCheck2", surfaces: ["sidebar", "drawer"] },
   { key: "papers", label: "Papers", href: "/admin/papers", icon: "FileText", surfaces: ["sidebar", "drawer"] },
   { key: "questions", label: "Questions", href: "/admin/questions", icon: "HelpCircle", surfaces: ["sidebar", "drawer"] },
@@ -253,10 +278,12 @@ export const ADMIN_NAV: NavItem[] = [
   { key: "exam-import", label: "Import HTML", href: "/admin/exams/import", icon: "Upload", surfaces: ["sidebar", "drawer"] },
   { key: "results", label: "Results", href: "/admin/results", icon: "Award", surfaces: ["sidebar", "drawer"] },
   { key: "evaluations", label: "Evaluations", href: "/admin/evaluations", icon: "ClipboardCheck", surfaces: ["sidebar", "drawer"] },
+  { key: "appeals", label: "Appeals", href: "/admin/appeals", icon: "Scale", surfaces: ["sidebar", "drawer"] },
   { key: "practice", label: "Practice", href: "/admin/practice", icon: "ListChecks", surfaces: ["sidebar", "drawer"] },
   { key: "retakes", label: "Retakes", href: "/admin/retakes", icon: "RotateCcw", surfaces: ["sidebar", "drawer"] },
   { key: "leaderboard", label: "Leaderboard", href: "/admin/leaderboard", icon: "Trophy", surfaces: ["sidebar", "drawer"] },
   { key: "analytics", label: "Analytics", href: "/admin/analytics", icon: "BarChart3", surfaces: ["sidebar", "drawer"] },
+  { key: "interventions", label: "Interventions", href: "/admin/interventions", icon: "ClipboardCheck", surfaces: ["sidebar", "drawer"] },
   { key: "reports", label: "Reports", href: "/admin/reports", icon: "FileBarChart", surfaces: ["sidebar", "drawer"] },
   { key: "settings", label: "Settings", href: "/admin/settings", icon: "Settings", surfaces: ["sidebar", "drawer"] },
 ];
@@ -415,4 +442,24 @@ export function findManifestConflicts(manifest: NavItem[]): string[] {
   }
 
   return problems;
+}
+
+export const STUDENT_PROFILE_HREF = "/student/profile";
+
+/** Single-source visual zone classifier for homework & active exam themes. */
+export function resolvePortalZone(
+  pathname: string | null | undefined
+): "homework" | "exam" | undefined {
+  if (!pathname) return undefined;
+  if (
+    pathname.startsWith("/student/homework") ||
+    pathname.startsWith("/admin/homework") ||
+    pathname.startsWith("/admin/syllabus")
+  ) {
+    return "homework";
+  }
+  if (pathname.startsWith("/student/exams") || /^\/practice\/[^/]+$/.test(pathname)) {
+    return "exam";
+  }
+  return undefined;
 }

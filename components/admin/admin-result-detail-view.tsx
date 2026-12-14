@@ -17,12 +17,21 @@ import {
   ShieldAlert,
   Info,
   Sparkles,
+  Scale,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
 import { presentResultStatus } from "@/lib/result-status";
+import {
+  buildQuestionFilterOptions,
+  filterResultQuestions,
+  getEmptyFilterTitle,
+  hasSelectedAnswer,
+  type QuestionFilterMode,
+} from "@/lib/result-question-filter";
 import { CorrectResultModal } from "./correct-result-modal";
 import { SubjectiveReviewModal } from "./subjective-review-modal";
 import type { ResultReviewTarget } from "@/lib/services/subjective-review-bundle.service";
@@ -40,15 +49,18 @@ interface AdminResultDetailViewProps {
 export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultDetailViewProps) {
   const router = useRouter();
   const toast = useToast();
-  const { result, exam, student, analysis, questions } = data;
+  const { result, exam, student, analysis, questions, appeals = [] } = data;
 
   const [modalAction, setModalAction] = useState<"CORRECT" | "VOID" | "RESTORE" | null>(null);
   const [reviewSubmissionId, setReviewSubmissionId] = useState<string | null>(null);
   const [isEvaluatingPending, setIsEvaluatingPending] = useState(false);
+  const [evaluatingLabel, setEvaluatingLabel] = useState<string>("Evaluating...");
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [editMarksValue, setEditMarksValue] = useState<string>("");
   const [editReasonValue, setEditReasonValue] = useState<string>("");
   const [isSavingQuestionMark, setIsSavingQuestionMark] = useState(false);
+  const [questionFilter, setQuestionFilter] = useState<QuestionFilterMode>("all");
+  const [aiDecisionLoading, setAiDecisionLoading] = useState<"APPROVE" | "DISMISS" | null>(null);
 
   const handleOpenQuestionEdit = (examQuestionId: string, currentMarks: number) => {
     setEditingQuestionId(examQuestionId);
@@ -96,39 +108,138 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
   };
 
   const pendingReviewCount = reviewTargets.filter((t) => !t.reviewed).length;
+  const hasSubjectiveQuestions =
+    reviewTargets.length > 0 ||
+    questions.some(
+      (q) => q.isSubjective || q.type === "short_answer" || q.type === "long_answer"
+    );
 
-  const handleEvaluatePending = async () => {
+  const runAiEvaluationBatch = async (mode: "pending" | "suggest") => {
+    let totalEvaluated = 0;
+    let totalFailed = 0;
+    const isSuggest = mode === "suggest";
     try {
       setIsEvaluatingPending(true);
-      let totalEvaluated = 0;
-      let totalFailed = 0;
+      const skipIds = new Set<string>();
       let lastError: string | null = null;
+      let consecutiveTransportErrors = 0;
+      const subjectiveCount = questions.filter(
+        (q) => q.isSubjective || q.type === "short_answer" || q.type === "long_answer"
+      ).length;
+      const maxRounds = Math.max(
+        4,
+        (isSuggest ? subjectiveCount : pendingReviewCount) + 5
+      );
 
-      for (let round = 0; round < 6; round++) {
+      for (let round = 0; round < maxRounds; round++) {
+        setEvaluatingLabel(
+          isSuggest
+            ? `Generating AI suggestion (${round + 1})...`
+            : pendingReviewCount > 0
+            ? `Evaluating ${Math.min(totalEvaluated + 1, pendingReviewCount)} of ${pendingReviewCount}${totalFailed > 0 ? ` (${totalFailed} skipped)` : ""}...`
+            : `Evaluating question ${round + 1}...`
+        );
         const res = await fetch(`/api/admin/results/${result.id}/evaluate-pending`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            isSuggest
+              ? {
+                  limit: 1,
+                  autoReview: false,
+                  forceReevaluate: true,
+                  suggestOnly: true,
+                  skipSubmissionIds: Array.from(skipIds),
+                }
+              : {
+                  limit: 1,
+                  autoReview: true,
+                  skipSubmissionIds: Array.from(skipIds),
+                }
+          ),
         });
+
+        const contentType = res.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) {
+          lastError = `Server returned HTTP ${res.status} while evaluating question.`;
+          consecutiveTransportErrors += 1;
+          if (consecutiveTransportErrors >= 2) break;
+          continue;
+        }
+        consecutiveTransportErrors = 0;
+
         const json = await res.json();
         if (!res.ok || !json.success) {
           lastError = json.error || "Please try again.";
           break;
         }
-        const { evaluatedCount, failedCount, remainingCount, errors } = json.data;
+        const {
+          evaluatedCount,
+          failedCount,
+          remainingCount,
+          eligibleRemainingCount,
+          evaluatedSubmissionIds,
+          failedSubmissionIds,
+          errors,
+        } = json.data as {
+          evaluatedCount: number;
+          failedCount: number;
+          remainingCount: number;
+          eligibleRemainingCount?: number;
+          evaluatedSubmissionIds?: string[];
+          failedSubmissionIds?: string[];
+          errors?: Array<{ submissionId?: string; error?: string }>;
+        };
+
         totalEvaluated += evaluatedCount;
         totalFailed += failedCount;
+
+        if (isSuggest && Array.isArray(evaluatedSubmissionIds)) {
+          for (const id of evaluatedSubmissionIds) {
+            if (id) skipIds.add(id);
+          }
+        }
+        if (Array.isArray(failedSubmissionIds)) {
+          for (const id of failedSubmissionIds) {
+            if (id) skipIds.add(id);
+          }
+        }
         if (Array.isArray(errors) && errors.length > 0) {
+          for (const entry of errors) {
+            if (entry?.submissionId) skipIds.add(entry.submissionId);
+          }
           lastError = errors[0]?.error || lastError;
         }
-        router.refresh();
-        if (!remainingCount || remainingCount <= 0 || evaluatedCount === 0) {
+
+        const effectiveRemaining =
+          typeof eligibleRemainingCount === "number"
+            ? eligibleRemainingCount
+            : remainingCount;
+        if (effectiveRemaining <= 0 || (evaluatedCount === 0 && failedCount === 0)) {
           break;
         }
       }
 
-      if (totalEvaluated > 0) {
+      if (isSuggest) {
+        if (totalEvaluated > 0) {
+          toast.success(
+            `AI generated suggestions for ${totalEvaluated} answer${totalEvaluated === 1 ? "" : "s"}`,
+            "Fixed marks are unchanged — review and approve or keep fixed below."
+          );
+        } else if (totalFailed > 0) {
+          toast.error(
+            "AI suggestion failed",
+            lastError || `${totalFailed} submission(s) could not be evaluated.`
+          );
+        } else {
+          toast.info("No eligible subjective answers found to suggest updated marks.");
+        }
+      } else if (totalEvaluated > 0) {
         toast.success(
-          `AI evaluated ${totalEvaluated} submission${totalEvaluated === 1 ? "" : "s"}`,
-          totalFailed > 0 ? `${totalFailed} could not be evaluated.` : "Ready for teacher review."
+          `AI evaluated & reviewed ${totalEvaluated} submission${totalEvaluated === 1 ? "" : "s"}`,
+          totalFailed > 0
+            ? `${totalFailed} skipped (${lastError || "timeout/error"}) — review individually if needed.`
+            : "Official marks updated."
         );
       } else if (totalFailed > 0) {
         toast.error(
@@ -141,7 +252,40 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
     } catch {
       toast.error("AI evaluation failed", "Network error while contacting server.");
     } finally {
+      if (totalEvaluated > 0 || totalFailed > 0) {
+        router.refresh();
+      }
       setIsEvaluatingPending(false);
+      setEvaluatingLabel("Evaluating...");
+    }
+  };
+
+  const handleAiSuggestionDecision = async (decision: "APPROVE" | "DISMISS") => {
+    try {
+      setAiDecisionLoading(decision);
+      const res = await fetch(`/api/admin/results/${result.id}/ai-suggestion`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error("Action failed", json.error || "Could not process AI suggestion.");
+        return;
+      }
+      if (decision === "APPROVE") {
+        toast.success(
+          "AI suggested marks approved",
+          `Official score updated to ${json.data.updatedResult.rawMarks} / ${json.data.updatedResult.maximumMarks}.`
+        );
+      } else {
+        toast.info("Kept fixed marks", "AI suggestion dismissed; official score remains unchanged.");
+      }
+      router.refresh();
+    } catch {
+      toast.error("Action failed", "Network error while updating AI suggestion.");
+    } finally {
+      setAiDecisionLoading(null);
     }
   };
 
@@ -155,6 +299,8 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
 
   const isVoided = result.status === "VOIDED";
   const isCorrected = !!result.correctionReason && !isVoided;
+  const filterOptions = buildQuestionFilterOptions(questions);
+  const filteredQuestions = filterResultQuestions(questions, questionFilter);
 
   return (
     <div className="space-y-6">
@@ -173,14 +319,27 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
             <Button
               type="button"
               variant="secondary"
-              onClick={handleEvaluatePending}
+              onClick={() => runAiEvaluationBatch("pending")}
               isLoading={isEvaluatingPending}
-              loadingLabel="Running AI evaluation"
-              className="text-body-sm font-bold"
+              loadingLabel={evaluatingLabel}
+              className={`text-body-sm font-bold ${isEvaluatingPending ? "ml-agentic-pulse" : ""}`}
             >
               <Sparkles className="h-3.5 w-3.5 text-brand-600" />
               Evaluate Pending with AI
               {pendingReviewCount > 0 ? ` (${pendingReviewCount})` : ""}
+            </Button>
+          )}
+          {!isVoided && result.isOfficial && hasSubjectiveQuestions && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => runAiEvaluationBatch("suggest")}
+              isLoading={isEvaluatingPending}
+              loadingLabel={evaluatingLabel}
+              className={`text-body-sm font-bold ${isEvaluatingPending ? "ml-agentic-pulse" : ""}`}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-brand-600" />
+              Re-evaluate with AI (Suggest)
             </Button>
           )}
           {isVoided ? (
@@ -261,6 +420,76 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
             </p>
           </div>
         </div>
+      )}
+
+      {/* AI Re-evaluation Suggestion Confirmation Banner */}
+      {!isVoided && result.aiSuggestionSummary && (
+        <Card className="border-brand-200 bg-brand-50/70">
+          <CardContent className="p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5 text-body-sm">
+              <Sparkles className="h-4 w-4 shrink-0 mt-0.5 text-brand-600" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="font-bold text-ink-900 tabular-nums">
+                  AI suggests {result.aiSuggestionSummary.suggestedRawMarks} / {result.maximumMarks}{" "}
+                  ({result.aiSuggestionSummary.suggestedPercentage}%) — current fixed score:{" "}
+                  {result.rawMarks} / {result.maximumMarks} ({result.percentage}%). Approve suggested marks?
+                </p>
+                <p className="text-ink-700 tabular-nums">
+                  {result.aiSuggestionSummary.changedQuestionCount} question
+                  {result.aiSuggestionSummary.changedQuestionCount === 1 ? "" : "s"} differ (
+                  {result.aiSuggestionSummary.difference >= 0 ? "+" : ""}
+                  {result.aiSuggestionSummary.difference} marks). Your fixed marks remain unchanged until you approve.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                onClick={() => handleAiSuggestionDecision("APPROVE")}
+                isLoading={aiDecisionLoading === "APPROVE"}
+                disabled={aiDecisionLoading !== null}
+              >
+                Yes, Approve Marks
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => handleAiSuggestionDecision("DISMISS")}
+                isLoading={aiDecisionLoading === "DISMISS"}
+                disabled={aiDecisionLoading !== null}
+              >
+                No, Keep Fixed
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Student Appeals Notice */}
+      {appeals.length > 0 && (
+        <Card className="border-brand-200 bg-brand-50/50">
+          <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-body-sm">
+              <Scale className="h-4 w-4 shrink-0 mt-0.5 text-brand-600" />
+              <div>
+                <p className="font-bold text-ink-900">
+                  Student Evaluation Appeals ({appeals.length})
+                </p>
+                <p className="text-ink-600">
+                  {appeals.filter((a) => a.status === "PENDING").length} pending review by faculty.
+                </p>
+              </div>
+            </div>
+            <Link href="/admin/appeals">
+              <Button type="button" size="sm" variant="outline">
+                Review in Appeals Queue
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
       )}
 
       {/*
@@ -471,19 +700,58 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
 
       {/* Question by Question Review */}
       <Card>
-        <CardHeader className="p-5 border-b border-ink-100 flex flex-row items-center justify-between">
-          <CardTitle className="text-body-md font-bold flex items-center">
+        <CardHeader className="p-5 border-b border-ink-100 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="text-body-md font-bold flex items-center tabular-nums">
             <HelpCircle className="h-4 w-4 mr-2 text-brand-600" />
-            Detailed Question Evaluation ({questions.length})
+            Detailed Question Evaluation (
+            {questionFilter === "all"
+              ? questions.length
+              : `showing ${filteredQuestions.length} of ${questions.length}`}
+            )
           </CardTitle>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter questions">
+            {filterOptions.map((opt) => {
+              const active = questionFilter === opt.key;
+              return (
+                <Button
+                  key={opt.key}
+                  type="button"
+                  size="sm"
+                  variant={active ? "primary" : "outline"}
+                  aria-pressed={active}
+                  onClick={() => setQuestionFilter(opt.key)}
+                  className="tabular-nums"
+                >
+                  {opt.label} ({opt.count})
+                </Button>
+              );
+            })}
+          </div>
         </CardHeader>
         <CardContent className="p-5 space-y-5">
-          {questions.map((q) => {
+          {filteredQuestions.length === 0 ? (
+            <EmptyState
+              compact
+              title={getEmptyFilterTitle(questionFilter)}
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setQuestionFilter("all")}
+                >
+                  Show all questions
+                </Button>
+              }
+            />
+          ) : (
+            filteredQuestions.map((q) => {
             const isSubj =
               q.isSubjective || q.type === "short_answer" || q.type === "long_answer";
             const isPendingSubj =
               isSubj &&
               (q.subjectiveStatus === "AI_EVALUATED" || q.subjectiveStatus === "PENDING_EVALUATION");
+            const answered = hasSelectedAnswer(q.selectedAnswer);
 
             return (
             <div
@@ -493,7 +761,7 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
                   ? "bg-brand-50/30 border-brand-200"
                   : q.isCorrect
                   ? "bg-success-bg/20 border-success-border"
-                  : q.selectedAnswer
+                  : answered
                   ? "bg-danger-bg/20 border-danger-border"
                   : "bg-surface-sunken/60 border-ink-200"
               }`}
@@ -529,7 +797,7 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
                       </span>
                       {q.isCorrect ? (
                         <Badge variant="success">✓ Correct</Badge>
-                      ) : q.selectedAnswer ? (
+                      ) : answered ? (
                         <Badge variant="danger">✗ Incorrect</Badge>
                       ) : (
                         <Badge variant="default">Unanswered</Badge>
@@ -743,7 +1011,8 @@ export function AdminResultDetailView({ data, reviewTargets = [] }: AdminResultD
               })()}
             </div>
             );
-          })}
+          })
+          )}
         </CardContent>
       </Card>
 

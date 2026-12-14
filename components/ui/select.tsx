@@ -61,11 +61,12 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             disabled={disabled}
             aria-invalid={error ? true : undefined}
             aria-describedby={error || helperText ? messageId : undefined}
+            style={{ WebkitAppearance: "none", appearance: "none", backgroundImage: "none" }}
             className={cn(
               CONTROL_BASE,
               CONTROL_SIZES[size],
               CONTROL_VARIANTS[error ? "error" : "default"],
-              "appearance-none pr-10",
+              "appearance-none h-11 py-0 pr-10 leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis",
               label && "mt-1.5",
               className
             )}

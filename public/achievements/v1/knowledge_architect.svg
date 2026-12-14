@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_knowledge_architect" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F7FA"/>
+      <stop offset="48%" stop-color="#E3E6E9"/>
+      <stop offset="100%" stop-color="#99A0AA"/>
+    </linearGradient>
+  </defs>
+  
+        <polygon points="64,9 97,20 116,49 112,84 89,112 39,112 16,84 12,49 31,20" fill="#101114" stroke="url(#rim_knowledge_architect)" stroke-width="4.5" stroke-linejoin="round"/>
+        <polygon points="64,17 92,26 108,51 105,81 84,104 44,104 23,81 20,51 36,26" fill="none" stroke="url(#rim_knowledge_architect)" stroke-width="1.2" opacity="0.5" stroke-linejoin="round"/>
+      
+  <path d="M36 88 L36 96 L46 96 M92 88 L92 96 L82 96" fill="none" stroke="#FFFFFF" stroke-width="1.6" opacity="0.6"/>
+  <g stroke="#F4F7FA" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M42 46 C50 42 58 43 64 47 C70 43 78 42 86 46 V80 C78 76 70 77 64 81 C58 77 50 76 42 80 Z" fill="#E3E6E9" fill-opacity="0.15"/>
+      <path d="M64 47 V81"/>
+      <path d="M48 56 H58 M48 64 H56 M70 56 H80 M72 64 H80"/>
+    </g>
+  <circle cx="52.4" cy="32.1" r="1.6" fill="#FFFFFF" opacity="0.65"/>
+</svg>

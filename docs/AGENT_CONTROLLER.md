@@ -1,6 +1,6 @@
 # Agent Controller Documentation
 
-The Modern Learners Agent Controller is a local, node-based orchestration tool used to automate and track the progress of development phases for the Modern Learners platform, specifically designed to coordinate interactions with OpenCode.
+The Mindora Agent Controller (repository: `Modern_Learners`) is a local, node-based orchestration tool used to automate and track the progress of development phases for the Mindora platform (`Learning, Reimagined.`), specifically designed to coordinate automated development workflows.
 
 ## Architecture
 The controller implements a simple state machine persistent in `.agent/project-state.json`. Each phase has an objective, scope boundaries, and verification criteria.

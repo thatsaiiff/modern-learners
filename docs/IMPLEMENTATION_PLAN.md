@@ -1,5 +1,7 @@
-# Modern Learners — Saif Classes
+# Mindora (Maintained by Saif)
 ## Implementation & Engineering Plan
+
+> Note: Originally drafted as `Modern Learners — Saif Classes` V1.0; live platform is **Mindora** (`Learning, Reimagined.`). See [PRD.md](./PRD.md), [TRD.md](./TRD.md), and [UI_UX_DESIGN_SYSTEM.md](./UI_UX_DESIGN_SYSTEM.md) for current V5 modules, Quiet Luxury palette, and Android specs.
 
 Version: 1.0  
 Status: Approved Architectural Specification

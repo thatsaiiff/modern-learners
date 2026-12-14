@@ -1,16 +1,14 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
-import {
-  FileSpreadsheet,
-  Download,
-  Users,
-  Printer,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Download, Loader2, Users } from "lucide-react";
 import { ErrorState } from "@/components/ui/error-state";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import {
+  AdminFilterToolbar,
+  AdminPageHeader,
+  AdminStatusPill,
+} from "@/components/admin/v3-ui";
 
 interface StudentReportItem {
   id: string;
@@ -21,12 +19,37 @@ interface StudentReportItem {
   classNumber: number;
 }
 
+const EXPORT_DATASETS = [
+  {
+    key: "results",
+    title: "Examination results",
+    description: "Official scores, grades, normalized percentages, and submission timestamps.",
+    cta: "Export results · CSV",
+    href: "/api/reports/export/csv?type=results",
+  },
+  {
+    key: "attendance",
+    title: "Attendance records",
+    description: "Session presence logs, student check-in sources, and teacher remarks.",
+    cta: "Export attendance · CSV",
+    href: "/api/reports/export/csv?type=attendance",
+  },
+  {
+    key: "fees",
+    title: "Tuition fee ledger",
+    description: "Monthly fee obligations, UTR references, receipts, and approval status.",
+    cta: "Export fee ledger · CSV",
+    href: "/api/reports/export/csv?type=fees",
+  },
+] as const;
+
 export default function AdminReportsDashboardPage() {
   const [classFilter, setClassFilter] = useState("8");
+  const [search, setSearch] = useState("");
   const [students, setStudents] = useState<StudentReportItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  /** Load failure, surfaced rather than swallowed into the console. */
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
   const fetchStudents = useCallback(async () => {
     try {
@@ -43,7 +66,6 @@ export default function AdminReportsDashboardPage() {
 
       setLoadError(null);
       setStudents(data.students);
-
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Could not load students.");
     } finally {
@@ -52,148 +74,177 @@ export default function AdminReportsDashboardPage() {
   }, [classFilter]);
 
   useEffect(() => {
-    fetchStudents();
+    void fetchStudents();
   }, [fetchStudents]);
+
+  const filteredStudents = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return students;
+    return students.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.rollNumber.toLowerCase().includes(q) ||
+        s.studentCode.toLowerCase().includes(q),
+    );
+  }, [students, search]);
+
+  const triggerDownloadFeedback = (key: string) => {
+    setDownloadingKey(key);
+    setTimeout(() => {
+      setDownloadingKey((prev) => (prev === key ? null : prev));
+    }, 1400);
+  };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h2 className="text-title-lg font-extrabold text-ink-900 tracking-tight flex items-center">
-          <FileSpreadsheet className="h-6 w-6 mr-2 text-brand-600" />
-          Academic Reports & Export Center
-        </h2>
-        <p className="text-body-sm sm:text-body text-ink-500 mt-1">
-          Generate individual printable report cards, export full exam result datasets and attendance spreadsheets
-        </p>
+      {/* V4 Header (Figma 27-3884 / 27-4136) */}
+      <AdminPageHeader
+        title="Reports & exports"
+        subtitle="Download academic and operational datasets, or open printable individual report cards."
+      />
+
+      {/* Data Exports Section */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[14px] font-bold text-[var(--adm-ink)]">Data exports</h2>
+          <AdminStatusPill>CSV</AdminStatusPill>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          {EXPORT_DATASETS.map((ds) => {
+            const busy = downloadingKey === ds.key;
+            return (
+              <div key={ds.key} className="ml-adm-card p-4 sm:p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-[14px] font-bold text-[var(--adm-ink)]">{ds.title}</p>
+                  <p className="text-[12px] text-[var(--adm-muted)] leading-relaxed">
+                    {ds.description}
+                  </p>
+                </div>
+                <a
+                  href={ds.href}
+                  download
+                  onClick={() => triggerDownloadFeedback(ds.key)}
+                  className="ml-adm-btn-secondary inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-3.5 text-[12px]"
+                >
+                  {busy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--adm-gold)]" aria-hidden="true" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5 text-[var(--adm-gold)]" aria-hidden="true" />
+                  )}
+                  <span>{busy ? "Preparing CSV..." : ds.cta}</span>
+                </a>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Export Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Results CSV Export */}
-        <Card className="border-brand-100 hover:border-brand-200 transition">
-          <CardHeader className="p-5 pb-2">
-            <CardTitle className="text-body-md font-bold flex items-center">
-              <Download className="h-5 w-5 mr-2 text-brand-600" />
-              Examination Results Dataset (CSV)
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-5 pt-0 space-y-3">
-            <p className="text-body-sm text-ink-500">
-              Download complete raw records of all official exam submissions with student IDs, marks, percentages, and grades.
-            </p>
-            <a href="/api/reports/export/csv?type=results" download>
-              <Button size="sm" className="bg-brand-600 hover:bg-brand-700 space-x-1.5">
-                <Download className="h-4 w-4" />
-                <span>Export Exam Results (CSV)</span>
-              </Button>
-            </a>
-          </CardContent>
-        </Card>
+      {/* Printable Report Cards Section */}
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-[14px] font-bold text-[var(--adm-ink)]">
+            Student report cards
+          </h2>
+          <p className="text-[12px] text-[var(--adm-muted)]">
+            Select a class to open individual printable report cards.
+          </p>
+        </div>
 
-        {/* Attendance CSV Export */}
-        <Card className="border-success-border hover:border-success-border transition">
-          <CardHeader className="p-5 pb-2">
-            <CardTitle className="text-body-md font-bold flex items-center">
-              <Download className="h-5 w-5 mr-2 text-success-fg" />
-              Attendance Records Dataset (CSV)
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-5 pt-0 space-y-3">
-            <p className="text-body-sm text-ink-500">
-              Download session-by-session presence logs with check-in methods, timestamps, and teacher remarks.
-            </p>
-            <a href="/api/reports/export/csv?type=attendance" download>
-              <Button size="sm" className="bg-success-fg hover:bg-success-fg space-x-1.5">
-                <Download className="h-4 w-4" />
-                <span>Export Attendance Log (CSV)</span>
-              </Button>
-            </a>
-          </CardContent>
-        </Card>
-      </div>
+        <AdminFilterToolbar
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Search student name, roll number or ID..."
+          selects={[
+            {
+              id: "class",
+              label: "Class",
+              value: classFilter,
+              onChange: setClassFilter,
+              options: [
+                { value: "6", label: "Class 6" },
+                { value: "7", label: "Class 7" },
+                { value: "8", label: "Class 8" },
+                { value: "9", label: "Class 9" },
+                { value: "10", label: "Class 10" },
+              ],
+            },
+          ]}
+          summaryText={`Class ${classFilter} · ${filteredStudents.length} active student${filteredStudents.length === 1 ? "" : "s"}`}
+          onReset={() => {
+            setSearch("");
+            setClassFilter("8");
+          }}
+        />
 
-      {/* Printable Report Cards Roster */}
-      <Card>
-        <CardHeader className="p-5 border-b border-ink-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <CardTitle className="text-body-md font-bold flex items-center">
-              <Printer className="h-5 w-5 mr-2 text-brand-600" />
-              Printable Student Report Cards Roster
-            </CardTitle>
-            <p className="text-body-sm text-ink-400 mt-0.5">
-              Select class to generate official individual student report cards
-            </p>
+        <div className="ml-adm-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-[var(--adm-divider)] px-4 py-3">
+            <span className="text-[13px] font-bold text-[var(--adm-ink)]">
+              Class {classFilter} roster
+            </span>
+            <span className="text-[12px] text-[var(--adm-muted)] tabular-nums">
+              {filteredStudents.length} student{filteredStudents.length === 1 ? "" : "s"}
+            </span>
           </div>
 
-          <div className="flex items-center space-x-2">
-            <span className="text-body-sm font-semibold text-ink-500">Select Class:</span>
-            <select
-              value={classFilter}
-              onChange={(e) => setClassFilter(e.target.value)}
-              className="h-10 rounded-base border border-ink-300 bg-surface-raised px-3 text-body-sm text-ink-700 focus:border-brand-600 focus:outline-none"
-            >
-              <option value="6">Class 6</option>
-              <option value="7">Class 7</option>
-              <option value="8">Class 8</option>
-              <option value="9">Class 9</option>
-              <option value="10">Class 10</option>
-            </select>
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-body-sm sm:text-body text-ink-500">
-              <thead className="bg-surface-sunken text-body-sm font-semibold text-ink-500 uppercase tracking-wider border-b border-ink-200">
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left text-[13px]">
+              <thead className="ml-adm-table-head text-[11px] font-semibold uppercase tracking-[0.08em]">
                 <tr>
-                  <th scope="col" className="px-4 py-3.5">Roll No</th>
-                  <th scope="col" className="px-4 py-3.5">Student Name</th>
-                  <th scope="col" className="px-4 py-3.5">Student ID</th>
-                  <th scope="col" className="px-4 py-3.5">Class</th>
-                  <th scope="col" className="px-4 py-3.5 text-right">Action</th>
+                  <th scope="col" className="px-4 py-3">Roll no</th>
+                  <th scope="col" className="px-4 py-3">Student</th>
+                  <th scope="col" className="px-4 py-3">Student ID</th>
+                  <th scope="col" className="px-4 py-3">Class</th>
+                  <th scope="col" className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-ink-100">
+              <tbody>
                 {isLoading ? (
                   <tr>
-                    <td colSpan={5} className="py-10 text-center text-body-sm text-ink-500">
+                    <td colSpan={5} className="px-4 py-10 text-center text-[13px] text-[var(--adm-muted)]">
                       Loading class roster...
                     </td>
                   </tr>
                 ) : loadError ? (
-                  <ErrorState
-                    title="Could not load students"
-                    description={loadError}
-                    onRetry={() => void fetchStudents()}
-                    retryLabel="Retry"
-                  />
-                ) : students.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="text-center py-12 text-ink-500">
-                      <Users className="h-8 w-8 mx-auto text-ink-300 mb-2" />
-                      <p className="font-semibold text-body text-ink-700">No students enrolled</p>
-                      <p className="text-body-sm text-ink-400 mt-0.5">
+                    <td colSpan={5} className="p-4">
+                      <ErrorState
+                        title="Could not load students"
+                        description={loadError}
+                        onRetry={() => void fetchStudents()}
+                        retryLabel="Retry"
+                      />
+                    </td>
+                  </tr>
+                ) : filteredStudents.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-12 px-4 text-center text-[var(--adm-muted)]">
+                      <Users className="h-7 w-7 mx-auto mb-2 opacity-70" aria-hidden="true" />
+                      <p className="font-semibold text-[14px] text-[var(--adm-ink)]">
+                        No students enrolled
+                      </p>
+                      <p className="text-[12px] mt-0.5">
                         Enroll students in Class {classFilter} to generate report cards.
                       </p>
                     </td>
                   </tr>
                 ) : (
-                  students.map((stu) => (
-                    <tr key={stu.id} className="hover:bg-surface-sunken/70 transition">
-                      <td className="px-4 py-3.5 font-mono text-body-sm font-bold text-ink-900">
+                  filteredStudents.map((stu) => (
+                    <tr key={stu.id} className="ml-adm-row">
+                      <td className="px-4 py-3 font-mono text-[12px] font-semibold text-[var(--adm-ink)] tabular-nums">
                         {stu.rollNumber}
                       </td>
-                      <td className="px-4 py-3.5 font-bold text-ink-900">{stu.name}</td>
-                      <td className="px-4 py-3.5 font-mono text-body-sm text-brand-700">
+                      <td className="px-4 py-3 font-semibold text-[var(--adm-ink)]">{stu.name}</td>
+                      <td className="px-4 py-3 font-mono text-[12px] text-[var(--adm-gold)] tabular-nums">
                         {stu.studentCode}
                       </td>
-                      <td className="px-4 py-3.5 font-medium text-ink-700">{stu.className}</td>
-                      <td className="px-4 py-3.5 text-right">
-                        <Link href={`/admin/students/${stu.id}/report-card`}>
-                          <Button size="sm" variant="outline" className="text-body-sm h-8 space-x-1">
-                            <Printer className="h-3.5 w-3.5 text-brand-600" />
-                            <span>Open Report Card</span>
-                          </Button>
+                      <td className="px-4 py-3 text-[var(--adm-muted)]">{stu.className}</td>
+                      <td className="px-4 py-3 text-right">
+                        <Link
+                          href={`/admin/students/${stu.id}/report-card`}
+                          className="inline-flex min-h-[44px] items-center text-[12px] font-semibold text-[var(--adm-gold)] hover:underline"
+                        >
+                          Open report card →
                         </Link>
                       </td>
                     </tr>
@@ -202,8 +253,49 @@ export default function AdminReportsDashboardPage() {
               </tbody>
             </table>
           </div>
-        </CardContent>
-      </Card>
+
+          {/* Mobile Stacked Cards (Figma 27-4136) */}
+          <div className="md:hidden divide-y divide-[var(--adm-divider)]">
+            {isLoading ? (
+              <p className="py-10 text-center text-[13px] text-[var(--adm-muted)]">
+                Loading class roster...
+              </p>
+            ) : loadError ? (
+              <div className="p-4">
+                <ErrorState
+                  title="Could not load students"
+                  description={loadError}
+                  onRetry={() => void fetchStudents()}
+                  retryLabel="Retry"
+                />
+              </div>
+            ) : filteredStudents.length === 0 ? (
+              <div className="py-10 px-4 text-center text-[13px] text-[var(--adm-muted)]">
+                No students in Class {classFilter}.
+              </div>
+            ) : (
+              filteredStudents.map((stu) => (
+                <div key={stu.id} className="p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-semibold text-[var(--adm-ink)] truncate">
+                      {stu.name}
+                    </p>
+                    <p className="text-[11px] font-mono text-[var(--adm-muted)] tabular-nums">
+                      {stu.studentCode} · Roll {stu.rollNumber}
+                    </p>
+                  </div>
+                  <Link
+                    href={`/admin/students/${stu.id}/report-card`}
+                    className="min-h-[44px] inline-flex items-center text-[12px] font-semibold text-[var(--adm-gold)] shrink-0"
+                  >
+                    Open report →
+                  </Link>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

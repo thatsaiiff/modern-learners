@@ -1,6 +1,6 @@
-# Production Readiness & Deployment Checklist — Modern Learners
+# Production Readiness & Deployment Checklist — Mindora
 
-**Platform**: Modern Learners — Saif Classes  
+**Platform**: Mindora *(Maintained by Saif)*  
 **Version**: 1.0 Production Readiness  
 **Target Infrastructure**: Free-First / Scalable Cloud (Vercel / Node.js + PostgreSQL)
 
@@ -26,7 +26,7 @@ Configure the following in your hosting provider's secrets manager (e.g., Vercel
 ```bash
 DATABASE_URL="postgresql://username:password@hostname:5432/modern_learners?sslmode=require"
 AUTH_SECRET="your-generated-super-secure-jwt-secret-min-32-chars"
-NEXT_PUBLIC_APP_NAME="Modern Learners — Saif Classes"
+NEXT_PUBLIC_APP_NAME="Mindora"
 NEXT_PUBLIC_APP_URL="https://your-domain.com"
 NODE_ENV="production"
 ```
@@ -44,7 +44,7 @@ NODE_ENV="production"
 ---
 
 ## 5. Admin Account Creation
-- [ ] Initialize the primary administrator account for Saif Sir.
+- [ ] Initialize the primary administrator account (`admin`).
 - [ ] Ensure the initial password is changed immediately upon first login.
 - [ ] Verify that Admin has the `ADMIN` role and is active in the database.
 

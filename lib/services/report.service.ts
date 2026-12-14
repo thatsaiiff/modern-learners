@@ -296,8 +296,8 @@ export async function getStudentReportCardData(
 
   return {
     academy: {
-      name: "Modern Learners — Saif Classes",
-      brandSubtitle: "Tuition Academic Management & Performance Evaluation",
+      name: "Mindora",
+      brandSubtitle: "Academic Management & Performance Evaluation",
       reportTitle: "Official Academic Student Report Card",
       generatedAt: new Date().toLocaleDateString("en-IN", {
         year: "numeric",
@@ -400,11 +400,15 @@ export async function saveTeacherRemark(
 }
 
 /**
- * Escapes CSV values conforming strictly to RFC-4180
+ * Escapes CSV values conforming strictly to RFC-4180 and neutralizes formula injection (=, +, -, @, tab).
  */
 function escapeCsv(val: unknown): string {
   if (val === null || val === undefined) return '""';
-  const str = String(val).replace(/"/g, '""');
+  let raw = String(val);
+  if (/^[=+\-@\t\r]/.test(raw)) {
+    raw = `'${raw}`;
+  }
+  const str = raw.replace(/"/g, '""');
   return `"${str}"`;
 }
 
@@ -412,7 +416,7 @@ function escapeCsv(val: unknown): string {
  * Generates formatted CSV string for various report datasets
  */
 export async function generateCsvExport(
-  type: "results" | "attendance" | "class_summary" | "leaderboard",
+  type: "results" | "attendance" | "class_summary" | "leaderboard" | "fees",
   filters: { classNumber?: number; subjectCode?: string; studentId?: string }
 ): Promise<string> {
   if (type === "results") {
@@ -525,6 +529,51 @@ export async function generateCsvExport(
       r.remarks || "",
     ]);
 
+    return [headers.map(escapeCsv).join(","), ...rows.map((row) => row.map(escapeCsv).join(","))].join("\n");
+  }
+
+  if (type === "fees") {
+    const payments = await prisma.feePayment.findMany({
+      where: {
+        ...(filters.studentId ? { studentId: filters.studentId } : {}),
+        ...(filters.classNumber
+          ? { student: { enrollments: { some: { status: "ACTIVE", class: { classNumber: filters.classNumber } } } } }
+          : {}),
+      },
+      include: {
+        student: {
+          include: { enrollments: { where: { status: "ACTIVE" }, include: { class: true }, take: 1 } },
+        },
+      },
+      orderBy: [{ billingMonth: "desc" }, { createdAt: "desc" }],
+    });
+
+    const headers = [
+      "Billing Month",
+      "Due Date",
+      "Student ID",
+      "Student Name",
+      "Class",
+      "Amount (INR)",
+      "Status",
+      "Method",
+      "UTR Reference",
+      "Receipt Number",
+      "Verified At",
+    ];
+    const rows = payments.map((p) => [
+      p.billingMonth,
+      new Date(p.dueDate).toISOString().slice(0, 10),
+      p.student.studentCode,
+      p.student.name,
+      p.student.enrollments[0]?.class?.name || "N/A",
+      Math.round(p.amount),
+      p.status,
+      p.paymentMethod || "",
+      p.utrReference || "",
+      p.receiptNumber || "",
+      p.verifiedAt ? new Date(p.verifiedAt).toISOString() : "",
+    ]);
     return [headers.map(escapeCsv).join(","), ...rows.map((row) => row.map(escapeCsv).join(","))].join("\n");
   }
 

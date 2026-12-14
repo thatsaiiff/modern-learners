@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getStudentSession } from "@/lib/auth/session";
 import { StudentShell } from "@/components/student/student-shell";
+import prisma from "@/lib/prisma";
 
 export default async function StudentLayout({
   children,
@@ -13,5 +14,18 @@ export default async function StudentLayout({
     redirect("/auth/student-login");
   }
 
-  return <StudentShell session={session}>{children}</StudentShell>;
+  const pendingHomeworkCount = await prisma.homeworkAssignment
+    .count({
+      where: {
+        studentId: session.studentId,
+        status: "PENDING",
+      },
+    })
+    .catch(() => 0);
+
+  return (
+    <StudentShell session={session} pendingHomeworkCount={pendingHomeworkCount}>
+      {children}
+    </StudentShell>
+  );
 }

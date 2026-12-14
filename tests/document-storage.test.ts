@@ -90,4 +90,27 @@ describe("AI-01F — Document Storage Foundation", () => {
       DocumentStorageService.generateStorageKey("stu-1", "att-1", "application/x-msdownload")
     ).toThrow("Unsupported document type");
   });
+
+  it("should detect and validate WebP and AVIF magic bytes and derive .webp / .avif keys", () => {
+    const webpBuffer = Buffer.from([
+      0x52, 0x49, 0x46, 0x46, // RIFF
+      0x24, 0x00, 0x00, 0x00,
+      0x57, 0x45, 0x42, 0x50, // WEBP
+      0x56, 0x50, 0x38, 0x20,
+    ]);
+    expect(DocumentStorageService.detectMimeType(webpBuffer)).toBe("image/webp");
+    expect(DocumentStorageService.validateFile(webpBuffer, "image/webp")).toBe(true);
+    expect(DocumentStorageService.validateFile(webpBuffer, "image/jpeg")).toBe(false);
+    expect(DocumentStorageService.generateStorageKey("stu-1", "att-1", "image/webp")).toMatch(/\.webp$/);
+
+    const avifBuffer = Buffer.from([
+      0x00, 0x00, 0x00, 0x1c,
+      0x66, 0x74, 0x79, 0x70, // ftyp
+      0x61, 0x76, 0x69, 0x66, // avif
+      0x00, 0x00, 0x00, 0x00,
+    ]);
+    expect(DocumentStorageService.detectMimeType(avifBuffer)).toBe("image/avif");
+    expect(DocumentStorageService.validateFile(avifBuffer, "image/avif")).toBe(true);
+    expect(DocumentStorageService.generateStorageKey("stu-1", "att-1", "image/avif")).toMatch(/\.avif$/);
+  });
 });

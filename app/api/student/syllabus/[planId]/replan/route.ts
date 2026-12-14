@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getStudentSession } from "@/lib/auth/session";
 import { replanSyllabusSchedule } from "@/lib/services/syllabus.service";
 
+export const maxDuration = 60;
+
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ planId: string }> }

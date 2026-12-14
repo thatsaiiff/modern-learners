@@ -1,10 +1,10 @@
-# Modern Learners — AI Evaluation Domain & Practice Domain Architecture
+# Mindora — AI Evaluation Domain & Practice Domain Architecture
 
 **Document Type:** Formal System Architecture Design (TAD / ADR Reference)  
 **Milestone:** AI-01 — AI Evaluation Domain & Practice Domain Architecture  
-**Status:** Approved Architectural Standard  
+**Status:** Approved Architectural Standard (Rebranded to **Mindora**, Maintained by Saif)  
 **Target Implementation Phases:** AI-01A through AI-01K  
-**Author:** Modern Learners Architecture & Engineering Team  
+**Author:** Mindora Architecture & Engineering Team  
 
 ---
 

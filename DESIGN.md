@@ -627,3 +627,39 @@ way round.
 - **Inaccessible zoom configuration.** The root viewport disables user scaling.
 - **Missing reduced-motion handling.** No motion is currently defined, and
   `prefers-reduced-motion` is not honoured.
+
+---
+
+## 19. Live Multi-Surface Evolution Addendum (December 2026)
+
+Sections 1–18 above remain the normative baseline guardrail contract verified by
+`tests/design-system.test.ts` (including token identifiers `Calibrated Academic`,
+`brand-50`, `brand-950`, `ink-900`, `surface-page`, and `success-bg`). On top of
+that verified base, the production application now implements three cohesive
+layered stylesheets and interaction upgrades — documented in full in
+[docs/UI_UX_DESIGN_SYSTEM.md](file:///Users/saif/Downloads/Modern_Learners/docs/UI_UX_DESIGN_SYSTEM.md):
+
+1. **Public Editorial Stage Amendment (`.lg-root`, `components/landing/landing.css`)**:
+   - Supports full Light & Dark themes while keeping `.lg-root` CSS isolated
+     from authenticated application routes.
+   - Replaces static/SVG-only imagery strictly on the hero emblem with local
+     transparent animated monogram GIFs under `public/brand/ml-gifs/`
+     (`MlMorphLogo`, zero external image dependencies), paired with
+     `LiquidTypeController` (`"Learning, Reimagined."`) and the 12-sheet
+     `FloatingPages` interactive textbook + serpent + 6-sprite canvas.
+   - Publishes real database-backed summary analytics (`getLandingAnalyticsSummary`)
+     and a sticky WhatsApp contact trigger without fabricated metrics.
+2. **Student Portal "Quiet Luxury" Overlay (`app/portal-palette.css`)**:
+   - Applies monochrome Obsidian (`#161519`) / Warm Porcelain (`#f5f3ee`) +
+     Champagne Gold (`#d6af7d`) tokens across all student/practice surfaces,
+     eliminating blue/indigo/violet accents while preserving accessible contrast.
+   - Adds zone-aware chrome switches via `data-portal-zone` (`homework`
+     champagne gold immersion; `exam` deep crimson focus lock) and an
+     Instagram-style liquid-glass mobile bottom dock generated directly from
+     `STUDENT_NAV` in `components/navigation/manifest.ts`.
+3. **Admin Workspace V3 + V4 (`app/admin/institution.css`, `components/admin/v3-ui.tsx`)**:
+   - Standardizes all 15+ admin modules on Matte Obsidian (`#101114` / `#191a1f`)
+     & Champagne (`#d9bc85`) tokens, flat border-defined cards (zero heavy
+     box-shadows), grouped sidebar navigation, overflow record action menus,
+     and responsive mobile record cards.
+

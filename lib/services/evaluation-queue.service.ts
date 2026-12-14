@@ -24,6 +24,8 @@ export interface EvaluationQueueItem {
   hasAIProposal: boolean;
   aiProposedMarks: number | null;
   aiFeedback: string | null;
+  submissionFormat?: string;
+  hasStructuredExtraction?: boolean;
 }
 
 /**
@@ -36,6 +38,9 @@ export interface EvaluationQueueItem {
 export async function getPendingEvaluationQueue(): Promise<EvaluationQueueItem[]> {
   const submissions = await prisma.subjectiveSubmission.findMany({
     where: {
+      attempt: {
+        status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] },
+      },
       teacherReviews: {
         none: {
           action: { in: ["APPROVED", "MODIFIED"] },
@@ -59,6 +64,11 @@ export async function getPendingEvaluationQueue(): Promise<EvaluationQueueItem[]
         take: 1,
         select: { proposedMarks: true, positiveFeedback: true },
       },
+      documents: {
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 1,
+        select: { structuredExtraction: true },
+      },
     },
     orderBy: { createdAt: "asc" },
   });
@@ -66,6 +76,7 @@ export async function getPendingEvaluationQueue(): Promise<EvaluationQueueItem[]
   return submissions.map((sub) => {
     const snap = sub.examQuestion?.questionSnapshot as Record<string, unknown> | null;
     const aiEval = sub.aiEvaluations[0] ?? null;
+    const latestDoc = (sub as { documents?: Array<{ structuredExtraction: unknown }> }).documents?.[0];
 
     const questionObj = snap?.question as { text?: unknown } | undefined;
     const extractedQuestionText =
@@ -89,6 +100,8 @@ export async function getPendingEvaluationQueue(): Promise<EvaluationQueueItem[]
       hasAIProposal: !!aiEval,
       aiProposedMarks: typeof aiEval?.proposedMarks === "number" ? aiEval.proposedMarks : null,
       aiFeedback: (aiEval as { positiveFeedback?: string } | null)?.positiveFeedback ?? null,
+      submissionFormat: (sub as { submissionFormat?: string }).submissionFormat,
+      hasStructuredExtraction: Boolean(latestDoc?.structuredExtraction),
     };
   });
 }

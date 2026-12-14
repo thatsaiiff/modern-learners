@@ -11,6 +11,8 @@ import {
   AiGatewayInvalidRequestError,
   MODEL_ROUTES,
   getAiGatewayConfig,
+  getOmniRouteConfig,
+  resolveProviderModel,
   extractJsonString,
   parseAndValidateJson,
 } from "@/lib/ai";
@@ -552,13 +554,18 @@ describe("AI-01B — OmniRoute AI Gateway Service & Provider", () => {
     delete process.env.OMNIROUTE_DEFAULT_MODEL;
     delete process.env.OMNIROUTE_DEFAULT_TIMEOUT_MS;
     delete process.env.OMNIROUTE_MAX_RETRIES;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GROQ_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.AI_PROVIDER;
 
     const config = getAiGatewayConfig();
+    expect(config.providerName).toBe("omniroute");
     expect(config.baseUrl).toBe("http://localhost:20128/v1");
     expect(config.apiKey).toBeUndefined();
     expect(config.defaultModel).toBe("auto");
-    expect(config.defaultTimeoutMs).toBe(60000);
-    expect(config.defaultMaxRetries).toBe(2);
+    expect(config.defaultTimeoutMs).toBe(28000);
+    expect(config.defaultMaxRetries).toBe(1);
 
     process.env = originalEnv;
   });
@@ -570,5 +577,151 @@ describe("AI-01B — OmniRoute AI Gateway Service & Provider", () => {
     expect(MODEL_ROUTES.MULTIMODAL).toBe("auto/multimodal");
     expect(MODEL_ROUTES.FAST).toBe("auto/fast");
     expect(MODEL_ROUTES.CHEAP).toBe("auto/cheap");
+  });
+
+  it("16. Caps Retry-After backoff at <= 3000ms and stops waiting when caller signal aborts", async () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    const rateLimitFetch = vi.fn().mockImplementation(async () => {
+      const headers = new Headers();
+      headers.set("retry-after", "60");
+      return {
+        ok: false,
+        status: 429,
+        text: async () => JSON.stringify({ error: { message: "Too many requests" } }),
+        headers,
+      };
+    });
+
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 30);
+
+    const provider = new OmniRouteProvider({
+      config: {
+        baseUrl: "http://localhost:20128/v1",
+        defaultTimeoutMs: 28000,
+        defaultMaxRetries: 1,
+      },
+      fetch: rateLimitFetch as unknown as typeof fetch,
+    });
+
+    const gateway = new AiGatewayService(provider);
+    await expect(
+      gateway.generateText({
+        messages: [{ role: "user", content: "Rate limit abort test" }],
+        signal: controller.signal,
+      })
+    ).rejects.toThrow(AiGatewayTimeoutError);
+
+    const sleepDelays = setTimeoutSpy.mock.calls
+      .map((call) => call[1])
+      .filter((ms): ms is number => typeof ms === "number");
+    expect(sleepDelays.every((ms) => ms <= 28000)).toBe(true);
+    // Backoff timer specifically must be clamped <= 3000ms (never 60000ms or 30000ms)
+    expect(sleepDelays.some((ms) => ms === 3000)).toBe(true);
+    expect(sleepDelays.some((ms) => ms > 28000)).toBe(false);
+    setTimeoutSpy.mockRestore();
+  });
+
+  it("17. Detects direct Gemini / Groq / OpenAI provider config and maps virtual routes", () => {
+    const originalEnv = { ...process.env };
+    try {
+      delete process.env.AI_PROVIDER;
+      delete process.env.GROQ_API_KEY;
+      delete process.env.OPENAI_API_KEY;
+      process.env.GEMINI_API_KEY = "test-gemini-key";
+
+      const geminiConfig = getAiGatewayConfig();
+      expect(geminiConfig.providerName).toBe("gemini");
+      expect(geminiConfig.baseUrl).toBe("https://generativelanguage.googleapis.com/v1beta/openai");
+      expect(geminiConfig.defaultModel).toBe("gemini-3.5-flash-lite");
+      expect(resolveProviderModel(MODEL_ROUTES.FAST, geminiConfig)).toBe("gemini-3.5-flash-lite");
+      expect(resolveProviderModel(MODEL_ROUTES.CHEAP, geminiConfig)).toBe("gemini-3.5-flash-lite");
+      expect(resolveProviderModel(MODEL_ROUTES.VISION, geminiConfig)).toBe("gemini-3.5-flash-lite");
+      expect(resolveProviderModel(MODEL_ROUTES.MULTIMODAL, geminiConfig)).toBe("gemini-3.5-flash-lite");
+      expect(resolveProviderModel(MODEL_ROUTES.AUTO, geminiConfig)).toBe("gemini-3.1-flash-lite");
+      expect(resolveProviderModel(MODEL_ROUTES.REASONING, geminiConfig)).toBe("gemini-3.1-flash-lite");
+      expect(resolveProviderModel("gemini-2.5-pro", geminiConfig)).toBe("gemini-2.5-pro");
+
+      // AI_PROVIDER=omniroute forces OmniRoute even when GEMINI_API_KEY is present
+      process.env.AI_PROVIDER = "omniroute";
+      const forcedOmni = getAiGatewayConfig();
+      expect(forcedOmni.providerName).toBe("omniroute");
+      expect(resolveProviderModel(MODEL_ROUTES.FAST, forcedOmni)).toBe("auto/fast");
+
+      delete process.env.AI_PROVIDER;
+      delete process.env.GEMINI_API_KEY;
+      process.env.GROQ_API_KEY = "test-groq-key";
+      const groqConfig = getAiGatewayConfig();
+      expect(groqConfig.providerName).toBe("groq");
+      expect(groqConfig.baseUrl).toBe("https://api.groq.com/openai/v1");
+      expect(resolveProviderModel(MODEL_ROUTES.AUTO, groqConfig)).toBe("llama-3.3-70b-versatile");
+
+      delete process.env.GROQ_API_KEY;
+      process.env.OPENAI_API_KEY = "test-openai-key";
+      const openaiConfig = getAiGatewayConfig();
+      expect(openaiConfig.providerName).toBe("openai");
+      expect(openaiConfig.baseUrl).toBe("https://api.openai.com/v1");
+      expect(resolveProviderModel(MODEL_ROUTES.FAST, openaiConfig)).toBe("gpt-4.1-mini");
+    } finally {
+      process.env = originalEnv;
+    }
+  });
+
+  it("18. Direct Gemini provider sends mapped model and falls back to OmniRoute on transient error", async () => {
+    const geminiBodies: Array<{ model?: string }> = [];
+    const geminiFailingFetch = vi.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+      geminiBodies.push(JSON.parse(init.body as string));
+      return {
+        ok: false,
+        status: 503,
+        text: async () => JSON.stringify({ error: { message: "Gemini upstream busy" } }),
+        headers: new Headers(),
+      };
+    });
+
+    const omniBodies: Array<{ model?: string }> = [];
+    const omniSuccessFetch = vi.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+      omniBodies.push(JSON.parse(init.body as string));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          model: "auto/fast",
+          choices: [{ message: { content: JSON.stringify({ ok: true }) } }],
+        }),
+      };
+    });
+
+    const geminiProvider = new OmniRouteProvider({
+      config: {
+        providerName: "gemini",
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+        apiKey: "test-gemini-key",
+        defaultModel: "gemini-3.5-flash-lite",
+        defaultMaxRetries: 0,
+      },
+      fetch: geminiFailingFetch as unknown as typeof fetch,
+    });
+
+    const omniFallback = new OmniRouteProvider({
+      config: getOmniRouteConfig({
+        baseUrl: "http://localhost:20128/v1",
+        apiKey: "test-omni-key",
+      }),
+      fetch: omniSuccessFetch as unknown as typeof fetch,
+    });
+
+    const gateway = new AiGatewayService(geminiProvider, omniFallback);
+    const res = await gateway.generateStructured({
+      messages: [{ role: "user", content: "Score this" }],
+      schema: z.object({ ok: z.boolean() }),
+      model: MODEL_ROUTES.FAST,
+      maxRetries: 0,
+    });
+
+    expect(res.data.ok).toBe(true);
+    expect(res.metadata.provider).toBe("omniroute");
+    expect(geminiBodies[0].model).toBe("gemini-3.5-flash-lite");
+    expect(omniBodies[0].model).toBe("auto/fast");
   });
 });

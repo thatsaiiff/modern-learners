@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_century_club" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F7FA"/>
+      <stop offset="48%" stop-color="#E3E6E9"/>
+      <stop offset="100%" stop-color="#99A0AA"/>
+    </linearGradient>
+  </defs>
+  
+        <polygon points="64,9 97,20 116,49 112,84 89,112 39,112 16,84 12,49 31,20" fill="#101114" stroke="url(#rim_century_club)" stroke-width="4.5" stroke-linejoin="round"/>
+        <polygon points="64,17 92,26 108,51 105,81 84,104 44,104 23,81 20,51 36,26" fill="none" stroke="url(#rim_century_club)" stroke-width="1.2" opacity="0.5" stroke-linejoin="round"/>
+      
+  <rect x="48" y="96" width="32" height="5" rx="2.5" fill="#FFFFFF" opacity="0.5"/>
+  <g stroke="#F4F7FA" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M64 39 L84 47 V63 C84 75 74 84 64 88 C54 84 44 75 44 63 V47 Z" fill="#E3E6E9" fill-opacity="0.16"/>
+      <polyline points="54,63 61,70 75,55"/>
+    </g>
+  <circle cx="75.6" cy="32.1" r="1.6" fill="#FFFFFF" opacity="0.65"/>
+</svg>

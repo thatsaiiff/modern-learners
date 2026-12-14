@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_back_on_track" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E6C7AD"/>
+      <stop offset="48%" stop-color="#B88A65"/>
+      <stop offset="100%" stop-color="#7D593D"/>
+    </linearGradient>
+  </defs>
+  
+        <circle cx="64" cy="64" r="52" fill="#101114" stroke="url(#rim_back_on_track)" stroke-width="5"/>
+        <circle cx="64" cy="64" r="44" fill="none" stroke="url(#rim_back_on_track)" stroke-width="1.2" opacity="0.45"/>
+      
+  <circle cx="64" cy="64" r="36" fill="none" stroke="#D4AC8B" stroke-width="1" stroke-dasharray="2 6" opacity="0.55"/>
+  <g stroke="#E6C7AD" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="43,76 56,63 65,69 83,49"/>
+      <polyline points="71,49 83,49 83,61"/>
+      <line x1="43" y1="84" x2="85" y2="84" opacity="0.65"/>
+    </g>
+  <circle cx="85.9" cy="38.0" r="1.6" fill="#D4AC8B" opacity="0.65"/>
+</svg>

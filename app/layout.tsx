@@ -1,8 +1,11 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Plus_Jakarta_Sans, Oswald } from "next/font/google";
 import { ToastProvider } from "@/components/ui/toast";
 import { ThemeProvider } from "@/components/ui/theme-provider";
+import { LiquidEffectsOverlay } from "@/components/ui/liquid-effects";
 import "./globals.css";
+import "./portal-palette.css";
 
 /**
  * Plus Jakarta Sans, loaded through the Next.js font pipeline so the browser
@@ -62,8 +65,8 @@ const oswald = Oswald({
 });
 
 export const metadata: Metadata = {
-  title: "Modern Learners — Saif Classes",
-  description: "Tuition Academic Management, Examination & Student Performance Platform",
+  title: "Mindora",
+  description: "Academic Management, Examination & Student Mastery Platform — Maintained by Saif",
 };
 
 export const viewport: Viewport = {
@@ -88,13 +91,41 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${plusJakartaSans.variable} ${oswald.variable}`}>
       <body className="min-h-screen bg-surface-page text-ink-900 antialiased flex flex-col">
+        <noscript>
+          <iframe
+            src="https://www.googletagmanager.com/ns.html?id=GTM-M8T4Z8RK"
+            height="0"
+            width="0"
+            style={{ display: "none", visibility: "hidden" }}
+          />
+        </noscript>
+        <Script
+          id="ml-gtm-init"
+          strategy="afterInteractive"
+          dangerouslySetInnerHTML={{
+            __html: `
+              window.dataLayer = window.dataLayer || [];
+              function gtag(){window.dataLayer.push(arguments);}
+              window.gtag = gtag;
+              gtag('js', new Date());
+              (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+              new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+              j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+              'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+              })(window,document,'script','dataLayer','GTM-M8T4Z8RK');
+            `,
+          }}
+        />
         {/*
           Toast is the single presentation for the transient result of a
           completed action, so its provider lives at the root: any screen can
           raise one without owning a toast container.
         */}
         <ToastProvider>
-          <ThemeProvider>{children}</ThemeProvider>
+          <ThemeProvider>
+            {children}
+            <LiquidEffectsOverlay />
+          </ThemeProvider>
         </ToastProvider>
       </body>
     </html>

@@ -18,7 +18,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { SymbioteToggle } from "@/components/ui/symbiote-toggle";
 import { LoadingState } from "@/components/ui/loading-state";
 import { MarkdownProse } from "@/components/ui/markdown-prose";
 import { useToast } from "@/components/ui/toast";
@@ -337,17 +336,36 @@ export default function StudentTutorHubPage() {
                 )}
               </div>
 
-              <div className="ml-glass-card-flat inline-flex items-center justify-between md:justify-end gap-3 rounded-control px-3.5 py-2 shrink-0">
-                <span className="text-body-sm font-bold text-ink-700 whitespace-nowrap">
-                  {socraticMode ? "Socratic Mode (Guided Why?)" : "Direct Step-by-Step"}
-                </span>
-                <div className="flex items-center justify-center scale-[0.82] origin-center -mx-1">
-                  <SymbioteToggle
-                    checked={socraticMode}
-                    ariaLabel="Toggle Socratic Tutor mode"
-                    onChange={setSocraticMode}
-                  />
-                </div>
+              <div
+                role="group"
+                aria-label="Tutor mode"
+                className="relative inline-flex items-center rounded-full border border-[#303137] bg-[#191A1F] p-1 shrink-0"
+              >
+                <button
+                  type="button"
+                  aria-pressed={socraticMode}
+                  onClick={() => setSocraticMode(true)}
+                  className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-all duration-200 ease-out active:scale-[0.98] ${
+                    socraticMode
+                      ? "bg-[#D9BC85] text-[#101114]"
+                      : "text-[#A5A3A1] hover:text-[#F4F0E8]"
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Socratic · Guided Why?</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!socraticMode}
+                  onClick={() => setSocraticMode(false)}
+                  className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-all duration-200 ease-out active:scale-[0.98] ${
+                    !socraticMode
+                      ? "bg-[#D9BC85] text-[#101114]"
+                      : "text-[#A5A3A1] hover:text-[#F4F0E8]"
+                  }`}
+                >
+                  <span>Direct Step-by-Step</span>
+                </button>
               </div>
             </CardContent>
           </Card>
@@ -356,7 +374,7 @@ export default function StudentTutorHubPage() {
             <CardHeader className="p-4 border-b border-ink-100 flex flex-row items-center gap-2">
               <Sparkles className="h-4 w-4 text-brand-600" />
               <CardTitle className="text-body font-bold">
-                Conversation with Saif Classes AI Mentor
+                Conversation with Mindora AI Mentor
               </CardTitle>
             </CardHeader>
             <CardContent className="p-4 space-y-4">
@@ -465,6 +483,7 @@ export default function StudentTutorHubPage() {
                   variant="primary"
                   isLoading={sending}
                   loadingLabel="Thinking"
+                  className={sending ? "ml-agentic-pulse" : ""}
                 >
                   <Send className="h-4 w-4 mr-1.5" />
                   Ask AI
@@ -592,8 +611,8 @@ export default function StudentTutorHubPage() {
             </CardHeader>
             <CardContent className="p-5 pt-0 space-y-2 text-body-sm text-ink-700">
               <p>• <strong>Server Countdown</strong>: Exam timers run authoritatively on the server and auto-save every answer.</p>
-              <p>• <strong>Official Grading Gate</strong>: Objective questions score deterministically; subjective answers remain provisional until Saif Sir reviews and approves marks.</p>
-              <p>• <strong>Forgot 4-Digit PIN?</strong> Contact Saif Sir to reset your academic roll PIN from the admin roster.</p>
+              <p>• <strong>Official Grading Gate</strong>: Objective questions score deterministically; subjective answers remain provisional until faculty reviews and approves marks.</p>
+              <p>• <strong>Forgot 4-Digit PIN?</strong> Contact the administrator to reset your academic roll PIN from the admin roster.</p>
             </CardContent>
           </Card>
         </div>

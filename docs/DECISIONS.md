@@ -1,6 +1,6 @@
-# Architectural Decisions Log — Modern Learners
+# Architectural Decisions Log — Mindora
 
-This document records the key architectural choices, trade-offs, and design rationales for **Modern Learners — Saif Classes**.
+This document records the key architectural choices, trade-offs, and design rationales for **Mindora** (`Learning, Reimagined.` · Maintained by Saif; formerly Modern Learners — Saif Classes).
 
 ---
 

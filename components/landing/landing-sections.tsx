@@ -9,7 +9,10 @@ import {
   ClipboardCheck,
 } from "lucide-react";
 import { PUBLIC_AUTH_NAV, PUBLIC_NAV } from "@/components/navigation/manifest";
-import { HeroParticleBrain } from "@/components/landing/hero-particle-brain";
+import { FloatingPages } from "./floating-pages";
+import { LiquidTypeController } from "./liquid-type-controller";
+import { MindoraMorphLogo } from "./ml-morph-logo";
+import { HeroDropCurtain } from "./hero-drop-curtain";
 import { LandingEnterLink } from "@/components/landing/landing-enter-link";
 import type { LandingAnalyticsSummary } from "@/lib/services/landing-analytics.service";
 
@@ -80,50 +83,70 @@ function Reveal({
 
 /* ── HERO ──────────────────────────────────────────────────────────────────── */
 
+const HERO_WORDS = [
+  { text: "Learning,", isEm: false },
+  { text: "Reimagined.", isEm: true },
+] as const;
+
 export function Hero() {
   return (
-    <section className="lg-hero" aria-labelledby="hero-title">
-      <div className="lg-hero-art" aria-hidden="true">
-        <HeroParticleBrain />
-        <div className="lg-hero-horizon" />
-      </div>
+    <div className="lg-hero-drop-shell">
+      <HeroDropCurtain />
+      <section
+        id="liquid-type-section"
+        className="lg-folio lg-liquid-section"
+        aria-labelledby="hero-title"
+      >
+        <FloatingPages />
+        <canvas id="liquid-type-canvas" className="lg-liquid-canvas" aria-hidden="true" />
+        <LiquidTypeController />
 
-      <div className="lg-container">
-        <div className="lg-hero-body">
-          <div className="lg-hero-left">
-            <div className="lg-hero-copy">
-              <div className="lg-hero-anim" style={{ ["--lg-hero-delay" as string]: 0 }}>
-                <Eyebrow>Academic Management &amp; Examination Platform</Eyebrow>
-              </div>
+        <div className="lg-folio-copy lg-liquid-content">
+          <MindoraMorphLogo />
 
-              <h1
-                id="hero-title"
-                className="lg-display lg-display-hero lg-hero-title lg-hero-anim"
-                style={{ ["--lg-hero-delay" as string]: 1 }}
-              >
-                <span className="lg-display-word">Learn,</span>
-                <span className="lg-display-word">
-                  practice <span className="lg-hero-accent">and</span>
-                </span>
-                <span className="lg-display-word lg-hero-gold">master.</span>
-              </h1>
-            </div>
+          <h1 id="hero-title" className="lg-liquid-title">
+            <span className="sr-only">Learning, Reimagined.</span>
+            <span aria-hidden="true">
+              {HERO_WORDS.map((word, wIdx) => {
+                const chars = word.text.split("").map((ch, cIdx) => (
+                  <span
+                    key={`${wIdx}-${cIdx}`}
+                    data-liquid-wrapper="true"
+                    className="lg-liquid-char-wrap"
+                  >
+                    <span data-liquid-char="true" className="lg-liquid-char-inner">
+                      {ch}
+                    </span>
+                  </span>
+                ));
+                return word.isEm ? (
+                  <em key={word.text} className="lg-liquid-word lg-liquid-word-em">
+                    {chars}
+                  </em>
+                ) : (
+                  <span key={word.text} className="lg-liquid-word lg-liquid-word-gap">
+                    {chars}
+                  </span>
+                );
+              })}
+            </span>
+          </h1>
 
-            <div
-              className="lg-hero-actions lg-hero-anim"
-              style={{ ["--lg-hero-delay" as string]: 2 }}
-            >
-              <div className="lg-hero-ctas">
-                <LandingEnterLink href={STUDENT_LOGIN.href} className="lg-cta lg-cta-primary">
-                  {STUDENT_LOGIN.label}
-                  <ArrowRight className="lg-cta-arrow h-4 w-4" aria-hidden="true" />
-                </LandingEnterLink>
-              </div>
-            </div>
+          <div data-liquid-reveal="true" className="lg-folio-links lg-liquid-links">
+            <Link className="lg-cta-primary" href={STUDENT_LOGIN.href}>
+              Student sign in <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+            <Link className="lg-liquid-btn-secondary" href="/enroll">
+              Apply for enrollment
+            </Link>
           </div>
         </div>
+      </section>
+      <div className="lg-hero-drop-strip" aria-hidden="true">
+        <span className="lg-hero-drop-strip-label">Mindora · Learning, Reimagined.</span>
+        <span className="lg-hero-drop-strip-meta">ICSE Classes 6–10</span>
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -133,15 +156,13 @@ export function PlatformStatement() {
   return (
     <section id="platform" className="lg-section" aria-labelledby="platform-title">
       <div className="lg-container">
-        <div className="lg-grid">
-          <div className="lg-span-3">
+        <div className="lg-grid lg-editorial-grid">
+          <div className="lg-span-8 lg-start-2 lg-editorial-col">
             <Reveal>
               <SectionIndex index="01" label="The Platform" />
             </Reveal>
           </div>
-
-          {/* 6 + 7 = columns 6..12 exactly, inside the 12-column grid. */}
-          <div className="lg-span-7 lg-start-6">
+          <div className="lg-span-8 lg-start-2 lg-editorial-col">
             <Reveal delay={1}>
               <h2 id="platform-title" className="lg-display lg-display-1 lg-statement">
                 <span className="lg-display-word">More than</span>
@@ -190,14 +211,13 @@ export function ExamsSection() {
   return (
     <section id="exams" className="lg-section lg-section-tight" aria-labelledby="exams-title">
       <div className="lg-container">
-        <div className="lg-grid">
-          <div className="lg-span-4">
+        <div className="lg-grid lg-editorial-grid">
+          <div className="lg-span-8 lg-start-2 lg-editorial-col">
             <Reveal>
               <SectionIndex index="02" label="Official Examinations" />
             </Reveal>
           </div>
-
-          <div className="lg-span-7 lg-start-6">
+          <div className="lg-span-8 lg-start-2 lg-editorial-col">
             <Reveal delay={1}>
               <span
                 className="lg-hero-gold"
@@ -261,14 +281,13 @@ export function PracticeSection() {
   return (
     <section id="practice" className="lg-section" aria-labelledby="practice-title">
       <div className="lg-container">
-        <div className="lg-grid">
-          <div className="lg-span-4 lg-start-2">
+        <div className="lg-grid lg-editorial-grid">
+          <div className="lg-span-8 lg-start-2 lg-editorial-col">
             <Reveal>
               <SectionIndex index="03" label="Practice" />
             </Reveal>
           </div>
-
-          <div className="lg-span-7 lg-start-6">
+          <div className="lg-span-8 lg-start-2 lg-editorial-col">
             <Reveal delay={1}>
               <span style={{ display: "block", color: "var(--lg-purple-lite)" }} aria-hidden="true">
                 <ListChecks className="h-9 w-9" />
@@ -331,16 +350,13 @@ export function ReviewSection() {
   return (
     <section id="review" className="lg-section lg-section-tight" aria-labelledby="review-title">
       <div className="lg-container">
-        <div className="lg-grid">
-          <div className="lg-span-4">
+        <div className="lg-grid lg-editorial-grid">
+          <div className="lg-span-8 lg-start-2 lg-editorial-col">
             <Reveal>
               <SectionIndex index="04" label="Subjective Evaluation" />
             </Reveal>
           </div>
-
-          {/* 6 + 7 = columns 6..12 exactly. A span of 8 from column 6 would run to
-              column 13 and invent an implicit track in a 12-column grid. */}
-          <div className="lg-span-7 lg-start-6">
+          <div className="lg-span-8 lg-start-2 lg-editorial-col">
             <Reveal delay={1}>
               <span style={{ display: "block", color: "var(--lg-gold-lite)" }} aria-hidden="true">
                 <ClipboardCheck className="h-9 w-9" />
@@ -424,14 +440,13 @@ export function ResultsSection() {
   return (
     <section id="results" className="lg-section" aria-labelledby="results-title">
       <div className="lg-container">
-        <div className="lg-grid">
-          <div className="lg-span-4 lg-start-2">
+        <div className="lg-grid lg-editorial-grid">
+          <div className="lg-span-8 lg-start-2 lg-editorial-col">
             <Reveal>
               <SectionIndex index="05" label="Results &amp; Attendance" />
             </Reveal>
           </div>
-
-          <div className="lg-span-7 lg-start-6">
+          <div className="lg-span-8 lg-start-2 lg-editorial-col">
             <Reveal delay={1}>
               <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }} aria-hidden="true">
                 <span style={{ color: "var(--lg-purple-lite)" }}>
@@ -469,7 +484,7 @@ export function ResultsSection() {
           even though it is laid out with flex.
         */}
         <Reveal delay={3}>
-          <div className="lg-rail" style={{ marginTop: "clamp(2.5rem, 5vw, 4rem)" }} role="list">
+          <div className="lg-rail lg-rail-stack" style={{ marginTop: "clamp(2.5rem, 5vw, 4rem)" }} role="list">
             <div className="lg-rail-item" role="listitem">
               <h3 className="lg-rail-term">Topic breakdown</h3>
               <p className="lg-rail-detail">
@@ -520,152 +535,21 @@ export function ResultsSection() {
 /* ── ANALYTICS SECTION (its own anchor target) ─────────────────────────────── */
 
 export function AnalyticsSection({ analytics }: { analytics?: LandingAnalyticsSummary }) {
-  return (
-    <section id="analytics" className="lg-section lg-section-tight" aria-labelledby="analytics-title">
-      <div className="lg-container">
-        <div className="lg-grid">
-          <div className="lg-span-5">
-            <Reveal>
-              <SectionIndex index="06" label="Live Cohort Analytics" />
-            </Reveal>
-            <Reveal delay={1}>
-              <h2 id="analytics-title" className="lg-display lg-display-2" style={{ marginTop: "1.5rem" }}>
-                <span className="lg-display-word">Live progress,</span>
-                <span className="lg-display-word lg-hero-accent">marks and</span>
-                <span className="lg-display-word">achievements.</span>
-              </h2>
-            </Reveal>
-            <Reveal delay={2}>
-              <p className="lg-body-text" style={{ marginTop: "var(--lg-stack)" }}>
-                Teachers and staff work in a separate console with its own authentication. Every
-                figure on the right reads live from our PostgreSQL academy records: active
-                enrolments, completed syllabus chapters, official exam submissions, practice mastery,
-                and verified marks.
-              </p>
-            </Reveal>
-          </div>
+  const highAchievements = analytics?.achievements.filter((a) => a.percentage >= 80) ?? [];
+  const topHeadlinePct =
+    analytics?.highestOfficialPct !== null &&
+    analytics?.highestOfficialPct !== undefined &&
+    analytics.highestOfficialPct >= 80
+      ? `${analytics.highestOfficialPct}%`
+      : "—";
 
-          <div className="lg-span-6 lg-start-7">
-            <Reveal delay={3}>
-              <div className="lg-analytics-kpis">
-                <div className="lg-panel lg-analytics-kpi">
-                  <p className="lg-eyebrow lg-eyebrow-gold">Enrolled Learners</p>
-                  <p className="lg-numeral lg-hero-gold">{analytics?.enrolledStudents ?? 0}</p>
-                  <p className="lg-capability-text">Active enrolled profiles across classes</p>
-                </div>
-
-                <div className="lg-panel lg-analytics-kpi">
-                  <p className="lg-eyebrow">Evaluated Attempts</p>
-                  <p className="lg-numeral lg-hero-accent">
-                    {(analytics?.officialSubmissions ?? 0) + (analytics?.practiceSubmissions ?? 0)}
-                  </p>
-                  <p className="lg-capability-text">
-                    {analytics?.officialSubmissions ?? 0} official · {analytics?.practiceSubmissions ?? 0} practice
-                  </p>
-                </div>
-
-                <div className="lg-panel lg-analytics-kpi">
-                  <p className="lg-eyebrow">Syllabus Mastered</p>
-                  <p className="lg-numeral">{analytics?.syllabusTopicsCompleted ?? 0}</p>
-                  <p className="lg-capability-text">
-                    of {analytics?.syllabusTopicsTotal ?? 0} scheduled topics completed
-                  </p>
-                </div>
-
-                <div className="lg-panel lg-analytics-kpi">
-                  <p className="lg-eyebrow lg-eyebrow-gold">Official Marks Avg</p>
-                  <p className="lg-numeral lg-hero-gold">
-                    {analytics?.averageOfficialPct !== null && analytics?.averageOfficialPct !== undefined
-                      ? `${analytics.averageOfficialPct}%`
-                      : "—"}
-                  </p>
-                  <p className="lg-capability-text">
-                    {analytics?.highestOfficialPct !== null && analytics?.highestOfficialPct !== undefined
-                      ? `Peak official record: ${analytics.highestOfficialPct}%`
-                      : "Updates automatically as results publish"}
-                  </p>
-                </div>
-              </div>
-            </Reveal>
-
-            {analytics && analytics.cohorts.length > 0 && (
-              <Reveal delay={4}>
-                <div className="lg-panel" style={{ marginTop: "var(--lg-stack)" }}>
-                  <p className="lg-eyebrow">Class-by-Class Active Summary</p>
-                  <div className="lg-cohort-list" style={{ marginTop: "1rem" }}>
-                    {analytics.cohorts.map((c) => (
-                      <div key={c.classNumber} className="lg-cohort-row">
-                        <div>
-                          <p className="lg-capability-name">{c.className}</p>
-                          <p className="lg-capability-text">
-                            {c.enrolledCount} active · {c.topicsCompleted} topics finished
-                          </p>
-                        </div>
-                        <p className="lg-cohort-score">
-                          {c.averageMarksPct !== null ? `${c.averageMarksPct}% avg` : "In progress"}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </Reveal>
-            )}
-
-            {analytics && analytics.achievements.length > 0 && (
-              <Reveal delay={4}>
-                <div className="lg-panel" style={{ marginTop: "1.25rem" }}>
-                  <p className="lg-eyebrow lg-eyebrow-gold">Recent Verified Achievements</p>
-                  <ul className="lg-achievement-list" style={{ marginTop: "1rem" }}>
-                    {analytics.achievements.map((a) => (
-                      <li key={a.id} className="lg-cohort-row">
-                        <div>
-                          <p className="lg-capability-name">
-                            {a.displayName} · {a.className}
-                          </p>
-                          <p className="lg-capability-text">
-                            {a.subjectName} — {a.examTitle} ({a.performanceLabel})
-                          </p>
-                        </div>
-                        <p className="lg-cohort-score">
-                          {a.marksSummary} · {a.percentage}%
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </Reveal>
-            )}
-
-            <Reveal delay={4}>
-              <dl style={{ marginTop: "var(--lg-stack)" }}>
-                <div className="lg-capability">
-                  <dt className="lg-capability-name">Review queue</dt>
-                  <dd className="lg-capability-text">
-                    Submitted written answers awaiting a decision, with the proposal and evidence
-                    attached to each one.
-                  </dd>
-                </div>
-                <div className="lg-capability">
-                  <dt className="lg-capability-name">Retakes</dt>
-                  <dd className="lg-capability-text">
-                    A retake request is raised, reviewed and resolved against an exam, with the
-                    decision recorded.
-                  </dd>
-                </div>
-                <div className="lg-capability">
-                  <dt className="lg-capability-name">Promotion</dt>
-                  <dd className="lg-capability-text">
-                    Move a cohort to the next class or session as one reviewed operation, rather than
-                    editing each student.
-                  </dd>
-                </div>
-              </dl>
-            </Reveal>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
+  return <section id="analytics" className="lg-section lg-records" aria-labelledby="analytics-title"><div className="lg-container">
+    <h2 id="analytics-title">Student progress</h2>
+    {!analytics?.loadedFromDb ? <p>Class records are temporarily unavailable.</p> : <>
+      <dl className="lg-record-totals">{[["Active students",analytics.enrolledStudents],["Official submissions",analytics.officialSubmissions],["Topics completed",analytics.syllabusTopicsCompleted],["Top scorer",topHeadlinePct]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <div className="lg-record-columns"><div><h3>By class</h3><table><thead><tr><th>Class</th><th>Students</th><th>Top score</th></tr></thead><tbody>{analytics.cohorts.map(c=><tr key={c.classNumber}><th>{c.className}</th><td>{c.enrolledCount}</td><td>{c.topMarksPct!==null&&c.topMarksPct>=80?c.topMarksPct+"%":"—"}</td></tr>)}</tbody></table></div>
+      <div><h3>Recent achievements</h3>{highAchievements.length===0 && <p>Published top results will appear here.</p>}{highAchievements.map(a=><article key={a.id}><div><strong>{a.displayName} · {a.className}</strong><p>{a.subjectName} · {a.examTitle}</p></div><b>{a.percentage}%</b></article>)}</div></div>
+    </>}</div></section>;
 }
 
 /* ── FINAL CTA ─────────────────────────────────────────────────────────────── */
@@ -689,13 +573,13 @@ export function FinalCta() {
             <Reveal delay={1}>
               <p className="lg-body-text" style={{ marginTop: "var(--lg-stack)" }}>
                 Students sign in with the roll number and PIN issued by their teacher. Staff sign in
-                with a Modern Learners account.
+                with a Mindora account.
               </p>
             </Reveal>
           </div>
 
           <Reveal delay={2}>
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", alignItems: "flex-start" }}>
               <LandingEnterLink href={STUDENT_LOGIN.href} className="lg-cta lg-cta-primary">
                 {STUDENT_LOGIN.label}
                 <ArrowRight className="lg-cta-arrow h-4 w-4" aria-hidden="true" />
@@ -720,10 +604,10 @@ export function LandingFooter() {
         <div className="lg-footer-top">
           <div>
             <p className="lg-display lg-display-3" style={{ color: "var(--lg-ivory)" }}>
-              Modern Learners
+              Mindora
             </p>
             <p className="lg-body-text" style={{ marginTop: "0.5rem", maxWidth: "34ch" }}>
-              Academic management, examination and performance platform for Saif Classes.
+              Academic management, examination and student mastery platform for Classes 6–10.
             </p>
           </div>
 
@@ -748,13 +632,34 @@ export function LandingFooter() {
                   {studentLogin.label}
                 </LandingEnterLink>
               </li>
+              <li>
+                <Link href="/enroll" className="lg-footer-link">
+                  Enroll
+                </Link>
+              </li>
+            </ul>
+          </nav>
+
+          <nav aria-label="Policies">
+            <p className="lg-footer-heading">Policies</p>
+            <ul className="lg-footer-list">
+              <li>
+                <Link href="/privacy" className="lg-footer-link">
+                  Privacy Policy
+                </Link>
+              </li>
+              <li>
+                <Link href="/policies" className="lg-footer-link">
+                  Terms &amp; Policies
+                </Link>
+              </li>
             </ul>
           </nav>
         </div>
 
         <div className="lg-footer-bottom">
-          <span>© {new Date().getFullYear()} Modern Learners — Saif Classes</span>
-          <span>Classes 6–10 · Mathematics, Physics, Chemistry, Biology, Computer Applications</span>
+          <span>© {new Date().getFullYear()} Mindora</span>
+          <span>Classes 6–10 · Mathematics, Physics, Chemistry, Biology, Computer Applications · Maintained by Saif</span>
         </div>
       </div>
     </footer>

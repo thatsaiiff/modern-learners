@@ -91,6 +91,7 @@ import {
   IAiGatewayService,
 } from "@/lib/ai";
 import { PROMPT_VERSIONS } from "@/lib/ai/evaluation/prompts";
+import { subjectiveEvaluationResponseSchema } from "@/lib/ai/evaluation/types";
 
 describe("AI-01C — Subjective Answer Evaluation Service", () => {
   let mockGateway: IAiGatewayService;
@@ -391,5 +392,203 @@ describe("AI-01C — Subjective Answer Evaluation Service", () => {
     expect(officialResultState.rawMarks).toBe(20.0);
     expect(studentAttemptAnswer.marksAwarded).toBe(0.0);
     expect(officialResultState.rawMarks).not.toBe(aiEvaluation.proposedMarks);
+  });
+
+  it("9. Shares bounded AbortSignal across primary and fallback evaluation calls", async () => {
+    const capturedSignals: Array<AbortSignal | undefined> = [];
+    const mockGenerateStructured = vi
+      .fn()
+      .mockImplementationOnce(async (req: any) => {
+        capturedSignals.push(req.signal);
+        throw new AiGatewayUnavailableError("Primary reasoning route failed");
+      })
+      .mockImplementationOnce(async (req: any) => {
+        capturedSignals.push(req.signal);
+        return {
+          data: validEvaluationPayload,
+          rawText: JSON.stringify(validEvaluationPayload),
+          metadata: {
+            provider: "omniroute",
+            model: "auto",
+            durationMs: 400,
+            timestamp: new Date(),
+          },
+        };
+      });
+
+    mockGateway = {
+      generateText: vi.fn(),
+      generateStructured: mockGenerateStructured,
+    };
+
+    const outerController = new AbortController();
+    const service = new SubjectiveEvaluationService(mockGateway);
+    const result = await service.evaluateSubjectiveAnswer(
+      {
+        questionText: "Define Work",
+        maxMarks: 10,
+        studentAnswer: "Force times displacement",
+        model: "auto/reasoning",
+      },
+      { signal: outerController.signal }
+    );
+
+    expect(result.proposedMarks).toBe(8.5);
+    expect(mockGenerateStructured).toHaveBeenCalledTimes(2);
+    expect(capturedSignals[0]).toBeDefined();
+    expect(capturedSignals[1]).toBe(capturedSignals[0]);
+  });
+
+  it("10. Defaults to auto/fast with 18s primary / 42s single-click ceiling and 14s/34s batch ceiling", async () => {
+    const prevEvalModel = process.env.OMNIROUTE_EVAL_MODEL;
+    delete process.env.OMNIROUTE_EVAL_MODEL;
+
+    try {
+      const mockGenerateStructured = vi
+        .fn()
+        .mockRejectedValueOnce(new AiGatewayUnavailableError("auto/fast busy"))
+        .mockResolvedValueOnce({
+          data: validEvaluationPayload,
+          rawText: JSON.stringify(validEvaluationPayload),
+          metadata: { provider: "omniroute", model: "auto", durationMs: 400, timestamp: new Date() },
+        })
+        .mockRejectedValueOnce(new AiGatewayUnavailableError("auto/fast busy"))
+        .mockResolvedValueOnce({
+          data: validEvaluationPayload,
+          rawText: JSON.stringify(validEvaluationPayload),
+          metadata: { provider: "omniroute", model: "auto", durationMs: 400, timestamp: new Date() },
+        });
+
+      mockGateway = {
+        generateText: vi.fn(),
+        generateStructured: mockGenerateStructured,
+      };
+      const service = new SubjectiveEvaluationService(mockGateway);
+
+      // Single-click default (42_000ms)
+      await service.evaluateSubjectiveAnswer({
+        questionText: "Define Work",
+        maxMarks: 10,
+        studentAnswer: "Force times displacement",
+      });
+
+      expect(mockGenerateStructured).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          model: "auto/fast",
+          timeoutMs: 18000,
+          maxRetries: 0,
+        })
+      );
+      expect(mockGenerateStructured).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          model: "auto",
+          maxRetries: 0,
+        })
+      );
+
+      // Batch ceiling (34_000ms)
+      await service.evaluateSubjectiveAnswer(
+        {
+          questionText: "Define Work",
+          maxMarks: 10,
+          studentAnswer: "Force times displacement",
+        },
+        { timeoutMs: 34_000 }
+      );
+
+      expect(mockGenerateStructured).toHaveBeenNthCalledWith(
+        3,
+        expect.objectContaining({
+          model: "auto/fast",
+          timeoutMs: 14000,
+          maxRetries: 0,
+        })
+      );
+      const batchFallbackCall = mockGenerateStructured.mock.calls[3][0] as {
+        model: string;
+        timeoutMs: number;
+      };
+      expect(batchFallbackCall.model).toBe("auto");
+      expect(batchFallbackCall.timeoutMs).toBeLessThanOrEqual(20000);
+    } finally {
+      if (prevEvalModel !== undefined) {
+        process.env.OMNIROUTE_EVAL_MODEL = prevEvalModel;
+      }
+    }
+  });
+
+  it("11. Normalizes null/object-mapped evaluation arrays while strictly rejecting invalid marks or feedback", () => {
+    const normalized = subjectiveEvaluationResponseSchema.parse({
+      proposedMarks: 3,
+      maxMarks: 5,
+      confidence: null,
+      criteriaEvaluations: {
+        c1: {
+          title: "Concept",
+          maxMarks: 5,
+          awardedMarks: 3,
+          reasoning: "Key idea covered",
+        },
+      },
+      deductions: null,
+      positiveFeedback: "Clear explanation.",
+      improvementSuggestions: null,
+      uncertainties: null,
+    });
+
+    expect(normalized.confidence).toBe(0.9);
+    expect(normalized.criteriaEvaluations).toEqual([
+      {
+        criterionId: "c1",
+        title: "Concept",
+        maxMarks: 5,
+        awardedMarks: 3,
+        reasoning: "Key idea covered",
+      },
+    ]);
+    expect(normalized.deductions).toEqual([]);
+    expect(normalized.improvementSuggestions).toEqual([]);
+    expect(normalized.uncertainties).toEqual([]);
+
+    expect(() =>
+      subjectiveEvaluationResponseSchema.parse({
+        proposedMarks: -1,
+        maxMarks: 5,
+        positiveFeedback: "ok",
+      })
+    ).toThrow();
+
+    expect(() =>
+      subjectiveEvaluationResponseSchema.parse({
+        proposedMarks: 3,
+        maxMarks: 5,
+        positiveFeedback: "",
+      })
+    ).toThrow();
+  });
+
+  it("12. Normalizes deduction category aliases such as MISSING_STEPS and unknown values safely", () => {
+    const parsed = subjectiveEvaluationResponseSchema.parse({
+      proposedMarks: 3,
+      maxMarks: 5,
+      positiveFeedback: "Good start.",
+      deductions: [
+        { category: "MISSING_STEPS", pointsDeducted: 1, explanation: "Skipped derivation" },
+        { category: "UNIT_ERROR", pointsDeducted: 0.5, explanation: "Missing N" },
+        { category: "CONCEPT_ERROR", pointsDeducted: 0.5, explanation: "Wrong law" },
+        { category: "ARITHMETIC_ERROR", pointsDeducted: 0.5, explanation: "Misadded" },
+        { category: "BRAND_NEW_CATEGORY", pointsDeducted: 0.5, explanation: "Misc" },
+      ],
+    });
+
+    expect(parsed.deductions.map((d) => d.category)).toEqual([
+      "INCOMPLETE_STEP",
+      "MISSING_UNITS",
+      "CONCEPTUAL_ERROR",
+      "CALCULATION_ERROR",
+      "OTHER",
+    ]);
   });
 });

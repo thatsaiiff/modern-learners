@@ -101,7 +101,15 @@ export function SubjectiveReviewModal({
           setLoadError(data?.error || "Could not load this submission.");
           return;
         }
-        setBundle(data.bundle as Bundle);
+        const loadedBundle = data.bundle as Bundle;
+        setBundle(loadedBundle);
+        if (
+          !loadedBundle.evaluation &&
+          (loadedBundle.reviewable || loadedBundle.manualReviewable) &&
+          !loadedBundle.review
+        ) {
+          setAction("MODIFIED");
+        }
       } catch {
         if (!cancelled) setLoadError("Could not load this submission.");
       } finally {
@@ -118,7 +126,10 @@ export function SubjectiveReviewModal({
   const proposed = bundle?.evaluation?.proposedMarks ?? null;
   const review = bundle?.review ?? null;
   const alreadyReviewed = review != null;
-  const canAct = !!bundle && bundle.reviewable && !alreadyReviewed && !isSubmitting;
+  const canManualAct =
+    !!bundle && (bundle.reviewable || bundle.manualReviewable) && !alreadyReviewed && !isSubmitting;
+  const canApproveAi =
+    !!bundle && bundle.reviewable && !!bundle.evaluation && !alreadyReviewed && !isSubmitting;
 
   const marksNumber = Number(marks);
   const marksValid =
@@ -304,9 +315,14 @@ export function SubjectiveReviewModal({
                   </p>
                 </>
               ) : (
-                <p className="text-body-sm text-ink-700">
-                  No AI proposal is available for this answer. You can still set the official mark manually.
-                </p>
+                <div className="space-y-1.5">
+                  <p className="text-body-sm font-semibold text-ink-900">
+                    No AI proposal is available for this answer.
+                  </p>
+                  <p className="text-body-sm text-ink-700">
+                    Use <strong>Award Marks Manually</strong> below to enter the official score (0 – {maxMarks}) directly from the handwritten or typed submission.
+                  </p>
+                </div>
               )}
             </section>
 
@@ -358,12 +374,19 @@ export function SubjectiveReviewModal({
               </p>
             ) : null}
 
-            {!bundle.reviewable && !alreadyReviewed ? (
+            {!bundle.reviewable && !bundle.manualReviewable && !alreadyReviewed ? (
               <p className="inline-flex items-start gap-2 rounded-control bg-warning-bg p-3 text-body-sm text-warning-fg">
                 <ShieldAlert className="h-4 w-4 mt-0.5 shrink-0" />
                 <span>
                   {bundle.reviewBlockReason ||
                     "This evaluation cannot be reviewed in its current state."}
+                </span>
+              </p>
+            ) : !bundle.reviewable && bundle.manualReviewable && !alreadyReviewed ? (
+              <p className="inline-flex items-start gap-2 rounded-control border border-info-border bg-info-bg p-3 text-body-sm text-info-fg">
+                <ShieldAlert className="h-4 w-4 mt-0.5 shrink-0" />
+                <span>
+                  Manual grading is enabled: enter official marks directly below or reject this answer, even without an AI evaluation.
                 </span>
               </p>
             ) : null}
@@ -428,31 +451,40 @@ export function SubjectiveReviewModal({
           ) : null}
 
           <div className="flex flex-col sm:flex-row gap-2">
+            {bundle.evaluation ? (
+              <Button
+                type="button"
+                variant={action === null ? "primary" : action === "APPROVED" ? "secondary" : "outline"}
+                size="sm"
+                onClick={() => setAction(action === "APPROVED" ? null : "APPROVED")}
+                disabled={!canApproveAi}
+                className="h-11"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" /> Approve AI marks
+              </Button>
+            ) : null}
             <Button
               type="button"
-              size="sm"
-              onClick={() => setAction(action === "APPROVED" ? null : "APPROVED")}
-              disabled={!canAct || (action !== null && action !== "APPROVED")}
-              className={`h-11 ${action === "APPROVED" ? "bg-success-fg" : ""}`}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" /> Approve AI marks
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
+              variant={
+                !bundle.evaluation && action === null
+                  ? "primary"
+                  : action === "MODIFIED"
+                  ? "secondary"
+                  : "outline"
+              }
               size="sm"
               onClick={() => setAction(action === "MODIFIED" ? null : "MODIFIED")}
-              disabled={!canAct || (action !== null && action !== "MODIFIED")}
+              disabled={!canManualAct}
               className="h-11"
             >
-              Change marks
+              {bundle.evaluation ? "Change marks" : "Award Marks Manually"}
             </Button>
             <Button
               type="button"
-              variant="outline"
+              variant={action === "REJECTED" ? "danger" : "outline"}
               size="sm"
               onClick={() => setAction(action === "REJECTED" ? null : "REJECTED")}
-              disabled={!canAct || (action !== null && action !== "REJECTED")}
+              disabled={!canManualAct}
               className="h-11 text-danger-fg border-danger-border hover:bg-danger-bg"
             >
               <XCircle className="h-3.5 w-3.5 mr-1.5" /> Reject

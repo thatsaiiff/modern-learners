@@ -1,190 +1,144 @@
-# Modern Learners — Saif Classes
+# Mindora
 
-**Production-Oriented Tuition Academic Management, Examination & Student Performance Platform**
+**Production Academic Management, ICSE Examination, Homework, Attendance, Tuition Fee, Shorts Learning Feed & Performance Platform** *(Maintained by Saif)*
 
-Built with Next.js 15 (App Router), React, TypeScript, Tailwind CSS, Prisma ORM, PostgreSQL, and Zod.
-
----
-
-## 🚀 Exact Production Deployment Order
-
-Follow this exact sequence when deploying to production:
-
-```text
-1. Environment Configuration
-   ↓ Set DATABASE_URL, AUTH_SECRET (min 32 chars), NEXT_PUBLIC_APP_URL, and NODE_ENV="production"
-2. Database Provisioning
-   ↓ Provision PostgreSQL instance with SSL enabled (e.g. Neon, Supabase, Railway, RDS)
-3. Prisma Migration
-   ↓ Run `npx prisma migrate deploy` to establish database schema and foreign keys
-4. Admin Account & Initial Seed
-   ↓ Run `npx tsx prisma/seed.ts` to initialize classes 6-10, subjects, active session 2026-27, and admin account
-5. Application Build & Deployment
-   ↓ Deploy Next.js build (`npm run build && npm run start` or Vercel / Railway serverless deploy)
-6. Post-Deployment Smoke Test
-   ↓ Verify health endpoints and authentication at `/auth/admin-login` and `/auth/student-login`
-7. Manual Acceptance Verification
-   ↓ Execute the end-to-end journey in `docs/MANUAL_ACCEPTANCE_TESTS.md`
-```
+Built with **Next.js 15.5 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS**, **Prisma ORM 6**, **PostgreSQL (Neon)**, **Vercel Blob**, **OmniRoute / Gemini / Groq / OpenAI AI Gateway**, **Meta WhatsApp Cloud API**, **EmailGini / Gmail SMTP**, **GSAP**, **Three.js**, **PDFKit**, and **Sharp**, alongside companion **Android (`android-student`, `android-webapp`)** and **iOS (`ios-student`)** mobile clients.
 
 ---
 
-## 🛠 Local Development Quickstart
+## Screenshots & Login Showcase
+
+### Editorial Hero Drop & Animated Mindora Weave (Dark, Light & Mobile)
+| Desktop Dark Mode | Desktop Light Mode | Mobile (`390×844`) |
+|---|---|---|
+| ![Mindora Hero Dark](docs/screenshots/hero-dark.png) | ![Mindora Hero Light](docs/screenshots/hero-light.png) | ![Mindora Mobile Hero](docs/screenshots/hero-mobile.png) |
+
+### Student Portal Sign-In, Self-Enrollment & Encrypted Staff Entry
+| Student Sign-In (`/auth/student-login`) | Student Self-Enrollment (`/enroll`) | Admin & Staff Login (`/staff`) |
+|---|---|---|
+| ![Mindora Student Login](docs/screenshots/student-login.png) | ![Mindora Enrollment](docs/screenshots/self-enrollment.png) | ![Mindora Staff Login](docs/screenshots/staff-login.png) |
+
+---
+
+## Coding Agent Architecture Map
+
+Future agents or engineers cloning and extending **Mindora** should note:
+- **Brand & Palette Rules**: Mindora uses **Obsidian (`#08080A` / `#101114` / `#161519`)**, **Warm Porcelain (`#FAFAFA` / `#F5F3EE`)**, and **Champagne Gold (`#D9BC85` / `#E2BA64`)** (with **Crimson `#BE123C`** reserved strictly for Exam Focus mode). Blue/indigo/violet accents are forbidden across Web and Android.
+- **Navigation Single Source of Truth**: [`components/navigation/manifest.ts`](components/navigation/manifest.ts) drives public, student, and admin menus (enforced by `tests/navigation-manifest.test.ts`).
+- **Scoping & Performance**: Landing UI lives strictly inside `.lg-root` ([`components/landing/landing.css`](components/landing/landing.css)), uses `360×360` transparent animated WebP loops in `public/brand/mindora/`, avoids layout-thrashing animations, and preserves progressive enhancement.
+- **Database Schema**: All 26 enums and 42 models are mapped in [`prisma/schema.prisma`](prisma/schema.prisma) and documented in [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md).
+
+---
+
+## Core Platform Capabilities
+
+- **Public Editorial Stage (`/`) & Self-Enrollment (`/enroll`)**:
+  - **Hero Drop Preloader & Rounded Stage**: Champagne Gold (`#D9BC85`) curtain lifts the Mindora weave mark into the centered navbar and drops the curved-bottom Obsidian stage above a Champagne accent strip.
+  - Variable-font spring hero (`"Learning, Reimagined."`) powered by `LiquidTypeController` + interactive floating 12-sheet textbook canvas (`FloatingPages`) with articulated serpent physics & SVG food sprites + outline-free morphing Mindora monogram cycling 16 transparent animated WebP loops (`public/brand/mindora/*.webp` + `mindora-weave-60fps.mp4`).
+  - Live student performance overview powered directly by database queries (`getLandingAnalyticsSummary`), sticky WhatsApp contact trigger, plus `/privacy` and `/policies`.
+  - Self-service student enrollment intake with PIN creation and mandatory Admin approval queue.
+- **Official Examinations & Handwritten AI Grading (`/admin/exams`, `/student/exams/[id]`, `/admin/evaluations`)**:
+  - Strict HTML exam importer with schema validation and DOM sanitization (`cheerio` + `sanitize-html`).
+  - Server-authoritative login windows, deadlines, frozen per-attempt question/option snapshots (`AttemptQuestion`), randomized MCQ order, and support for `MCQ`, `TRUE_FALSE`, `MULTIPLE_CORRECT`, `NUMERICAL`, `SHORT_ANSWER`, `LONG_ANSWER`, `IMAGE_BASED`, and `FILL_IN_BLANK`.
+  - Handwritten photo upload & compression, Vision SER extraction, structured question-block mapping (`SubmissionMapping`), advisory AI grading (`AIEvaluation`), unified admin review bundle with multi-rotation viewer, and explicit `TeacherEvaluationReview` sign-off before results become official.
+- **Practice Studio (`/practice`)**:
+  - AI paper generator, HTML practice importer, manual question builder, private vs `SHARED_CLASS` vs `PUBLIC_ACADEMY` visibility library, and instant formative feedback (strictly isolated from official `Result` GPA/rankings).
+- **Syllabus Mastery Tracker & Socratic AI Tutor (`/student/syllabus`, `/student/tutor`, `/admin/syllabus`)**:
+  - Syllabus photo/text extraction into `SyllabusPlan` & `SyllabusTopic` rows with topic de-duplication, delete support, doubt tags (`NOT_STARTED`, `UNDERSTAND`, `LEARN`, `TEST`, `REPEAT`, `COMPLETED`, `HIGHLY_DOUBTFUL`, `NEEDS_IMPROVEMENT`, `NOT_UNDERSTOOD`), date/time scheduling, and individual per-student admin progress monitoring.
+- **48-Hour Homework Engine (`/student/homework`, `/admin/homework`, `/api/cron/homework`)**:
+  - Automated daily Maths MCQ, syllabus-completion triggered assignments, 9:00 PM IST fallback auto-assignment via Vercel Cron, admin multi-student mixed MCQ + subjective assignment builder, typed + photo answer uploads with AI rubric feedback, and peer homework completion tracking.
+- **Educational Shorts & Home Feed (`/student/learn`, `/student`, `/admin/content-studio`)**:
+  - Onboarding subject/chapter curation (Class 6–10 ICSE, including Computer vs Computer Java split), 9:16 vertical autoplay Shorts feed (>50% viewport threshold, persistent mute state, comment threads & replies, inline concept quizzes), mixed Hindi/English feed items, AI rubric scoring/moderation, and 100-trophy achievement catalog across 10 collections (`lib/achievements/catalog.ts`).
+- **Balance Score Card (BSC) Leaderboard & 100 Trophies (`/student/leaderboard`, `/admin/leaderboard`)**:
+  - Weighted BSC composite score (`35%` Exam Avg + `20%` Homework Completion + `15%` Attendance + `15%` Practice Sessions + `15%` Study Time), peer class scorecards, and interactive 100-trophy unlock vault.
+- **Attendance Self Check-In, Tuition Fees & Outbound Automations (`/student/attendance`, `/student/fees`, `/admin/fees`, `/admin/interventions`)**:
+  - Student self-check-in attendance sessions with date-wise teacher correction logs.
+  - Monthly fee ledger (`ohola@axisb` UPI QR initiation, cash claim review, reject & delete cleanup, PDF receipt generation via `pdfkit`, and Razorpay webhook reconciliation via `FeeGatewayLink`).
+  - Meta WhatsApp Cloud API + EmailGini / Gmail SMTP notification queue (`OutboundNotice`) with admin audit/message logs and institutional intelligence + intervention case tracking.
+
+---
+
+## Documentation Index
+
+| Document | Scope |
+|---|---|
+| [docs/PRD.md](docs/PRD.md) | Product Requirements Document (V1, V2, and current V3–V5 platform modules) |
+| [docs/TRD.md](docs/TRD.md) | Technical Requirements Document (architecture, AI routing, storage, crons, API map, mobile targets) |
+| [docs/TAD.md](docs/TAD.md) | Foundational Technical Architecture Document & V2 addendum |
+| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | Complete PostgreSQL / Prisma ORM schema reference (26 enums, 42+ models, relations & invariants) |
+| [docs/UI_UX_DESIGN_SYSTEM.md](docs/UI_UX_DESIGN_SYSTEM.md) | Consolidated 3-surface UI/UX spec: Landing Stage, Student Quiet Luxury, Admin Workspace V3/V4, Figma links & 120fps rules |
+| [DESIGN.md](DESIGN.md) | Normative application design contract enforced by Vitest (`tests/design-system.test.ts` & `tests/landing-visual-system.test.ts`) |
+| [docs/CLONING_AND_RESTYLING_GUIDE.md](docs/CLONING_AND_RESTYLING_GUIDE.md) | Step-by-step guide to clone, white-label, re-theme CSS/brand assets, and pass all CI guardrails |
+| [docs/EXAM_FORMAT.md](docs/EXAM_FORMAT.md) | Mindora (`modern-learners-exam-v1` schema) HTML Exam Format v1.0 specification |
+| [docs/AI_EVALUATION_ARCHITECTURE.md](docs/AI_EVALUATION_ARCHITECTURE.md) | Vision OCR extraction, SER mapping, advisory AI grading, and teacher review architecture |
+| [docs/VERCEL_NEON_DEPLOYMENT.md](docs/VERCEL_NEON_DEPLOYMENT.md) | Vercel + Neon PostgreSQL deployment workflow & disaster recovery |
+| [docs/DEPLOYMENT_REQUIREMENTS.md](docs/DEPLOYMENT_REQUIREMENTS.md) | Infrastructure, external integrations, storage, and security requirements |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture Decision Records (ADR-001 through ADR-011) |
+| [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) | Production readiness checklist |
+| [docs/PRODUCTION_SMOKE_TEST.md](docs/PRODUCTION_SMOKE_TEST.md) | Post-deploy smoke verification steps |
+| [docs/MANUAL_ACCEPTANCE_TESTS.md](docs/MANUAL_ACCEPTANCE_TESTS.md) | End-to-end manual QA walkthrough |
+
+---
+
+## Local Development Quickstart
 
 ### 1. Prerequisites
-- Node.js >= 18.x
-- PostgreSQL instance running locally or cloud URL
+- **Node.js** `>= 20` (CI runs Node **22**)
+- **PostgreSQL** (`>= 14`, local or Neon Serverless Postgres with `?sslmode=require`)
+- **ffmpeg** (only needed if regenerating animated WebPs in `public/brand/mindora/` or legacy GIFs via `scripts/generate-brand-gifs.mjs`)
 
-### 2. Setup Environment
+### 2. Configure Environment
 ```bash
 cp .env.example .env
 ```
-Ensure `DATABASE_URL` and `AUTH_SECRET` are configured in `.env`.
+Configure at minimum `DATABASE_URL` and `AUTH_SECRET` (32+ chars), plus optional keys documented in [docs/TRD.md](docs/TRD.md) for Vercel Blob, OmniRoute/Gemini/Groq/OpenAI, Meta WhatsApp Cloud API, EmailGini/Gmail SMTP, YouTube Data API, and Razorpay webhooks. **Never commit `.env`, `.env.local`, or credential dumps.**
 
-### 3. Install Dependencies & Generate Database Client
+### 3. Install, Generate Prisma Client & Seed
 ```bash
 npm install
 npx prisma generate
-```
-
-### 4. Seed Development Database
-```bash
+npx prisma db push
 npm run prisma:seed
 ```
-Initializes classes 6–10, subjects, session `2026-27`, system defaults, and Admin account (`admin`). Provide `ADMIN_PASSWORD` via environment variable or use local default.
+Seeding initializes Academic Session `2026-27`, Classes `6`–`10`, subjects (`MAT`, `PHY`, `CHEM`, `BIO`, `COMP`), system settings, sample chapter/topics, and the Admin user (`ADMIN_PASSWORD` is mandatory when `NODE_ENV=production`).
 
-### 5. Start Development Server
+### 4. Start Development Server
 ```bash
 npm run dev
 ```
-Open `http://localhost:3000` in your browser.
+Open `http://localhost:3000`. Student sign-in is at `/auth/student-login`; Staff/Admin sign-in is at `/auth/admin-login` (also `/staff`).
 
 ---
 
-## 🧪 Verification & Automated Testing
-
-Run the full verification suite before committing or deploying:
+## Verification & Automated Testing
 
 ```bash
-# Run all unit, integration and E2E acceptance tests
-npm test
-
-# Run TypeScript typecheck
-npm run typecheck
-
-# Run ESLint validation
-npm run lint
-
-# Run production build compilation
-npm run build
+npm test            # Vitest suite (unit, integration & design-contract tests)
+npm run typecheck   # tsc --noEmit
+npm run lint        # next lint
+npm run build       # prisma generate && next build
 ```
 
 ---
 
-## 📚 Technical Documentation & Specifications
+## Exact Production Deployment Order
 
-- `docs/PRD.md` — Product Requirements Document (PRD)
-- `docs/TAD.md` — Technical Architecture Document (TAD)
-- `docs/EXAM_FORMAT.md` — Modern Learners HTML Exam Format v1.0 Specification
-- `docs/schemas/modern-learners-exam-v1.schema.json` — Machine-readable exam JSON schema
-- `docs/DECISIONS.md` — Architectural Decisions Log (ADR-001 through ADR-011)
-- `docs/IMPLEMENTATION_PLAN.md` — Complete 15-section system implementation plan
-- `docs/PRODUCTION_CHECKLIST.md` — 24-point production readiness and deployment checklist
-- `docs/MANUAL_ACCEPTANCE_TESTS.md` — Step-by-step manual acceptance testing guide
+1. **Environment Configuration**: Provision `DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_APP_NAME`, `NEXT_PUBLIC_APP_URL`, `CRON_SECRET`, `BLOB_READ_WRITE_TOKEN`, and AI/messaging keys in Vercel project settings.
+2. **Database Provisioning & Schema**: Provision Neon PostgreSQL (`?sslmode=require`) and apply schema (`npx prisma db push` or `npx prisma migrate deploy` per migration baseline state).
+3. **Seed Baseline Data**: Execute `NODE_ENV=production ADMIN_PASSWORD=... npx tsx prisma/seed.ts`.
+4. **Build & Deploy**: Deploy Next.js 15 app on Vercel (`vercel.json` automatically wires `/api/cron/notifications` and `/api/cron/homework`).
+5. **Post-Deploy Verification**: Run [docs/PRODUCTION_SMOKE_TEST.md](docs/PRODUCTION_SMOKE_TEST.md) and [docs/MANUAL_ACCEPTANCE_TESTS.md](docs/MANUAL_ACCEPTANCE_TESTS.md).
 
 ---
 
-## 🛡 Security Architecture Highlights
+## Continuous Integration
 
-- **Dual-Mode Session Management**: Secure HTTP-only JWT cookies for Admin (`ml_admin_session`) and Student (`ml_student_session`).
-- **Server-Authoritative Exam Timing**: Exam login windows and duration deadlines are enforced strictly on the server; client clock changes cannot alter examination deadlines.
-- **Answer Key Security**: Correct answers and scoring metadata are stripped from student delivery payloads before submission.
-- **Untrusted HTML Sanitization**: Uploaded HTML question papers are parsed through Cheerio and sanitized using strict DOMPurify rules, stripping all executable JavaScript, iframes, and inline event handlers.
-- **Non-Destructive Lifecycle**: Academic promotions and rollbacks maintain complete historical continuity; past exam attempts, enrollments, and report cards remain permanently accessible.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pull requests targeting `main` and pushes to `main` under Node `22`:
+1. `npm ci`
+2. `npx prisma generate`
+3. `npm test` (`vitest run`)
+4. `npm run typecheck` (`tsc --noEmit`)
+5. `npm run lint` (`next lint`)
+6. `NODE_ENV=production npm run build`
 
----
-
-## 🔄 Continuous Integration
-
-`.github/workflows/ci.yml` replaces the manual verification sequence. It runs the
-same gates a developer runs locally, in the same order, and **fails the check on
-any of them**.
-
-### When it runs
-
-| Trigger | Purpose |
-|---|---|
-| Pull request targeting `main` | Merge gate |
-| Push to `main` | Confirms the branch tip is green |
-| Direct push to any other branch | **Does not run** — PRs cover review branches |
-
-Superseded runs on the same ref are cancelled automatically, so a rapid series of
-pushes cannot report a stale green result against newer code.
-
-### What it checks
-
-In this exact order:
-
-1. **`npm ci`** — installs the exact `package-lock.json` tree; fails if the
-   lockfile and `package.json` disagree.
-2. **`npx prisma generate`** — regenerates the client from `prisma/schema.prisma`
-   and fails loudly if schema and client drift apart.
-3. **`npm test`** — the full Vitest suite (`vitest run`).
-4. **`npm run typecheck`** — `tsc --noEmit`.
-5. **`npm run lint`** — `next lint`.
-6. **`NODE_ENV=production npm run build`** — production compilation.
-
-Steps 3–6 are the existing `package.json` scripts, unchanged. No new scripts were
-added.
-
-### CI needs no database and no secrets
-
-The pipeline passes with a **completely empty environment**. This was verified on
-the committed tree with `env -i`, not assumed:
-
-- `prisma generate` reads `prisma/schema.prisma` only and never resolves the
-  datasource `url = env("DATABASE_URL")`.
-- No test constructs a real `PrismaClient`; every test mocks the database.
-- `AUTH_SECRET` has a hard-coded fallback in `lib/auth/jwt.ts`.
-- The AI and Blob token variables are read lazily inside request handlers, which
-  a build never invokes.
-
-The workflow therefore requests **no repository secrets** and declares
-`permissions: contents: read`. It cannot leak a credential because it never holds
-one.
-
-Node is pinned to **major 22**, chosen from evidence: `@types/node` is `22.20.4`,
-`next@15.5.24` requires `>= 20`, and `vitest@3` requires `^18 || ^20 || >= 22`
-(which excludes 19 and 21).
-
-### Lint warnings do not fail the build
-
-The repository currently carries **5 pre-existing lint warnings** (unused
-imports/variables in `grading.service.ts`, `teacher-review.service.ts` and
-`vision-extraction.service.ts`), tracked as known UI debt. `next lint` exits
-non-zero only on **errors**, so those warnings are reported and do not block
-merging. CI does not suppress, auto-fix or ignore them.
-
-### Production database migrations are intentionally NOT performed by CI
-
-CI **never** runs `prisma migrate deploy`, `db push`, `migrate dev`, `migrate diff`
-or `prisma:seed` — not in any branch, step or conditional.
-
-This is deliberate. A migration applied on every push would couple merge status to
-production schema state and would let an ordinary pull request mutate a real
-database. Schema changes reach production through a separate, deliberate,
-manually reviewed operation.
-
-> **Operational note.** Production was provisioned with `prisma db push`, so it has
-> no `_prisma_migrations` bookkeeping table. Running `migrate deploy` against it
-> as-is would attempt to replay the entire migration history. That repair is a
-> separate controlled task and must be resolved before migrations are first applied
-> in production. See `docs/VERCEL_NEON_DEPLOYMENT.md` and
-> `docs/PRODUCTION_CHECKLIST.md`.
-
-### Vercel deployment is handled separately
-
-This workflow **does not deploy**. Once CI is verified green, deployment remains a
-separate, manually approved step so that a failing build can never ship and no
-deployment credentials live in the CI configuration. See
-`docs/DEPLOYMENT_REQUIREMENTS.md`.
+CI runs with zero repository secrets (all database calls in Vitest are mocked; `AUTH_SECRET` uses a non-production fallback in CI/test contexts) and intentionally does **not** run `prisma migrate deploy` or `prisma db push` against production.

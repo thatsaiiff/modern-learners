@@ -279,12 +279,12 @@ export function PrintableReportCard({ data, isAdmin, onEditRemark }: PrintableRe
           <div>
             <div className="h-10 border-b border-ink-300 w-48 mx-auto" />
             <p className="font-bold text-ink-900 mt-1">Class Teacher / Evaluator</p>
-            <p className="text-label text-ink-400">Saif Classes</p>
+            <p className="text-label text-ink-400">Mindora Faculty</p>
           </div>
           <div>
             <div className="h-10 border-b border-ink-300 w-48 mx-auto" />
             <p className="font-bold text-ink-900 mt-1">Academic Director</p>
-            <p className="text-label text-ink-400">Modern Learners</p>
+            <p className="text-label text-ink-400">Mindora</p>
           </div>
         </div>
       </div>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_hall_of_excellence" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="48%" stop-color="#D5D0EA"/>
+      <stop offset="100%" stop-color="#8D84B8"/>
+    </linearGradient>
+  </defs>
+  
+        <polygon points="64,8 104,28 118,64 104,100 64,120 24,100 10,64 24,28" fill="#101114" stroke="url(#rim_hall_of_excellence)" stroke-width="4.5" stroke-linejoin="round"/>
+        <polygon points="64,16 97,33 109,64 97,95 64,112 31,95 19,64 31,33" fill="none" stroke="url(#rim_hall_of_excellence)" stroke-width="1.5" opacity="0.65"/>
+        <circle cx="64" cy="12" r="2.2" fill="#FFFFFF"/>
+        <circle cx="114" cy="64" r="2" fill="#FFFFFF"/>
+        <circle cx="14" cy="64" r="2" fill="#FFFFFF"/>
+      
+  <path d="M36 92 Q48 102 64 104 Q80 102 92 92" fill="none" stroke="#ECE8FA" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+  <g stroke="#FFFFFF" fill="none" stroke-width="2.6" stroke-linejoin="round">
+    <polygon points="60.9,42.2 67.7,54.7 81.3,50.5 73.9,62.6 84.4,72.2 70.2,71.9 67.1,85.8 60.3,73.3 46.7,77.5 54.1,65.4 43.6,55.8 57.8,56.1" fill="#D5D0EA" fill-opacity="0.18"/>
+    <circle cx="64" cy="64" r="4" fill="#D5D0EA"/>
+  </g>
+  <circle cx="47.0" cy="34.6" r="1.6" fill="#ECE8FA" opacity="0.65"/>
+</svg>

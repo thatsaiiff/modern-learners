@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_halfway_there" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F3F6FA"/>
+      <stop offset="48%" stop-color="#BFC5CE"/>
+      <stop offset="100%" stop-color="#7D8591"/>
+    </linearGradient>
+  </defs>
+  
+        <circle cx="64" cy="64" r="53" fill="#101114" stroke="url(#rim_halfway_there)" stroke-width="4.5"/>
+        <circle cx="64" cy="64" r="46" fill="none" stroke="url(#rim_halfway_there)" stroke-width="1.8" stroke-dasharray="6 4" opacity="0.75"/>
+        <circle cx="64" cy="64" r="40" fill="none" stroke="url(#rim_halfway_there)" stroke-width="1" opacity="0.35"/>
+      
+  <path d="M36 88 L36 96 L46 96 M92 88 L92 96 L82 96" fill="none" stroke="#E1E6ED" stroke-width="1.6" opacity="0.6"/>
+  <g stroke="#F3F6FA" fill="none" stroke-width="2.6" stroke-linejoin="round">
+    <polygon points="64.0,42.0 69.9,55.9 84.9,57.2 73.5,67.1 76.9,81.8 64.0,74.0 51.1,81.8 54.5,67.1 43.1,57.2 58.1,55.9" fill="#BFC5CE" fill-opacity="0.18"/>
+    <circle cx="64" cy="64" r="4" fill="#BFC5CE"/>
+  </g>
+  <circle cx="89.7" cy="41.7" r="1.6" fill="#E1E6ED" opacity="0.65"/>
+</svg>

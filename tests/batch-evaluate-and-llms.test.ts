@@ -4,8 +4,7 @@ import { SubmissionFormat } from "@prisma/client";
 
 const mockGetAdminSession = vi.fn();
 const mockFindUnique = vi.fn();
-const mockEvaluateDirect = vi.fn();
-const mockEvaluateHandwritten = vi.fn();
+const mockEvaluateAndAutoReview = vi.fn();
 
 vi.mock("@/lib/auth/session", () => ({
   getAdminSession: (...args: unknown[]) => mockGetAdminSession(...args),
@@ -19,14 +18,13 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-vi.mock("@/lib/services/subjective-evaluation.service", () => ({
-  subjectiveEvaluationService: {
-    evaluateSubmissionDirect: (...args: unknown[]) => mockEvaluateDirect(...args),
-  },
+vi.mock("@/lib/services/auto-evaluation.service", () => ({
+  closeSkippedSubjectiveQuestions: vi.fn(),
+  evaluateAndAutoReviewSubmission: (...args: unknown[]) => mockEvaluateAndAutoReview(...args),
 }));
 
-vi.mock("@/lib/services/handwritten-evaluation.service", () => ({
-  evaluateHandwrittenSubmissionDirect: (...args: unknown[]) => mockEvaluateHandwritten(...args),
+vi.mock("@/lib/services/grading.service", () => ({
+  evaluateAndCreateResult: vi.fn(),
 }));
 
 import { GET as getLlmsTxt } from "@/app/llms.txt/route";
@@ -42,7 +40,7 @@ describe("AI optimization & batch evaluation endpoints", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toContain("text/plain");
     const body = await res.text();
-    expect(body).toContain("Modern Learners");
+    expect(body).toContain("Mindora");
     expect(body).toContain("TeacherEvaluationReview");
     expect(body).toContain("/api/admin/results/[id]/evaluate-pending");
   });
@@ -56,7 +54,7 @@ describe("AI optimization & batch evaluation endpoints", () => {
     expect(res.status).toBe(401);
   });
 
-  it("evaluates only unreviewed and unevaluated subjective submissions", async () => {
+  it("evaluates only unreviewed and unevaluated subjective submissions (default limit=1)", async () => {
     mockGetAdminSession.mockResolvedValue({ userId: "admin-1", role: "ADMIN" });
     mockFindUnique.mockResolvedValue({
       id: "r1",
@@ -83,8 +81,11 @@ describe("AI optimization & batch evaluation endpoints", () => {
         ],
       },
     });
-    mockEvaluateDirect.mockResolvedValue({ id: "eval-new-1" });
-    mockEvaluateHandwritten.mockResolvedValue({ id: "eval-new-2" });
+    mockEvaluateAndAutoReview.mockResolvedValue({
+      submissionId: "sub-typed-pending",
+      attemptId: "att-1",
+      result: { id: "r1" },
+    });
 
     const req = new NextRequest("http://localhost:3000/api/admin/results/r1/evaluate-pending", {
       method: "POST",
@@ -95,11 +96,78 @@ describe("AI optimization & batch evaluation endpoints", () => {
     expect(json.success).toBe(true);
     expect(json.data).toMatchObject({
       totalSubmissions: 3,
-      evaluatedCount: 2,
+      evaluatedCount: 1,
       skippedCount: 1,
       failedCount: 0,
+      remainingCount: 1,
+      eligibleRemainingCount: 1,
+      evaluatedSubmissionIds: ["sub-typed-pending"],
     });
-    expect(mockEvaluateDirect).toHaveBeenCalledWith("sub-typed-pending");
-    expect(mockEvaluateHandwritten).toHaveBeenCalledWith("sub-handwritten-pending");
+    expect(mockEvaluateAndAutoReview).toHaveBeenCalledTimes(1);
+    expect(mockEvaluateAndAutoReview).toHaveBeenCalledWith(
+      "sub-typed-pending",
+      expect.objectContaining({
+        autoReview: false,
+        preferredReviewerId: "admin-1",
+        signal: expect.any(AbortSignal),
+        deadlineMs: expect.any(Number),
+      })
+    );
+  });
+
+  it("honors skipSubmissionIds and explicit limit when evaluating pending submissions", async () => {
+    mockGetAdminSession.mockResolvedValue({ userId: "admin-1", role: "ADMIN" });
+    mockFindUnique.mockResolvedValue({
+      id: "r1",
+      attempt: {
+        subjectiveSubmissions: [
+          {
+            id: "sub-skipped",
+            submissionFormat: SubmissionFormat.TYPED_TEXT,
+            aiEvaluations: [],
+            teacherReviews: [],
+          },
+          {
+            id: "sub-handwritten-pending",
+            submissionFormat: SubmissionFormat.HANDWRITTEN_DOCUMENT,
+            aiEvaluations: [],
+            teacherReviews: [],
+          },
+        ],
+      },
+    });
+    mockEvaluateAndAutoReview.mockResolvedValue({
+      submissionId: "sub-handwritten-pending",
+      attemptId: "att-1",
+      result: { id: "r1" },
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/admin/results/r1/evaluate-pending", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        limit: 5,
+        skipSubmissionIds: ["sub-skipped"],
+      }),
+    });
+    const res = await evaluatePending(req, { params: Promise.resolve({ id: "r1" }) });
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.success).toBe(true);
+    expect(json.data).toMatchObject({
+      totalSubmissions: 2,
+      evaluatedCount: 1,
+      failedCount: 0,
+      eligibleRemainingCount: 0,
+      evaluatedSubmissionIds: ["sub-handwritten-pending"],
+    });
+    expect(mockEvaluateAndAutoReview).toHaveBeenCalledTimes(1);
+    expect(mockEvaluateAndAutoReview).toHaveBeenCalledWith(
+      "sub-handwritten-pending",
+      expect.objectContaining({
+        preferredReviewerId: "admin-1",
+        signal: expect.any(AbortSignal),
+      })
+    );
   });
 });

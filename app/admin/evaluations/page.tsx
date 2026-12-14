@@ -4,7 +4,7 @@ import { EvaluationsQueueView } from "@/components/admin/evaluations-queue-view"
 import { getPendingEvaluationQueue } from "@/lib/services/evaluation-queue.service";
 
 export const metadata = {
-  title: "Evaluation Queue — Modern Learners",
+  title: "Evaluation Queue — Mindora",
 };
 
 export default async function EvaluationsQueuePage() {

@@ -53,3 +53,19 @@ Thumbs.db
 .agents/
 skills-lock.json
 .env*
+.superdesign/
+
+# Backups, Scratch Exports & Local Mobile Build Artifacts
+backups/
+Promogan_Education_Platform_Proposal.pdf
+class*-test-01.*
+components/landing/science-brain-*
+symbiote-toggle.html
+android-*/.gradle/
+android-*/.kotlin/
+android-*/build/
+android-*/app/build/
+android-*/local.properties
+android-*/*.apk
+ios-student/build/
+ios-student/*.ipa

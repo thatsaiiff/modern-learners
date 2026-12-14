@@ -181,17 +181,35 @@ export async function markRosterAttendance(
 /**
  * Server-authoritative student self check-in
  */
+function getIstDayBounds(now: Date = new Date()) {
+  const IST_OFFSET_MS = 330 * 60 * 1000;
+  const istNow = new Date(now.getTime() + IST_OFFSET_MS);
+  const year = istNow.getUTCFullYear();
+  const month = istNow.getUTCMonth();
+  const day = istNow.getUTCDate();
+  const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const dayStart = new Date(Date.UTC(year, month, day, 0, 0, 0, 0) - IST_OFFSET_MS);
+  const dayEnd = new Date(Date.UTC(year, month, day, 23, 59, 59, 999) - IST_OFFSET_MS);
+  return { dateKey, dayStart, dayEnd };
+}
+
+function formatDateKeyIst(d: Date): string {
+  return getIstDayBounds(d).dateKey;
+}
+
 export async function studentSelfCheckIn(
   studentId: string,
   ipAddress?: string | null
 ) {
   const now = new Date();
+  const { dateKey, dayStart, dayEnd } = getIstDayBounds(now);
 
   const student = await prisma.student.findUnique({
     where: { id: studentId },
     include: {
       enrollments: {
         where: { status: "ACTIVE" },
+        include: { class: true },
       },
     },
   });
@@ -205,8 +223,7 @@ export async function studentSelfCheckIn(
     throw new Error("No active enrollment found for this student.");
   }
 
-  // Find active check-in window
-  const activeSession = await prisma.attendanceSession.findFirst({
+  let activeSession = await prisma.attendanceSession.findFirst({
     where: {
       classId: activeEnr.classId,
       academicSessionId: activeEnr.academicSessionId,
@@ -215,15 +232,69 @@ export async function studentSelfCheckIn(
       endTime: { gte: now },
     },
     include: { class: true },
+    orderBy: { startTime: "desc" },
   });
 
   if (!activeSession) {
-    throw new Error(
-      "No active attendance check-in window is open for your class right now."
-    );
+    activeSession = await prisma.attendanceSession.findFirst({
+      where: {
+        classId: activeEnr.classId,
+        academicSessionId: activeEnr.academicSessionId,
+        date: { gte: dayStart, lte: dayEnd },
+        studentCheckInEnabled: true,
+      },
+      include: { class: true },
+      orderBy: { createdAt: "asc" },
+    });
+
+    if (!activeSession) {
+      activeSession = await prisma.attendanceSession.create({
+        data: {
+          title: `Daily Self Check-In (${dateKey})`,
+          date: dayStart,
+          startTime: dayStart,
+          endTime: dayEnd,
+          studentCheckInEnabled: true,
+          classId: activeEnr.classId,
+          academicSessionId: activeEnr.academicSessionId,
+          createdBy: null,
+        },
+        include: { class: true },
+      });
+    }
   }
 
-  // Idempotently mark attendance
+  const existing = await prisma.attendanceRecord.findUnique({
+    where: {
+      sessionId_studentId: {
+        sessionId: activeSession.id,
+        studentId: student.id,
+      },
+    },
+  });
+
+  if (existing && existing.method === AttendanceMethod.TEACHER) {
+    return {
+      success: true,
+      alreadyMarked: true,
+      lockedByAdmin: true,
+      message: `Your attendance for today (${existing.status}) has already been recorded by your teacher.`,
+      record: existing,
+      session: activeSession,
+    };
+  }
+
+  if (existing && existing.method === AttendanceMethod.STUDENT_CHECKIN) {
+    return {
+      success: true,
+      alreadyMarked: true,
+      lockedByAdmin: false,
+      message: `Today's attendance is already marked (${existing.status}).`,
+      record: existing,
+      session: activeSession,
+    };
+  }
+
   const record = await prisma.attendanceRecord.upsert({
     where: {
       sessionId_studentId: {
@@ -254,15 +325,36 @@ export async function studentSelfCheckIn(
     entityType: "AttendanceRecord",
     entityId: record.id,
     newValue: {
+      dateKey,
+      studentId: student.id,
+      studentName: student.name,
+      studentCode: student.studentCode,
+      className: activeSession.class.name,
       sessionTitle: activeSession.title,
-      checkedInAt: now,
+      status: record.status,
+      method: record.method,
+      checkedInAt: now.toISOString(),
     },
     ipAddress,
   });
 
+  Promise.resolve()
+    .then(async () => {
+      const { queueInterlinkedStudentAlert } = await import("./notification.service");
+      await queueInterlinkedStudentAlert({
+        studentId: student.id,
+        eventKey: `att:checkin:${dateKey}:${student.id}`,
+        subject: `Attendance Marked Present (${dateKey})`,
+        message: `Hi ${student.name.split(" ")[0]}, your attendance for ${activeSession.class.name} on ${dateKey} is recorded as PRESENT.`,
+      });
+    })
+    .catch(() => {});
+
   return {
     success: true,
-    message: `Checked in successfully for ${activeSession.title}!`,
+    alreadyMarked: false,
+    lockedByAdmin: false,
+    message: `Attendance marked Present for ${dateKey}!`,
     record,
     session: activeSession,
   };
@@ -296,6 +388,7 @@ export async function getStudentAttendanceSummary(studentId: string) {
 
   const activeEnr = student.enrollments[0];
   const now = new Date();
+  const { dateKey: todayKey, dayStart, dayEnd } = getIstDayBounds(now);
 
   // Check if there is an active check-in session for student right now
   let activeCheckInSession = null;
@@ -308,8 +401,15 @@ export async function getStudentAttendanceSummary(studentId: string) {
         startTime: { lte: now },
         endTime: { gte: now },
       },
+      orderBy: { startTime: "desc" },
     });
   }
+
+  const todayRecord = records.find(
+    (r) =>
+      (r.session.date >= dayStart && r.session.date <= dayEnd) ||
+      formatDateKeyIst(r.markedAt) === todayKey
+  );
 
   const totalSessions = records.length;
   let presentCount = 0;
@@ -348,6 +448,19 @@ export async function getStudentAttendanceSummary(studentId: string) {
           id: activeCheckInSession.id,
           title: activeCheckInSession.title,
           endTime: activeCheckInSession.endTime,
+        }
+      : null,
+    selfCheckInAvailable: Boolean(activeEnr),
+    todayKey,
+    todayRecord: todayRecord
+      ? {
+          id: todayRecord.id,
+          sessionId: todayRecord.sessionId,
+          sessionTitle: todayRecord.session.title,
+          status: todayRecord.status,
+          method: todayRecord.method,
+          markedAt: todayRecord.markedAt,
+          remarks: todayRecord.remarks,
         }
       : null,
     recentRecords: records.map((r) => ({
@@ -464,4 +577,116 @@ export async function getAttendanceSessionWithRoster(sessionId: string) {
       remarks: r.remarks,
     })),
   };
+}
+
+export async function getDateWiseAttendanceLogs(filters?: {
+  date?: string;
+  classNumber?: number;
+  method?: AttendanceMethod;
+  search?: string;
+}) {
+  const dateFilter = filters?.date?.trim();
+  let startRange: Date | undefined;
+  let endRange: Date | undefined;
+  if (dateFilter && /^\d{4}-\d{2}-\d{2}$/.test(dateFilter)) {
+    const [y, m, d] = dateFilter.split("-").map(Number);
+    const IST_OFFSET_MS = 330 * 60 * 1000;
+    startRange = new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0) - IST_OFFSET_MS);
+    endRange = new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999) - IST_OFFSET_MS);
+  }
+
+  const records = await prisma.attendanceRecord.findMany({
+    where: {
+      ...(filters?.method ? { method: filters.method } : {}),
+      ...(startRange && endRange ? { session: { date: { gte: startRange, lte: endRange } } } : {}),
+      ...(filters?.classNumber ? { session: { class: { classNumber: filters.classNumber } } } : {}),
+      ...(filters?.search?.trim()
+        ? {
+            student: {
+              OR: [
+                { name: { contains: filters.search.trim(), mode: "insensitive" } },
+                { studentCode: { contains: filters.search.trim(), mode: "insensitive" } },
+              ],
+            },
+          }
+        : {}),
+    },
+    include: {
+      student: {
+        include: {
+          enrollments: {
+            where: { status: "ACTIVE" },
+            take: 1,
+          },
+        },
+      },
+      session: {
+        include: { class: true },
+      },
+    },
+    orderBy: { markedAt: "desc" },
+    take: 300,
+  });
+
+  return records.map((r) => ({
+    id: r.id,
+    recordId: r.id,
+    sessionId: r.sessionId,
+    studentId: r.studentId,
+    studentName: r.student.name,
+    studentCode: r.student.studentCode,
+    rollNumber: r.student.enrollments[0]?.rollNumber || "N/A",
+    className: r.session.class.name,
+    classNumber: r.session.class.classNumber,
+    sessionTitle: r.session.title || `${r.session.class.name} Attendance`,
+    date: r.session.date,
+    sessionDate: r.session.date,
+    dateKey: formatDateKeyIst(r.session.date),
+    status: r.status,
+    method: r.method,
+    markedAt: r.markedAt,
+    markedBy: r.markedBy,
+    remarks: r.remarks,
+  }));
+}
+
+export async function correctAttendanceRecord(
+  recordId: string,
+  input: { status: AttendanceStatus; remarks?: string },
+  actor: { userId: string; role: string },
+  ipAddress?: string | null
+) {
+  const existing = await prisma.attendanceRecord.findUnique({
+    where: { id: recordId },
+    include: {
+      student: { select: { id: true, name: true } },
+      session: { include: { class: true } },
+    },
+  });
+  if (!existing) {
+    throw new Error("Attendance record not found.");
+  }
+
+  const updated = await prisma.attendanceRecord.update({
+    where: { id: recordId },
+    data: {
+      status: input.status,
+      method: AttendanceMethod.TEACHER,
+      markedBy: actor.userId,
+      remarks: input.remarks !== undefined ? input.remarks.trim() || null : existing.remarks,
+    },
+  });
+
+  await logAudit({
+    actorId: actor.userId,
+    actorRole: actor.role,
+    action: "ATTENDANCE_ADMIN_CORRECTED",
+    entityType: "AttendanceRecord",
+    entityId: recordId,
+    oldValue: { status: existing.status, method: existing.method, remarks: existing.remarks },
+    newValue: { status: updated.status, method: updated.method, remarks: updated.remarks },
+    ipAddress,
+  });
+
+  return updated;
 }

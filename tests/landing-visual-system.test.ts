@@ -570,7 +570,7 @@ describe("accessibility", () => {
 
   it("gives every image-like decorative element an empty accessible name", () => {
     // The hero composition and the icon glyphs are decorative.
-    for (const block of ["lg-hero-art", "lg-brand-mark", "lg-final-glow"]) {
+    for (const block of ["FloatingPages", "lg-brand-mark", "lg-final-glow"]) {
       const at = SECTIONS.indexOf(block) >= 0 || NAV.indexOf(block) >= 0;
       expect(at, `${block} not found in markup`).toBe(true);
     }
@@ -750,8 +750,7 @@ describe("content honesty — verified facts only", () => {
       [/Report card/, "app/student/report-card/page.tsx"],
       [/Leaderboard/, "app/student/leaderboard/page.tsx"],
       [/Analytics/, "app/admin/analytics/page.tsx"],
-      [/Retakes/, "app/admin/retakes/page.tsx"],
-      [/Promotion/, "app/admin/students/promotion/page.tsx"],
+      [/Apply for enrollment/, "app/enroll/page.tsx"],
     ];
     for (const [pattern, route] of claims) {
       expect(SECTIONS, `page claims ${pattern} but ${route} is absent`).toMatch(pattern);

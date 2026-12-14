@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { MappingStatus, Prisma, SubmissionFormat } from "@prisma/client";
 import { aiGateway, IAiGatewayService } from "@/lib/ai";
-import { MODEL_ROUTES } from "@/lib/ai/config";
+import { MODEL_ROUTES, createBoundedAbortSignal } from "@/lib/ai/config";
 import { structuredExtractionSchema, StructuredExtraction } from "@/lib/ai/evaluation/ser-schema";
 import {
   buildMatchedBlocksEnvelope,
@@ -18,6 +18,7 @@ import {
   buildMatchingUserPrompt,
 } from "@/lib/ai/evaluation/matching-prompts";
 import { logAudit } from "./audit.service";
+import { isSubjectiveSnapshotType } from "./official-question-types";
 
 export const AI_01H_MATCHING_THRESHOLD_KEY = "AI_01H_MATCHING_THRESHOLD";
 export const DEFAULT_AI_01H_MATCHING_THRESHOLD = 0.85;
@@ -114,11 +115,21 @@ async function loadSubmission(submissionId: string): Promise<LoadedSubmission> {
   return submission;
 }
 
+const EXTRA_SUBJECTIVE_TYPES = new Set([
+  "short_answer",
+  "long_answer",
+  "case_study",
+  "essay",
+  "short",
+  "subjective",
+]);
+
 function isSubjectiveSnapshot(snapshot: unknown): boolean {
   if (!snapshot || typeof snapshot !== "object") return false;
   const snap = snapshot as { question?: { type?: unknown }; type?: unknown };
   const type = snap.question?.type ?? snap.type;
-  return type === "long_answer";
+  if (typeof type !== "string") return false;
+  return isSubjectiveSnapshotType(type) || EXTRA_SUBJECTIVE_TYPES.has(type.trim().toLowerCase());
 }
 
 function extractQuestionText(snapshot: unknown): string {
@@ -414,6 +425,7 @@ export async function matchSubjectiveAnswer(
 
   let response: QuestionMatchingResponse;
   try {
+    const callSignal = createBoundedAbortSignal(24_000, options.signal);
     const result = await gateway.generateStructured({
       systemPrompt: buildMatchingSystemPrompt(),
       messages: [
@@ -430,9 +442,11 @@ export async function matchSubjectiveAnswer(
       ],
       schema: questionMatchingResponseSchema,
       model: MODEL_ROUTES.REASONING,
+      timeoutMs: 22000,
+      maxRetries: 0,
       promptVersion: MATCHING_PROMPT_VERSION,
       temperature: 0,
-      signal: options.signal,
+      signal: callSignal,
     });
     // Strict re-parse guarantees the response shape is exactly the declared
     // output contract, not merely structurally similar to it.

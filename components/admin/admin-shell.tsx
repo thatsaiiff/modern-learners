@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -9,6 +9,7 @@ import {
   FileText,
   Upload,
   BookOpen,
+  Film,
   Award,
   BarChart3,
   CalendarCheck2,
@@ -21,20 +22,26 @@ import {
   ClipboardCheck,
   ListChecks,
   RotateCcw,
+  Scale,
+  Wallet,
+  IndianRupee,
+  Receipt,
+  NotebookPen,
   LogOut,
   Menu,
+  Search,
   X,
 } from "lucide-react";
 import { AdminSessionPayload } from "@/lib/auth/types";
 import {
   ADMIN_NAV,
   resolveActiveNavKey,
+  resolvePortalZone,
   type NavItem,
 } from "@/components/navigation/manifest";
 import { useToast } from "@/components/ui/toast";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { NavGlider } from "@/components/ui/nav-glider";
-import { PortalBrandEmblem } from "@/components/ui/brand-logo";
+import { ViewportPortal } from "@/components/ui/viewport-portal";
 
 interface AdminShellProps {
   session: AdminSessionPayload;
@@ -47,6 +54,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   FileText,
   Upload,
   BookOpen,
+  Film,
   Award,
   BarChart3,
   CalendarCheck2,
@@ -59,59 +67,92 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   ClipboardCheck,
   ListChecks,
   RotateCcw,
+  Scale,
+  Wallet,
+  IndianRupee,
+  Receipt,
+  NotebookPen,
 };
 
-/**
- * Admin chrome — DESIGN.md section 11.
- *
- * The sidebar and the mobile drawer are TWO PRESENTATIONS of `ADMIN_NAV`, and both
- * compare against ONE `resolveActiveNavKey` result. The previous implementation
- * copied its active predicate character-for-character onto two lines, so a fix to
- * one silently failed to apply to the other.
- *
- * That duplication had a live consequence: the predicate was the bare
- * `pathname.startsWith(href)` form, and `/admin/exams` and `/admin/exams/import`
- * are both in the list — so on the import page BOTH rendered as active. Segment
- * matching makes that unrepresentable.
- *
- * COLOUR — settled, recorded here because it was a deliberate change.
- *
- * This shell was originally near-black: `slate-900`/`slate-800` chrome with
- * slate-300/400 text, indigo-400/600 accents and a rose-400 logout. Expressing
- * that faithfully needs six or more colours DESIGN.md does not define, and the
- * contract's stated direction is neutral ink surfaces, with `surface-inverse`
- * reserved for "the single layer that genuinely floats above content" — an open
- * overlay, not a permanent sidebar. The chrome is therefore light, matching the
- * student shell and using contract tokens only.
- */
+const GROUP_LABEL_AT_KEY: Record<string, string> = {
+  dashboard: "Overview",
+  syllabus: "Learning",
+  papers: "Assessment",
+  leaderboard: "Operations",
+};
+
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "AD";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export function AdminShell({ session, children }: AdminShellProps) {
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const pathname = usePathname();
   const router = useRouter();
   const toast = useToast();
 
-  // Resolved ONCE, so the sidebar and the drawer cannot disagree.
   const activeKey = resolveActiveNavKey(pathname, ADMIN_NAV);
+  const portalZone = resolvePortalZone(pathname);
 
   const toggleRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const sidebarNavRef = useRef<HTMLElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const activeNavItem = useMemo(
+    () => ADMIN_NAV.find((i) => i.key === activeKey) ?? null,
+    [activeKey],
+  );
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return ADMIN_NAV;
+    return ADMIN_NAV.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.key.toLowerCase().includes(q),
+    );
+  }, [searchQuery]);
 
   const renderIcon = (item: NavItem) => {
     const Icon = ICONS[item.icon as string];
-    return Icon ? <Icon className="h-4 w-4 shrink-0" /> : null;
+    return Icon ? <Icon className="h-4 w-4 shrink-0" aria-hidden="true" /> : null;
   };
 
-  // Close the drawer on navigation: following a link on a phone should reveal the
-  // destination, not leave a panel covering it.
   useEffect(() => {
     setIsMobileDrawerOpen(false);
   }, [pathname]);
 
-  // Escape closes the drawer, and focus returns to the control that opened it.
-  // Without the return, dismissing a drawer left focus on <body> and a keyboard
-  // user restarted from the top of the document.
+  useEffect(() => {
+    setIsSearchOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setIsSearchOpen((prev) => !prev);
+      }
+      if (event.key === "Escape" && isSearchOpen) {
+        setIsSearchOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isSearchOpen]);
+
+  useEffect(() => {
+    if (isSearchOpen) {
+      setSearchQuery("");
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+    }
+  }, [isSearchOpen]);
+
   useEffect(() => {
     if (!isMobileDrawerOpen) return;
 
@@ -122,19 +163,10 @@ export function AdminShell({ session, children }: AdminShellProps) {
         return;
       }
 
-      /*
-       * Focus trap.
-       *
-       * `aria-modal="true"` alone is a promise the DOM does not keep: Tab from
-       * the last drawer link walks straight into the page behind it, which is
-       * still visible through the scrim and still focusable. A keyboard user then
-       * navigates a dialog they cannot see. So Tab and Shift+Tab are wrapped at
-       * the drawer's own boundaries.
-       */
       if (event.key !== "Tab" || !drawerRef.current) return;
 
       const focusable = drawerRef.current.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
       );
       if (focusable.length === 0) return;
 
@@ -153,7 +185,6 @@ export function AdminShell({ session, children }: AdminShellProps) {
 
     document.addEventListener("keydown", handleKeyDown);
     document.body.style.overflow = "hidden";
-    // Move focus into the drawer so the next Tab stays inside it.
     const raf = requestAnimationFrame(() => drawerRef.current?.focus());
 
     return () => {
@@ -163,13 +194,6 @@ export function AdminShell({ session, children }: AdminShellProps) {
     };
   }, [isMobileDrawerOpen]);
 
-  /**
-   * Logout handled client-side rather than by a bare `<form action=...>` POST.
-   *
-   * The native form navigated the browser to a JSON endpoint and rendered
-   * `{"success":true,...}` as a full-page document. This navigates deliberately and
-   * confirms the outcome.
-   */
   const handleLogout = async () => {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
@@ -182,55 +206,64 @@ export function AdminShell({ session, children }: AdminShellProps) {
   };
 
   const navLinkClasses = (isActive: boolean) =>
-    `flex min-h-[44px] items-center gap-3 rounded-control px-3.5 text-body-sm font-semibold transition-colors duration-fast ease-base ${
-      isActive ? "ml-nav-active" : "ml-nav-link"
+    `flex min-h-[44px] items-center gap-2.5 rounded-[10px] px-3 text-[13px] font-medium transition-colors ${
+      isActive ? "ml-adm-nav-active font-semibold" : "ml-adm-nav-item"
     }`;
 
-  const brandMark = <PortalBrandEmblem />;
+  const adminInitials = initialsFromName(session.name);
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
-      {/* Mobile app bar */}
-      <header className="ml-glass-shell sticky top-0 z-40 flex h-15 items-center justify-between border-b px-4 md:hidden">
-        <div className="flex min-w-0 items-center gap-2.5">
-          {brandMark}
-          <div className="min-w-0">
-            <h1 className="truncate text-body font-extrabold leading-none text-ink-900">
-              Modern Learners
-            </h1>
-            <span className="text-label font-semibold uppercase tracking-wider text-brand-600">
-              Saif Classes
-            </span>
-          </div>
+    <div
+      data-portal-zone={portalZone}
+      className="ml-admin flex min-h-screen flex-col md:flex-row"
+    >
+      {/* Mobile Top Bar (Figma V3 390px) */}
+      <header className="ml-adm-topbar sticky top-0 z-40 flex h-14 items-center justify-between border-b px-3.5 md:hidden">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <button
+            ref={toggleRef}
+            type="button"
+            onClick={() => setIsMobileDrawerOpen((open) => !open)}
+            aria-expanded={isMobileDrawerOpen}
+            aria-controls="admin-mobile-drawer"
+            aria-label={isMobileDrawerOpen ? "Close navigation menu" : "Open navigation menu"}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] text-[var(--adm-ink)] hover:bg-[var(--adm-elevated)]"
+          >
+            {isMobileDrawerOpen ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
+          </button>
+          <span className="truncate text-[14px] font-bold tracking-tight text-[var(--adm-ink)]">
+            mindora<span className="text-[var(--adm-gold)]">.</span>
+          </span>
         </div>
 
         <div className="flex items-center gap-1.5">
-          <ThemeToggle compact />
           <button
-          ref={toggleRef}
-          type="button"
-          onClick={() => setIsMobileDrawerOpen((open) => !open)}
-          // DESIGN.md section 10: an expandable navigation exposes its state and
-          // identifies what it controls.
-          aria-expanded={isMobileDrawerOpen}
-          aria-controls="admin-mobile-drawer"
-          aria-label={isMobileDrawerOpen ? "Close navigation menu" : "Open navigation menu"}
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-ink-700 transition-colors duration-fast ease-base hover:bg-surface-sunken"
-        >
-          {isMobileDrawerOpen ? (
-            <X className="h-6 w-6" aria-hidden="true" />
-          ) : (
-            <Menu className="h-6 w-6" aria-hidden="true" />
-          )}
-        </button>
+            type="button"
+            onClick={() => setIsSearchOpen(true)}
+            aria-label="Search modules"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] text-[var(--adm-muted)] hover:text-[var(--adm-ink)]"
+          >
+            <Search className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <ThemeToggle compact />
+          <span
+            aria-label={session.name}
+            className="ml-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--adm-gold-border)] bg-[var(--adm-gold-soft)] text-[11px] font-bold text-[var(--adm-gold)]"
+          >
+            {adminInitials}
+          </span>
         </div>
       </header>
 
-      {/* Mobile drawer */}
+      {/* Mobile Navigation Drawer */}
       {isMobileDrawerOpen && (
         <div className="fixed inset-0 z-50 md:hidden">
           <div
-            className="fixed inset-0 animate-overlay-in bg-surface-inverse/50"
+            className="fixed inset-0 bg-black/65 backdrop-blur-sm"
             onClick={() => {
               setIsMobileDrawerOpen(false);
               toggleRef.current?.focus();
@@ -245,16 +278,17 @@ export function AdminShell({ session, children }: AdminShellProps) {
             role="dialog"
             aria-modal="true"
             aria-label="Admin navigation"
-            className="ml-glass-shell relative z-10 flex max-h-full w-72 max-w-[85vw] animate-drawer-in flex-col justify-between border-r p-4 shadow-overlay outline-none"
+            className="ml-glass-shell relative z-10 flex h-full w-72 max-w-[85vw] flex-col justify-between border-r p-4 outline-none"
           >
-            <div>
-              <div className="mb-3 flex items-center justify-between border-b border-ink-200 pb-4">
-                <div className="flex items-center gap-2.5">
-                  {brandMark}
-                  <div>
-                    <h2 className="text-body font-bold leading-tight text-ink-900">Modern Learners</h2>
-                    <p className="text-label font-semibold uppercase text-brand-600">Admin Portal</p>
-                  </div>
+            <div className="min-h-0 flex-1 flex flex-col">
+              <div className="mb-3 flex items-center justify-between border-b border-[var(--adm-divider)] pb-3.5">
+                <div>
+                  <span className="block text-[15px] font-bold text-[var(--adm-ink)] leading-tight">
+                    mindora<span className="text-[var(--adm-gold)]">.</span>
+                  </span>
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--adm-muted)]">
+                    Mindora · Admin
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -263,44 +297,60 @@ export function AdminShell({ session, children }: AdminShellProps) {
                     toggleRef.current?.focus();
                   }}
                   aria-label="Close navigation menu"
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-ink-500 transition-colors duration-fast ease-base hover:bg-surface-sunken hover:text-ink-900"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] text-[var(--adm-muted)] hover:text-[var(--adm-ink)]"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
 
-              <nav aria-label="Admin" className="max-h-[calc(100vh-12rem)] space-y-1 overflow-y-auto pr-1">
+              <nav aria-label="Admin" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1">
                 {ADMIN_NAV.map((item) => {
                   const isActive = item.key === activeKey;
+                  const groupHeading = GROUP_LABEL_AT_KEY[item.key];
                   return (
-                    <Link
-                      key={item.key}
-                      href={item.href}
-                      aria-current={isActive ? "page" : undefined}
-                      className={navLinkClasses(isActive)}
-                    >
-                      <span className={isActive ? "text-brand-600" : "text-ink-500"} aria-hidden="true">
-                        {renderIcon(item)}
-                      </span>
-                      <span>{item.label}</span>
-                    </Link>
+                    <React.Fragment key={item.key}>
+                      {groupHeading && (
+                        <p className="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--adm-muted)] first:pt-0">
+                          {groupHeading}
+                        </p>
+                      )}
+                      <Link
+                        href={item.href}
+                        aria-current={isActive ? "page" : undefined}
+                        className={navLinkClasses(isActive)}
+                      >
+                        <span className={isActive ? "text-[var(--adm-gold)]" : "text-[var(--adm-muted)]"}>
+                          {renderIcon(item)}
+                        </span>
+                        <span>{item.label}</span>
+                      </Link>
+                    </React.Fragment>
                   );
                 })}
               </nav>
             </div>
 
-            <div className="flex items-center justify-between border-t border-ink-200 pt-3">
-              <div className="mr-2 min-w-0 text-body-sm">
-                <p className="truncate font-bold text-ink-900">{session.name}</p>
-                <p className="text-label font-semibold uppercase text-ink-500">{session.role}</p>
+            <div className="flex items-center justify-between border-t border-[var(--adm-divider)] pt-3 mt-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--adm-gold-border)] bg-[var(--adm-gold-soft)] text-[11px] font-bold text-[var(--adm-gold)]">
+                  {adminInitials}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold text-[var(--adm-ink)]">
+                    {session.name}
+                  </p>
+                  <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--adm-muted)]">
+                    {session.role}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={handleLogout}
                 title="Logout"
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-ink-500 transition-colors duration-fast ease-base hover:bg-danger-bg hover:text-danger-fg"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] text-[var(--adm-muted)] hover:bg-[var(--adm-danger-bg)] hover:text-[var(--adm-danger-fg)]"
               >
-                <LogOut className="h-5 w-5" aria-hidden="true" />
+                <LogOut className="h-4 w-4" aria-hidden="true" />
                 <span className="sr-only-focusable">Logout</span>
               </button>
             </div>
@@ -308,85 +358,180 @@ export function AdminShell({ session, children }: AdminShellProps) {
         </div>
       )}
 
-      {/* Desktop sidebar */}
-      <aside className="ml-glass-shell hidden shrink-0 flex-col justify-between border-r md:flex md:w-64">
-        <div>
-          <div className="flex items-center gap-3 border-b border-ink-200 p-5">
-            {brandMark}
-            <div className="min-w-0">
-              <h1 className="truncate text-body font-extrabold leading-tight text-ink-900">
-                Modern Learners
-              </h1>
-              <p className="text-label font-semibold uppercase tracking-wide text-brand-600">
-                Saif Classes Admin
-              </p>
-            </div>
-          </div>
-
-          <nav ref={sidebarNavRef} aria-label="Admin" className="ml-glider-host relative space-y-1 p-3">
-            <NavGlider
-              containerRef={sidebarNavRef}
-              activeKey={activeKey}
-              surfaceId="admin-sidebar"
-            />
-            {ADMIN_NAV.map((item) => {
-              const isActive = item.key === activeKey;
-              return (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  aria-current={isActive ? "page" : undefined}
-                  /*
-                   * The 44px floor previously existed only in globals.css and only
-                   * below 640px, so this desktop sidebar link rendered at ~34px —
-                   * a sub-target control on a desktop pointer interface.
-                   */
-                  className={`relative z-10 ${navLinkClasses(isActive)}`}
-                >
-                  <span className={isActive ? "text-brand-600" : "text-ink-500"} aria-hidden="true">
-                    {renderIcon(item)}
-                  </span>
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
+      {/* Desktop Fixed-Height Grouped Sidebar (~232px) */}
+      <aside className="ml-glass-shell sticky top-0 hidden h-screen shrink-0 flex-col border-r md:flex md:w-[232px]">
+        <div className="shrink-0 border-b border-[var(--adm-divider)] px-4 py-4">
+          <p className="truncate text-[15px] font-bold leading-tight text-[var(--adm-ink)]">
+            mindora<span className="text-[var(--adm-gold)]">.</span>
+          </p>
+          <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--adm-muted)]">
+            Mindora · Admin
+          </p>
         </div>
 
-        <div className="space-y-3 border-t border-ink-200 p-4">
-          <ThemeToggle className="w-full justify-between" />
-          <div className="flex items-center justify-between">
-            <div className="mr-2 min-w-0 text-body-sm">
-              <p className="truncate font-bold text-ink-900">{session.name}</p>
-              <p className="text-label font-semibold uppercase text-ink-500">{session.role}</p>
+        <nav
+          ref={sidebarNavRef}
+          aria-label="Admin"
+          className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden px-3 py-3.5"
+        >
+          {ADMIN_NAV.map((item) => {
+            const isActive = item.key === activeKey;
+            const groupHeading = GROUP_LABEL_AT_KEY[item.key];
+            return (
+              <React.Fragment key={item.key}>
+                {groupHeading && (
+                  <p className="px-3 pt-3.5 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--adm-muted)] first:pt-0">
+                    {groupHeading}
+                  </p>
+                )}
+                <Link
+                  href={item.href}
+                  aria-current={isActive ? "page" : undefined}
+                  className={navLinkClasses(isActive)}
+                >
+                  <span className={isActive ? "text-[var(--adm-gold)]" : "text-[var(--adm-muted)]"}>
+                    {renderIcon(item)}
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              </React.Fragment>
+            );
+          })}
+        </nav>
+
+        <div
+          className="shrink-0 space-y-3 border-t border-ink-200 p-4"
+          style={{ borderColor: "var(--adm-divider)" }}
+        >
+          <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--adm-border)] bg-[var(--adm-surface)] px-2.5 py-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--adm-gold-border)] bg-[var(--adm-gold-soft)] text-[11px] font-bold text-[var(--adm-gold)]">
+                {adminInitials}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-[12px] font-semibold text-[var(--adm-ink)]">
+                  {session.name}
+                </p>
+                <p className="text-[10px] text-[var(--adm-muted)] capitalize">
+                  {session.role.toLowerCase()}
+                </p>
+              </div>
             </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Logout"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-ink-500 transition-colors duration-fast ease-base hover:bg-danger-bg hover:text-danger-fg"
-          >
-            <LogOut className="h-5 w-5" aria-hidden="true" />
-            <span className="sr-only-focusable">Logout</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sign out"
+              aria-label="Sign out"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] text-[var(--adm-muted)] hover:bg-[var(--adm-danger-bg)] hover:text-[var(--adm-danger-fg)]"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </aside>
 
+      {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/*
-          Wider than the student shell's measure on purpose. DESIGN.md section 7
-          makes data tables "the exception" that may use the full width, and this
-          is a control centre whose primary task is scanning rows. `max-w-6xl`
-          forced the attendance, results and students tables to either shrink or
-          scroll horizontally at 1440.
-        */}
-        <main className="mx-auto w-full max-w-[100rem] flex-1 p-4 sm:p-6 lg:p-8">
+        {/* Desktop Breadcrumb & Utility Bar */}
+        <header className="ml-adm-topbar sticky top-0 z-30 hidden h-13 items-center justify-between border-b px-6 md:flex">
+          <div className="flex items-center gap-2 text-[12px]">
+            <span className="text-[var(--adm-muted)]">Workspace</span>
+            <span className="text-[var(--adm-muted)]">/</span>
+            <span className="font-semibold text-[var(--adm-ink)]">
+              {activeNavItem?.label ?? "Admin"}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsSearchOpen(true)}
+              aria-label="Quick search workspace"
+              className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[var(--adm-border)] bg-[var(--adm-surface)] px-3 text-[12px] text-[var(--adm-muted)] hover:border-[var(--adm-gold-border)] hover:text-[var(--adm-ink)]"
+            >
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Jump</span>
+              <kbd className="rounded border border-[var(--adm-border)] px-1.5 text-[10px] font-mono">
+                ⌘K
+              </kbd>
+            </button>
+            <ThemeToggle compact />
+            <span
+              aria-label={session.name}
+              className="ml-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--adm-gold-border)] bg-[var(--adm-gold-soft)] text-[11px] font-bold text-[var(--adm-gold)]"
+            >
+              {adminInitials}
+            </span>
+          </div>
+        </header>
+
+        <main
+          data-area={pathname.split("/")[2] ?? "dashboard"}
+          className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-5 sm:px-6 lg:px-8 sm:py-6"
+        >
           <div key={pathname} className="ml-ios-page-enter">
             {children}
           </div>
         </main>
       </div>
+
+      {/* Quick-Jump Search Modal (150ms spec) */}
+      {isSearchOpen && (
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-[70] flex items-start justify-center bg-black/65 px-4 pt-16 sm:pt-24 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Quick jump search"
+            onClick={() => setIsSearchOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="ml-adm-card ml-adm-popover-in w-full max-w-md overflow-hidden"
+              style={{ background: "var(--adm-surface)", borderColor: "var(--adm-border)" }}
+            >
+              <div className="flex items-center gap-2 border-b border-[var(--adm-divider)] px-3.5 py-2.5">
+                <Search className="h-4 w-4 text-[var(--adm-gold)] shrink-0" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Jump to admin module (e.g. Fees, Syllabus, Results)..."
+                  className="h-9 flex-1 bg-transparent text-[13px] text-[var(--adm-ink)] placeholder:text-[var(--adm-muted)] focus:outline-none border-0"
+                />
+                <button
+                  type="button"
+                  onClick={() => setIsSearchOpen(false)}
+                  aria-label="Close search"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--adm-muted)] hover:text-[var(--adm-ink)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="max-h-[55vh] overflow-y-auto divide-y divide-[var(--adm-divider)] p-1.5">
+                {searchResults.length === 0 ? (
+                  <p className="py-6 text-center text-[12px] text-[var(--adm-muted)]">
+                    No matching workspace modules
+                  </p>
+                ) : (
+                  searchResults.map((item) => (
+                    <Link
+                      key={item.key}
+                      href={item.href}
+                      onClick={() => setIsSearchOpen(false)}
+                      className="flex min-h-[44px] items-center gap-3 rounded-[8px] px-3 text-[13px] font-medium text-[var(--adm-ink)] hover:bg-[var(--adm-elevated)]"
+                    >
+                      <span className="text-[var(--adm-gold)]">{renderIcon(item)}</span>
+                      <span>{item.label}</span>
+                    </Link>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
     </div>
   );
 }

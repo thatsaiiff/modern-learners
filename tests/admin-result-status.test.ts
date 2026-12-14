@@ -2,6 +2,13 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { presentResultStatus } from "@/lib/result-status";
+import {
+  buildQuestionFilterOptions,
+  classifyResultQuestion,
+  filterResultQuestions,
+  getEmptyFilterTitle,
+  hasSelectedAnswer,
+} from "@/lib/result-question-filter";
 
 /**
  * B3 — Admin result status precedence.
@@ -160,5 +167,140 @@ describe("result status — list and detail share ONE implementation", () => {
       expect(src).not.toMatch(/Math\.round\([^)]*percentage/);
       expect(src).not.toMatch(/isOfficial\s*=\s*true/);
     }
+  });
+});
+
+describe("result question filter — wrong / correct / skipped classification", () => {
+  it("treats numeric 0 and boolean false as answered, and null/empty as unanswered", () => {
+    expect(hasSelectedAnswer(0)).toBe(true);
+    expect(hasSelectedAnswer(false)).toBe(true);
+    expect(hasSelectedAnswer(["A"])).toBe(true);
+    expect(hasSelectedAnswer("answer")).toBe(true);
+
+    expect(hasSelectedAnswer(null)).toBe(false);
+    expect(hasSelectedAnswer(undefined)).toBe(false);
+    expect(hasSelectedAnswer("")).toBe(false);
+    expect(hasSelectedAnswer("   ")).toBe(false);
+    expect(hasSelectedAnswer([])).toBe(false);
+  });
+
+  it("classifies objective, pending subjective, and teacher-reviewed questions consistently with summary counts", () => {
+    const sample = [
+      { index: 1, type: "mcq", isCorrect: true, selectedAnswer: ["A"], marksAwarded: 1, maxMarks: 1 },
+      { index: 2, type: "mcq", isCorrect: false, selectedAnswer: ["B"], marksAwarded: 0, maxMarks: 1 },
+      { index: 3, type: "numerical", isCorrect: false, selectedAnswer: 0, marksAwarded: 0, maxMarks: 2 },
+      { index: 4, type: "mcq", isCorrect: false, selectedAnswer: null, marksAwarded: 0, maxMarks: 1 },
+      {
+        index: 5,
+        type: "short_answer",
+        isSubjective: true,
+        subjectiveStatus: "AI_EVALUATED" as const,
+        isCorrect: false,
+        selectedAnswer: "draft answer",
+        marksAwarded: 0,
+        maxMarks: 3,
+      },
+      {
+        index: 6,
+        type: "long_answer",
+        isSubjective: true,
+        subjectiveStatus: "TEACHER_REVIEWED" as const,
+        submissionId: "sub-6",
+        isCorrect: false,
+        selectedAnswer: null,
+        marksAwarded: 0,
+        maxMarks: 5,
+      },
+      {
+        index: 7,
+        type: "short_answer",
+        isSubjective: true,
+        subjectiveStatus: "TEACHER_REVIEWED" as const,
+        submissionId: "sub-7",
+        isCorrect: true,
+        selectedAnswer: "written",
+        marksAwarded: 2,
+        maxMarks: 3,
+      },
+    ];
+
+    expect(sample.map(classifyResultQuestion)).toEqual([
+      "correct",
+      "wrong",
+      "wrong",
+      "skipped",
+      "pending",
+      "wrong",
+      "correct",
+    ]);
+
+    expect(filterResultQuestions(sample, "all").map((q) => q.index)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(filterResultQuestions(sample, "wrong").map((q) => q.index)).toEqual([2, 3, 6]);
+    expect(filterResultQuestions(sample, "correct").map((q) => q.index)).toEqual([1, 7]);
+    expect(filterResultQuestions(sample, "skipped").map((q) => q.index)).toEqual([4]);
+
+    expect(buildQuestionFilterOptions(sample)).toEqual([
+      { key: "all", label: "All", count: 7 },
+      { key: "wrong", label: "Wrong Only", count: 3 },
+      { key: "correct", label: "Correct", count: 2 },
+      { key: "skipped", label: "Skipped", count: 1 },
+    ]);
+
+    expect(getEmptyFilterTitle("wrong")).toBe("No wrong answers in this attempt.");
+    expect(getEmptyFilterTitle("correct")).toBe("No correct answers in this attempt.");
+    expect(getEmptyFilterTitle("skipped")).toBe("No skipped questions in this attempt.");
+  });
+
+  it("wires the question filter bar and empty state in both admin and student result views", () => {
+    const adminView = readFileSync(
+      join(process.cwd(), "components/admin/admin-result-detail-view.tsx"),
+      "utf8"
+    );
+    const studentView = readFileSync(
+      join(process.cwd(), "app/student/results/[id]/page.tsx"),
+      "utf8"
+    );
+
+    for (const src of [adminView, studentView]) {
+      expect(src).toContain("buildQuestionFilterOptions");
+      expect(src).toContain("filterResultQuestions");
+      expect(src).toContain("getEmptyFilterTitle");
+      expect(src).toContain('aria-label="Filter questions"');
+      expect(src).toContain("Show all questions");
+    }
+  });
+});
+
+describe("modal portal, correction chips, and AI suggestion confirmation UI", () => {
+  it("renders Modal into document.body via createPortal with SSR mount guard", () => {
+    const modalSrc = readFileSync(join(process.cwd(), "components/ui/modal.tsx"), "utf8");
+    expect(modalSrc).toContain('from "react-dom"');
+    expect(modalSrc).toContain("createPortal(");
+    expect(modalSrc).toContain("document.body");
+    expect(modalSrc).toMatch(/if\s*\(!isOpen\s*\|\|\s*!mounted\)\s*return null/);
+  });
+
+  it("provides prefilled justification reason chips and resets state when CorrectResultModal opens", () => {
+    const correctModalSrc = readFileSync(
+      join(process.cwd(), "components/admin/correct-result-modal.tsx"),
+      "utf8"
+    );
+    expect(correctModalSrc).toContain("Already checked physically in copy; marks verified");
+    expect(correctModalSrc).toContain("Handwritten answer verified by teacher");
+    expect(correctModalSrc).toContain('aria-label="Quick reason suggestions"');
+    expect(correctModalSrc).toMatch(/useEffect\([\s\S]*setRawMarks\(currentMarks\)/);
+  });
+
+  it("wires Re-evaluate with AI (Suggest) and the Yes/No aiSuggestionSummary banner in AdminResultDetailView", () => {
+    const adminView = readFileSync(
+      join(process.cwd(), "components/admin/admin-result-detail-view.tsx"),
+      "utf8"
+    );
+    expect(adminView).toContain("Re-evaluate with AI (Suggest)");
+    expect(adminView).toContain("result.aiSuggestionSummary");
+    expect(adminView).toContain("Yes, Approve Marks");
+    expect(adminView).toContain("No, Keep Fixed");
+    expect(adminView).toContain("/api/admin/results/${result.id}/ai-suggestion");
+    expect(adminView).toContain("suggestOnly: true");
   });
 });

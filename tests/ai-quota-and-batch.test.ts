@@ -1,18 +1,31 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { NextRequest } from "next/server";
+
+import { SubmissionFormat } from "@prisma/client";
+import { AiGatewayRateLimitError } from "@/lib/ai/errors";
 
 const mockPrisma = vi.hoisted(() => ({
   systemSetting: { findUnique: vi.fn(), upsert: vi.fn() },
   studentTutorMessage: { count: vi.fn(), aggregate: vi.fn() },
   syllabusPlan: { count: vi.fn() },
   aIEvaluation: { aggregate: vi.fn() },
+  subjectiveSubmission: { findMany: vi.fn() },
 }));
 
 const mockGetAdminSession = vi.hoisted(() => vi.fn());
 const mockLogAudit = vi.hoisted(() => vi.fn());
+const mockGetPendingQueue = vi.hoisted(() => vi.fn());
+const mockEvaluateAndAutoReview = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma, default: mockPrisma }));
 vi.mock("@/lib/auth/session", () => ({ getAdminSession: mockGetAdminSession }));
 vi.mock("@/lib/services/audit.service", () => ({ logAudit: mockLogAudit }));
+vi.mock("@/lib/services/evaluation-queue.service", () => ({
+  getPendingEvaluationQueue: mockGetPendingQueue,
+}));
+vi.mock("@/lib/services/auto-evaluation.service", () => ({
+  evaluateAndAutoReviewSubmission: mockEvaluateAndAutoReview,
+}));
 
 import { DEFAULT_AI_QUOTA_CONFIG, getAdminAiUsageAnalytics, getStudentQuotaStatus } from "@/lib/services/ai-quota.service";
 import { POST as processPendingRoute } from "@/app/api/admin/evaluations/process-pending/route";
@@ -58,7 +71,131 @@ describe("Phase AI-01K Quota & Cost Accounting", () => {
 
   it("requires admin authentication for batch evaluation worker endpoint", async () => {
     mockGetAdminSession.mockResolvedValueOnce(null);
-    const res = await processPendingRoute();
+    const req = new NextRequest("http://localhost:3000/api/admin/evaluations/process-pending", {
+      method: "POST",
+    });
+    const res = await processPendingRoute(req);
     expect(res.status).toBe(401);
+  });
+
+  it("prioritizes ready typed items ahead of unextracted handwritten items and honors skipSubmissionIds", async () => {
+    mockGetAdminSession.mockResolvedValueOnce({ userId: "admin-1", role: "ADMIN" });
+    mockGetPendingQueue.mockResolvedValueOnce([
+      { submissionId: "hw-unextracted", hasAIProposal: false },
+      { submissionId: "typed-skipped", hasAIProposal: false },
+      { submissionId: "typed-ready", hasAIProposal: false },
+    ]);
+    mockPrisma.subjectiveSubmission.findMany.mockResolvedValueOnce([
+      {
+        id: "hw-unextracted",
+        submissionFormat: SubmissionFormat.HANDWRITTEN_DOCUMENT,
+        documents: [{ structuredExtraction: null }],
+        evaluationJobs: [],
+      },
+      {
+        id: "typed-ready",
+        submissionFormat: SubmissionFormat.TYPED_TEXT,
+        documents: [],
+        evaluationJobs: [],
+      },
+    ]);
+    mockEvaluateAndAutoReview.mockResolvedValueOnce({
+      submissionId: "typed-ready",
+      attemptId: "att-1",
+      result: { id: "res-1" },
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/admin/evaluations/process-pending", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        limit: 1,
+        autoReview: true,
+        skipSubmissionIds: ["typed-skipped"],
+      }),
+    });
+    const res = await processPendingRoute(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.success).toBe(true);
+    expect(json.data).toMatchObject({
+      attemptedCount: 1,
+      evaluatedCount: 1,
+      failedCount: 0,
+      evaluatedSubmissionIds: ["typed-ready"],
+      eligibleRemainingCount: 1,
+    });
+    expect(mockEvaluateAndAutoReview).toHaveBeenCalledTimes(1);
+    expect(mockEvaluateAndAutoReview).toHaveBeenCalledWith(
+      "typed-ready",
+      expect.objectContaining({
+        autoReview: true,
+        signal: expect.any(AbortSignal),
+        deadlineMs: expect.any(Number),
+      })
+    );
+  });
+
+  it("processes only the targeted submission when targetSubmissionId is provided", async () => {
+    mockGetAdminSession.mockResolvedValueOnce({ userId: "admin-1", role: "ADMIN" });
+    mockGetPendingQueue.mockResolvedValueOnce([
+      { submissionId: "sub-first", hasAIProposal: false },
+      { submissionId: "sub-second", hasAIProposal: false },
+    ]);
+    mockEvaluateAndAutoReview.mockResolvedValueOnce({
+      submissionId: "sub-second",
+      attemptId: "att-2",
+      result: { id: "res-2" },
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/admin/evaluations/process-pending", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        targetSubmissionId: "sub-second",
+        autoReview: true,
+      }),
+    });
+    const res = await processPendingRoute(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.success).toBe(true);
+    expect(json.data).toMatchObject({
+      attemptedCount: 1,
+      evaluatedCount: 1,
+      processedCount: 1,
+      failedCount: 0,
+      evaluatedSubmissionIds: ["sub-second"],
+    });
+    expect(mockEvaluateAndAutoReview).toHaveBeenCalledTimes(1);
+    expect(mockEvaluateAndAutoReview).toHaveBeenCalledWith(
+      "sub-second",
+      expect.objectContaining({
+        autoReview: true,
+        timeoutMs: 34_000,
+      })
+    );
+  });
+
+  it("surfaces HTTP 429 and AI_RATE_LIMITED when OmniRoute/Gemini hits rate limit", async () => {
+    mockGetAdminSession.mockResolvedValueOnce({ userId: "admin-1", role: "ADMIN" });
+    mockGetPendingQueue.mockResolvedValueOnce([
+      { submissionId: "sub-rate", hasAIProposal: false },
+    ]);
+    mockEvaluateAndAutoReview.mockRejectedValueOnce(
+      new AiGatewayRateLimitError("RESOURCE_EXHAUSTED: rate limit exceeded")
+    );
+
+    const req = new NextRequest("http://localhost:3000/api/admin/evaluations/process-pending", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetSubmissionId: "sub-rate", autoReview: true }),
+    });
+    const res = await processPendingRoute(req);
+    expect(res.status).toBe(429);
+    const json = await res.json();
+    expect(json.success).toBe(false);
+    expect(json.code).toBe("AI_RATE_LIMITED");
+    expect(json.data.rateLimited).toBe(true);
   });
 });

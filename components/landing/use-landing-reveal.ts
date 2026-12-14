@@ -101,7 +101,7 @@ export function useLandingReveal({ deps = [] }: RevealOptions = {}) {
     let rafId = 0;
     const revealVisibleOrPassed = () => {
       rafId = 0;
-      const thresholdY = window.innerHeight * 1.15;
+      const thresholdY = window.innerHeight * 1.35;
       for (const el of targets) {
         if (el.dataset.revealed === "true") continue;
         const rect = el.getBoundingClientRect();

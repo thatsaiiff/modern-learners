@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_critical_mind" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAF0DC"/>
+      <stop offset="48%" stop-color="#D9BC85"/>
+      <stop offset="100%" stop-color="#9A7B47"/>
+    </linearGradient>
+  </defs>
+  
+        <path d="M64 10 L108 26 L104 72 C100 94 82 110 64 118 C46 110 28 94 24 72 L20 26 Z" fill="#101114" stroke="url(#rim_critical_mind)" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M64 18 L100 31 L97 70 C93 88 79 102 64 109 C49 102 35 88 31 70 L28 31 Z" fill="none" stroke="url(#rim_critical_mind)" stroke-width="1.2" opacity="0.55" stroke-linejoin="round"/>
+      
+  <ellipse cx="64" cy="64" rx="34" ry="18" transform="rotate(-24 64 64)" fill="none" stroke="#F0DAB0" stroke-width="1" opacity="0.38"/>
+  <g stroke="#FAF0DC" fill="none" stroke-width="2.6" stroke-linejoin="round">
+    <polygon points="67.1,42.2 70.9,56.8 85.7,60.2 73.0,68.4 74.3,83.4 62.6,73.9 48.7,79.8 54.2,65.7 44.2,54.4 59.3,55.2" fill="#D9BC85" fill-opacity="0.18"/>
+    <circle cx="64" cy="64" r="4" fill="#D9BC85"/>
+  </g>
+  <circle cx="82.5" cy="35.5" r="1.6" fill="#F0DAB0" opacity="0.65"/>
+</svg>

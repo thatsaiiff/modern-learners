@@ -323,7 +323,7 @@ export default function AdminSettingsPage() {
                   className="h-11 w-full rounded-control border border-ink-300 px-3.5 font-mono text-body text-ink-900 focus:border-brand-600 focus:outline-none"
                   required
                 />
-                <p className="text-body-sm text-ink-400">Standard Modern Learners threshold is 80%</p>
+                <p className="text-body-sm text-ink-400">Standard Mindora threshold is 80%</p>
               </div>
 
               <div className="space-y-2 pt-2">

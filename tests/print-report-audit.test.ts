@@ -131,8 +131,16 @@ describe("report card — markup hooks the print CSS needs", () => {
     expect(CARD).toMatch(/window\.print\(\)/);
   });
 
-  it("declares no server-side PDF dependency", () => {
+  it("report card uses no server-side PDF library (pdfkit is used solely for tuition fee receipts)", () => {
+    const reportService = readFileSync(
+      join(process.cwd(), "lib/services/report.service.ts"),
+      "utf8"
+    );
+    const reportSources = [CARD, reportService].join("\n").toLowerCase();
     for (const dep of ["pdfkit", "puppeteer", "playwright", "@react-pdf", "jspdf", "html2canvas", "pdfmake"]) {
+      expect(reportSources, dep).not.toContain(dep);
+    }
+    for (const dep of ["puppeteer", "playwright", "@react-pdf", "jspdf", "html2canvas", "pdfmake"]) {
       expect(PKG.toLowerCase(), dep).not.toContain(dep);
     }
   });

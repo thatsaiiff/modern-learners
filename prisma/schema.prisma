@@ -166,6 +166,12 @@ enum ResultStatus {
   VOIDED
 }
 
+enum AppealStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
   id           String    @id @default(uuid())
   email        String?   @unique
@@ -182,22 +188,33 @@ model User {
   createdPapers              QuestionPaper[]           @relation("PaperCreator")
   attendanceSessions         AttendanceSession[]       @relation("AttendanceCreator")
   reviewedRetakes            RetakeRequest[]           @relation("RetakeReviewer")
+  reviewedAppeals            EvaluationAppeal[]        @relation("AppealReviewer")
   teacherRemarks             TeacherRemark[]           @relation("RemarkAuthor")
   reviewedTeacherEvaluations TeacherEvaluationReview[] @relation("TeacherReviewer")
   createdPracticePapers      PracticePaper[]           @relation("AdminPracticeCreator")
+  verifiedFeePayments        FeePayment[]              @relation("FeePaymentVerifier")
 }
 
 model Student {
-  id          String        @id @default(uuid())
-  studentCode String        @unique // e.g. STU-000001
-  name        String
-  pinHash     String // Hashed 4-digit PIN
-  status      StudentStatus @default(ACTIVE)
-  dateOfBirth DateTime?
-  phone       String?
-  joinedAt    DateTime      @default(now())
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  id               String        @id @default(uuid())
+  studentCode      String        @unique // e.g. STU-000001
+  name             String
+  pinHash          String // Hashed 4-digit PIN
+  status           StudentStatus @default(ACTIVE)
+  dateOfBirth      DateTime?
+  phone            String?
+  email            String?
+  whatsappOptIn    Boolean       @default(false)
+  avatarUrl        String?
+  application      EnrollmentRequest?
+  monthlyFeeAmount Float?
+  feeCurrency      String        @default("INR")
+  feeNotes         String?
+  feesActive       Boolean       @default(true)
+  feeStartDate     DateTime?
+  joinedAt         DateTime      @default(now())
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   enrollments         StudentEnrollment[]
   academicMovements   AcademicMovement[]
@@ -205,6 +222,7 @@ model Student {
   examAttempts        ExamAttempt[]
   results             Result[]
   retakeRequests      RetakeRequest[]
+  evaluationAppeals   EvaluationAppeal[]
   attendanceRecords   AttendanceRecord[]
   teacherRemarks      TeacherRemark[]
   ownedPracticePapers PracticePaper[]     @relation("StudentPracticeOwner")
@@ -213,6 +231,16 @@ model Student {
   syllabusPlans       SyllabusPlan[]      @relation("StudentSyllabusPlans")
   syllabusTopics      SyllabusTopic[]     @relation("StudentSyllabusTopics")
   tutorMessages       StudentTutorMessage[] @relation("StudentTutorMessages")
+  gatewayFeeLinks     FeeGatewayLink[]
+  feePayments         FeePayment[]
+  homeworkAssignments HomeworkAssignment[] @relation("StudentHomeworkAssignments")
+  learnFeedEnabled    Boolean              @default(true)
+  learnInteractions   StudentLearnInteraction[] @relation("StudentLearnInteractions")
+  learnSessions       StudentLearnSession[]     @relation("StudentLearnSessions")
+  learnBadges         StudentLearnBadge[]       @relation("StudentLearnBadges")
+  learnReports        LearnContentReport[]      @relation("StudentLearnReports")
+  learnComments       LearnContentComment[]     @relation("StudentLearnComments")
+  activityLogs        StudentActivityLog[]      @relation("StudentActivityLogs")
 
   @@index([status])
 }
@@ -481,8 +509,9 @@ model Exam {
   examQuestions  ExamQuestion[]
   assignments    ExamAssignment[]
   attempts       ExamAttempt[]
-  results        Result[]
-  retakeRequests RetakeRequest[]
+  results           Result[]
+  retakeRequests    RetakeRequest[]
+  evaluationAppeals EvaluationAppeal[]
 
   @@index([classId, subjectId])
   @@index([status])
@@ -514,6 +543,7 @@ model ExamQuestion {
   question              Question?              @relation(fields: [questionId], references: [id], onDelete: SetNull)
   attemptQuestions      AttemptQuestion[]
   subjectiveSubmissions SubjectiveSubmission[]
+  evaluationAppeals     EvaluationAppeal[]
 
   @@index([examId])
 }
@@ -560,6 +590,7 @@ model ExamAttempt {
   attemptAnswers        AttemptAnswer[]
   subjectiveSubmissions SubjectiveSubmission[]
   result                Result?
+  evaluationAppeals     EvaluationAppeal[]
 
   @@index([examId, studentId])
   @@index([status])
@@ -623,6 +654,7 @@ model Result {
   attempt ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   student Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
   exam    Exam        @relation(fields: [examId], references: [id], onDelete: Cascade)
+  appeals EvaluationAppeal[]
 
   @@index([studentId])
   @@index([examId])
@@ -757,6 +789,7 @@ model SubjectiveSubmission {
   aiEvaluations    AIEvaluation[]
   teacherReviews   TeacherEvaluationReview[]
   mappings         SubmissionMapping[]
+  appeals          EvaluationAppeal[]
 
   // One subjective submission per question per attempt. Postgres treats NULLs as
   // distinct, so a legacy row with a NULL examQuestionId cannot block others.
@@ -907,6 +940,40 @@ model TeacherEvaluationReview {
 
   @@index([submissionId])
   @@index([reviewerId])
+}
+
+model EvaluationAppeal {
+  id             String       @id @default(uuid())
+  resultId       String
+  attemptId      String
+  examId         String
+  studentId      String
+  submissionId   String?
+  examQuestionId String?
+  questionNumber Int?
+  reason         String
+  status         AppealStatus @default(PENDING)
+  previousMarks  Float?
+  adjustedMarks  Float?
+  reviewComment  String?
+  reviewedBy     String?
+  requestedAt    DateTime     @default(now())
+  reviewedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  result       Result                @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  attempt      ExamAttempt           @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  exam         Exam                  @relation(fields: [examId], references: [id], onDelete: Cascade)
+  student      Student               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  submission   SubjectiveSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+  examQuestion ExamQuestion?         @relation(fields: [examQuestionId], references: [id], onDelete: SetNull)
+  reviewer     User?                 @relation("AppealReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([resultId])
+  @@index([studentId])
+  @@index([status])
+  @@index([submissionId])
 }
 
 // ============================================================================
@@ -1185,4 +1252,350 @@ model StudentTutorMessage {
   student          Student  @relation("StudentTutorMessages", fields: [studentId], references: [id], onDelete: Cascade)
 
   @@index([studentId, createdAt])
+}
+
+// ============================================================================
+// STUDENT FEES & UPI PAYMENTS
+// ============================================================================
+
+enum FeePaymentStatus {
+  PENDING
+  SUBMITTED
+  VERIFIED
+  REJECTED
+}
+
+model FeePayment {
+  id            String           @id @default(uuid())
+  studentId     String
+  billingMonth  String // e.g. "2026-12"
+  dueDate       DateTime
+  amount        Float
+  status        FeePaymentStatus @default(PENDING)
+  upiId         String           @default("ohola@axisb")
+  paymentMethod String?
+  utrReference  String?
+  receiptNumber String?          @unique
+  paidAt        DateTime?
+  verifiedAt    DateTime?
+  verifiedBy    String?
+  notes         String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  student  Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  verifier User?   @relation("FeePaymentVerifier", fields: [verifiedBy], references: [id], onDelete: SetNull)
+
+  @@unique([studentId, billingMonth])
+  @@index([studentId])
+  @@index([billingMonth])
+  @@index([status])
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ============================================================================
+// HOMEWORK ASSIGNMENTS (48-HOUR WINDOW, DAILY MATHS MCQ, 9 PM AUTO-ASSIGN)
+// ============================================================================
+
+enum HomeworkStatus {
+  PENDING
+  COMPLETED
+  EXPIRED
+}
+
+enum HomeworkTriggerType {
+  DAILY_MATHS_MCQ
+  SYLLABUS_COMPLETED
+  ADMIN_MANUAL
+  AUTO_9PM_SYLLABUS
+}
+
+model HomeworkAssignment {
+  id             String              @id @default(uuid())
+  studentId      String
+  title          String
+  subjectName    String
+  topicTitle     String?
+  triggerType    HomeworkTriggerType
+  assignedDayKey String              // YYYY-MM-DD in Asia/Kolkata for idempotency
+  status         HomeworkStatus      @default(PENDING)
+  questionsJson  Json
+  answersJson    Json?
+  totalQuestions Int                 @default(5)
+  maxMarks       Int                 @default(5)
+  score          Float?
+  percentage     Float?
+  dueAt          DateTime
+  assignedAt     DateTime            @default(now())
+  completedAt    DateTime?
+  createdBy      String?
+  aiModel        String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  student        Student             @relation("StudentHomeworkAssignments", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, status])
+  @@index([studentId, assignedDayKey, triggerType])
+  @@index([dueAt])
+}
+
+model EnrollmentRequest {
+  id             String            @id @default(uuid())
+  dedupKey       String?           @unique
+  name           String
+  classNumber    Int
+  email          String
+  phone          String
+  whatsappOptIn  Boolean           @default(false)
+  pinHash        String
+  status         ApplicationStatus @default(PENDING)
+  createdAt      DateTime          @default(now())
+  reviewedAt     DateTime?
+  reviewedBy     String?
+  studentId      String?           @unique
+  student        Student?          @relation(fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+}
+
+enum NoticeChannel {
+  EMAIL
+  WHATSAPP
+}
+
+model OutboundNotice {
+  id            String        @id @default(uuid())
+  eventKey      String
+  channel       NoticeChannel
+  recipient     String
+  subject       String
+  message       String
+  createdAt     DateTime      @default(now())
+  nextAttemptAt DateTime      @default(now())
+  attempts      Int           @default(0)
+  sentAt        DateTime?
+  lastError     String?
+
+  @@unique([eventKey, channel, recipient])
+  @@index([sentAt, nextAttemptAt])
+}
+
+// The signed provider event can arrive after a student has closed checkout.
+// Keep this mapping independently of deletable manual claims.
+model FeeGatewayLink {
+  reference     String    @id
+  studentId     String
+  billingMonth  String
+  amountPaise   Int
+  expiresAt     DateTime
+  providerId    String?   @unique
+  checkoutUrl   String?
+  paymentId     String?   @unique
+  needsReview   Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  student       Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, billingMonth])
+  @@index([needsReview])
+}
+
+// ============================================================================
+// MODERN LEARN (SYLLABUS-MAPPED EDUCATIONAL REELS & AI CONTENT STUDIO)
+// ============================================================================
+
+enum LearnContentSource {
+  YOUTUBE_SHORT
+  INSTAGRAM_REEL
+  TEACHER_UPLOAD
+  CONCEPT_IMAGE
+}
+
+enum LearnContentStatus {
+  PENDING_REVIEW
+  PUBLISHED
+  REJECTED
+}
+
+model LearnContentSourceChannel {
+  id                String   @id @default(uuid())
+  platform          String   // "YOUTUBE" | "INSTAGRAM"
+  channelIdentifier String   @unique
+  displayName       String
+  defaultSubject    String?
+  isWhitelisted     Boolean  @default(true)
+  isBlocked         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([platform, isWhitelisted, isBlocked])
+}
+
+model LearnContentItem {
+  id                String             @id @default(uuid())
+  title             String
+  description       String?
+  sourceType        LearnContentSource
+  externalId        String             // e.g. yt:VIDEO_ID, ig:SHORTCODE, upload:UUID
+  sourceUrl         String?
+  embedUrl          String?
+  mediaBlobKey      String?            // Private Vercel Blob key for TEACHER_UPLOAD
+  mediaImageUrl     String?            // Inline image URL for CONCEPT_IMAGE posts
+  thumbnailUrl      String?
+  channelTitle      String?
+  durationSeconds   Int                @default(45)
+  aspectRatio       String             @default("16:9") // "16:9" | "9:16" | "1:1"
+  language          String             @default("EN")   // "EN" | "HI" | "MIXED"
+
+  // Curriculum alignment
+  board             String             @default("ICSE")
+  classNumber       Int
+  subjectName       String
+  chapterName       String
+  topicTitle        String?
+  learningObjective String?
+  notesSummary      String?
+
+  // AI screening rubric & moderation status
+  status            LearnContentStatus @default(PENDING_REVIEW)
+  relevanceScore    Float              @default(0)
+  accuracyScore     Float              @default(0)
+  safetyScore       Float              @default(100)
+  qualityScore      Float              @default(85)
+  ageScore          Float              @default(100)
+  totalScore        Float              @default(0)
+  aiVerdictReason   String?
+  isAvailable       Boolean            @default(true)
+  reviewedBy        String?
+  reviewedAt        DateTime?
+  publishedAt       DateTime?
+
+  // Concept quick-check quiz (1 MCQ per card)
+  quizJson          Json?
+
+  // Internal student counters (never exposed as public social popularity)
+  likesCount        Int                @default(0)
+  savesCount        Int                @default(0)
+  viewsCount        Int                @default(0)
+
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  interactions      StudentLearnInteraction[]
+  reports           LearnContentReport[]
+  comments          LearnContentComment[]
+
+  @@unique([sourceType, externalId])
+  @@index([status, classNumber, subjectName])
+  @@index([chapterName])
+  @@index([totalScore])
+}
+
+model StudentLearnInteraction {
+  id            String           @id @default(uuid())
+  studentId     String
+  contentId     String
+  liked         Boolean          @default(false)
+  saved         Boolean          @default(false)
+  viewedCount   Int              @default(0)
+  completedQuiz Boolean          @default(false)
+  quizCorrect   Boolean?
+  lastViewedAt  DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  student       Student          @relation("StudentLearnInteractions", fields: [studentId], references: [id], onDelete: Cascade)
+  content       LearnContentItem @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, contentId])
+  @@index([studentId, saved])
+  @@index([studentId, lastViewedAt])
+}
+
+model StudentLearnSession {
+  id              String   @id @default(uuid())
+  studentId       String
+  dayKey          String   // YYYY-MM-DD in Asia/Kolkata
+  cardsViewed     Int      @default(0)
+  unlockedBatches Int      @default(1) // Batch 1 = 15 reels, +10 per passed unlock quiz
+  quizzesAnswered Int      @default(0)
+  quizzesCorrect  Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  student         Student  @relation("StudentLearnSessions", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, dayKey])
+  @@index([dayKey])
+}
+
+model StudentLearnBadge {
+  id          String   @id @default(uuid())
+  studentId   String
+  badgeKey    String   // e.g. FIRST_REEL, QUIZ_STREAK_3, DEEP_DIVER_15, UNLOCK_CHAMPION
+  title       String
+  description String
+  earnedAt    DateTime @default(now())
+
+  student     Student  @relation("StudentLearnBadges", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, badgeKey])
+  @@index([studentId, earnedAt])
+}
+
+model LearnContentReport {
+  id        String           @id @default(uuid())
+  contentId String
+  studentId String?
+  reason    String
+  details   String?
+  resolved  Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  content   LearnContentItem @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  student   Student?         @relation("StudentLearnReports", fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@index([resolved, createdAt])
+  @@index([contentId])
+}
+
+model StudentActivityLog {
+  id              String   @id @default(uuid())
+  studentId       String
+  route           String
+  section         String   // "home" | "shorts" | "homework" | "practice" | "syllabus" | "tutor" | "exams" | "leaderboard"
+  eventType       String   @default("HEARTBEAT") // "OPEN" | "HEARTBEAT" | "CLOSE" | "QUIZ"
+  durationSeconds Int      @default(0)
+  dayKey          String   // YYYY-MM-DD in Asia/Kolkata
+  metaJson        Json?
+  createdAt       DateTime @default(now())
+
+  student         Student  @relation("StudentActivityLogs", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+  @@index([studentId, dayKey])
+  @@index([section, dayKey])
+}
+
+model LearnContentComment {
+  id        String   @id @default(uuid())
+  contentId String
+  studentId String
+  parentId  String?
+  body      String
+  createdAt DateTime @default(now())
+
+  content   LearnContentItem     @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  student   Student              @relation("StudentLearnComments", fields: [studentId], references: [id], onDelete: Cascade)
+  parent    LearnContentComment? @relation("LearnCommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   LearnContentComment[] @relation("LearnCommentReplies")
+
+  @@index([contentId, createdAt])
+  @@index([parentId])
+  @@index([studentId])
 }

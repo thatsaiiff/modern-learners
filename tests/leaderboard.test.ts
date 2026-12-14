@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { LeaderboardEntry } from "@/lib/services/leaderboard.service";
+import {
+  LeaderboardEntry,
+  computeBscScore,
+  computeImprovementPercent,
+} from "@/lib/services/leaderboard.service";
 
 describe("Leaderboard Ranking & Tie-Handling Rules (ADR-009)", () => {
   it("should calculate competition rank 1224 for tied scores", () => {
@@ -121,5 +125,35 @@ describe("Leaderboard Privacy Masking Rules", () => {
     expect(masked.name).toBe("Rahul Sharma");
     expect(masked.rollNumber).toBe("08-2627-001");
     expect(masked.isSelf).toBe(true);
+  });
+});
+
+describe("Balance Score Card (BSC) & Top Improver Calculations", () => {
+  it("computes composite BSC score combining Exams (35%), Homework (20%), Attendance (15%), Practice (15%), Study Time (15%)", () => {
+    const score = computeBscScore({
+      examAvgPct: 80,           // 28.0
+      homeworkCompletionRate: 100, // 20.0
+      attendanceRate: 100,      // 15.0
+      practiceSessionsDone: 5,  // 50% -> 7.5
+      studyMinutes: 90,         // 50% -> 7.5
+    });
+    expect(score).toBe(78.0);
+  });
+
+  it("caps practice and study time components cleanly at 100%", () => {
+    const maxScore = computeBscScore({
+      examAvgPct: 100,
+      homeworkCompletionRate: 100,
+      attendanceRate: 100,
+      practiceSessionsDone: 25,
+      studyMinutes: 600,
+    });
+    expect(maxScore).toBe(100);
+  });
+
+  it("computes positive percentage improvement for Top Improver eligibility (>= 2 tests)", () => {
+    expect(computeImprovementPercent([50])).toBeNull();
+    expect(computeImprovementPercent([45, 72.5])).toBe(27.5);
+    expect(computeImprovementPercent([80, 75])).toBeNull();
   });
 });

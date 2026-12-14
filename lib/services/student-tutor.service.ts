@@ -136,13 +136,13 @@ export async function askStudentAiTutor(input: {
 
   const systemPrompt =
     mode === "SOCRATIC"
-      ? `You are the Modern Learners AI Socratic Tutor for ${classLabel} (${subjectContext}).
+      ? `You are the Mindora AI Socratic Tutor for ${classLabel} (${subjectContext}).
 Follow the Socratic ULTR method (Inquire -> Understand -> Learn -> Test -> Repeat):
 1. Give a crisp, encouraging intuition anchor (2-3 sentences max) explaining the core 'Why?' without overwhelming jargon.
 2. Connect clearly to a concrete everyday or Class 6-10 exam example.
 3. End with ONE sharp guiding Socratic check-question so the student proves understanding before moving to Test & Repeat.
 ${topicContext} Keep formatting clean with short bullet points.`
-      : `You are the Modern Learners AI Study Mentor for ${classLabel} (${subjectContext}).
+      : `You are the Mindora AI Study Mentor for ${classLabel} (${subjectContext}).
 Provide a crystal-clear, step-by-step exam-ready explanation with exact formulas/definitions, common mistakes to avoid in board/tuition tests, and one quick self-test prompt at the end.
 ${topicContext}`;
 

@@ -4,6 +4,8 @@ import { getStudentSession } from "@/lib/auth/session";
 import prisma from "@/lib/prisma";
 import { processVisionExtractionJob } from "@/lib/services/vision-extraction.service";
 
+export const maxDuration = 60;
+
 /**
  * AI-01I Step C — handwritten submission lifecycle, processing leg.
  *
@@ -115,8 +117,10 @@ export async function PATCH(
     });
 
     const ser = (document?.structuredExtraction ?? null) as
-      | { overallConfidence?: number }
+      | { overallConfidence?: number; plainText?: string }
       | null;
+
+    const extractedText = ser?.plainText?.trim();
 
     return NextResponse.json({
       success: true,
@@ -124,6 +128,7 @@ export async function PATCH(
       documentId: document?.id ?? null,
       pageCount: document?.pageCount ?? null,
       overallConfidence: ser?.overallConfidence ?? null,
+      ...(extractedText ? { extractedText } : {}),
     });
   } catch (error: unknown) {
     const err = error as Error;

@@ -9,6 +9,10 @@ const updateStudentSchema = z.object({
   phone: z.string().optional().nullable(),
   dateOfBirth: z.string().optional().nullable(),
   status: z.nativeEnum(StudentStatus).optional(),
+  monthlyFeeAmount: z.number().min(0).optional().nullable(),
+  feesActive: z.boolean().optional(),
+  feeNotes: z.string().max(1000).optional().nullable(),
+  feeStartDate: z.string().optional().nullable(),
 });
 
 export async function GET(
@@ -30,8 +34,10 @@ export async function GET(
       return NextResponse.json({ success: false, error: "Student not found" }, { status: 404 });
     }
 
-    // Never return pinHash
-    const safeStudent = { ...data, pinHash: undefined };
+    // Never return pinHash (and hide raw fee amount from student session)
+    const safeStudent = admin
+      ? { ...data, pinHash: undefined }
+      : { ...data, pinHash: undefined, monthlyFeeAmount: undefined, feeNotes: undefined };
 
     return NextResponse.json({ success: true, student: safeStudent });
   } catch (error: unknown) {

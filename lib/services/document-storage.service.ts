@@ -36,7 +36,13 @@ import crypto from "crypto";
  */
 
 export const MAX_FILE_SIZE = 10 * 1024 * 1024;
-export const ALLOWED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
+export const ALLOWED_MIME_TYPES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+] as const;
 
 /** Store prefix, so handwritten objects are identifiable and separable. */
 const STORAGE_PREFIX = "handwritten";
@@ -57,6 +63,8 @@ const MIME_EXTENSIONS: Record<string, string> = {
   "application/pdf": "pdf",
   "image/jpeg": "jpg",
   "image/png": "png",
+  "image/webp": "webp",
+  "image/avif": "avif",
 };
 
 /** Token for local / non-Vercel runtimes. Undefined inside Vercel. */
@@ -67,7 +75,30 @@ function blobToken(): string | undefined {
 export class DocumentStorageService {
   static detectMimeType(buffer: Buffer): string | null {
     for (const [mime, signature] of Object.entries(MAGIC_BYTES)) {
-      if (signature.every((byte, index) => buffer[index] === byte)) return mime;
+      if (
+        buffer.length >= signature.length &&
+        signature.every((byte, index) => buffer[index] === byte)
+      ) {
+        return mime;
+      }
+    }
+    // RIFF....WEBP
+    if (
+      buffer.length >= 12 &&
+      buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buffer.subarray(8, 12).toString("ascii") === "WEBP"
+    ) {
+      return "image/webp";
+    }
+    // ISO BMFF ....ftypavif / ....ftypavis
+    if (
+      buffer.length >= 12 &&
+      buffer.subarray(4, 8).toString("ascii") === "ftyp"
+    ) {
+      const brand = buffer.subarray(8, 12).toString("ascii");
+      if (brand === "avif" || brand === "avis") {
+        return "image/avif";
+      }
     }
     return null;
   }

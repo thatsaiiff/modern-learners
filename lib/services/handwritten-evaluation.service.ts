@@ -163,19 +163,53 @@ export async function createHandwrittenEvaluationJob(
     throw toHandwrittenEvaluationError(err);
   }
 
+  // Expire stale in-flight jobs (>50s, e.g. interrupted serverless invocation) so retries recover cleanly
+  if (typeof prisma.evaluationJob?.updateMany === "function") {
+    await prisma.evaluationJob.updateMany({
+      where: {
+        submissionId,
+        extractionId: resolution.extractionId,
+        status: { in: [EvaluationJobStatus.QUEUED, EvaluationJobStatus.PROCESSING] },
+        queuedAt: { lt: new Date(Date.now() - 50_000) },
+      },
+      data: {
+        status: EvaluationJobStatus.FAILED,
+        errorMessage: "Previous handwritten evaluation attempt timed out before completion.",
+      },
+    });
+  }
+
   const existing = await prisma.evaluationJob.findFirst({
     where: { submissionId, extractionId: resolution.extractionId },
     orderBy: { queuedAt: "desc" },
   });
 
-  if (existing) return existing;
+  if (existing) {
+    const isInFlight =
+      existing.status === EvaluationJobStatus.QUEUED ||
+      existing.status === EvaluationJobStatus.PROCESSING;
+    const refTime = (existing.startedAt ?? existing.queuedAt)?.getTime?.();
+    if (isInFlight && typeof refTime === "number" && Date.now() - refTime > 50_000) {
+      await prisma.evaluationJob.update({
+        where: { id: existing.id },
+        data: {
+          status: EvaluationJobStatus.FAILED,
+          errorMessage: "Previous handwritten evaluation attempt timed out before completion.",
+          retryCount: { increment: 1 },
+        },
+      });
+    } else {
+      return existing;
+    }
+  }
 
   return await prisma.evaluationJob.create({
     data: {
       submissionId,
       extractionId: resolution.extractionId,
       status: EvaluationJobStatus.QUEUED,
-      targetModel: options.targetModel || MODEL_ROUTES.REASONING,
+      targetModel:
+        options.targetModel || process.env.OMNIROUTE_EVAL_MODEL || MODEL_ROUTES.FAST,
       promptVersion: PROMPT_VERSIONS.HANDWRITTEN_V1,
     },
   });
@@ -184,6 +218,7 @@ export async function createHandwrittenEvaluationJob(
 export interface ProcessHandwrittenJobOptions {
   forceRetry?: boolean;
   signal?: AbortSignal;
+  timeoutMs?: number;
   engine?: SubjectiveEvaluationService;
 }
 
@@ -276,7 +311,7 @@ export async function processHandwrittenEvaluationJob(
         variant: EVALUATION_VARIANTS.HANDWRITTEN_V1,
         model: job.targetModel,
       },
-      { signal: options.signal }
+      { signal: options.signal, timeoutMs: options.timeoutMs }
     );
   } catch (err) {
     const isValidation = err instanceof AiGatewayValidationError;

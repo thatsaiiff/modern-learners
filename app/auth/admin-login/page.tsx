@@ -88,7 +88,7 @@ export default function AdminLoginPage() {
               Admin &amp; Staff Login
             </h1>
             <p className="text-body-sm text-ink-500 mt-1">
-              Saif Classes encrypted educator sign-in
+              Mindora encrypted educator sign-in
             </p>
           </div>
 
@@ -132,8 +132,8 @@ export default function AdminLoginPage() {
 
             <Button
               type="submit"
-              variant="secondary"
-              className="w-full mt-2 h-12 text-body font-bold bg-surface-inverse text-white hover:bg-surface-inverse shadow-lifted"
+              variant="primary"
+              className="w-full mt-2 h-12 text-body font-bold"
               isLoading={isLoading}
               disabled={isLoading || !identifier.trim() || !password}
             >
@@ -144,7 +144,7 @@ export default function AdminLoginPage() {
       </div>
 
       <div className="text-center text-body-sm text-ink-400 py-4">
-        Modern Learners — Saif Classes
+        Mindora
       </div>
     </div>
   );

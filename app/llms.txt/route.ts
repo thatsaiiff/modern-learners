@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-const LLMS_TXT = `# Modern Learners — Saif Classes
+const LLMS_TXT = `# Mindora
 
 > Academic management, server-authoritative examination, and AI-assisted subjective evaluation platform for Classes 6–10.
 

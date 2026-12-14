@@ -58,7 +58,7 @@ export async function getAllSystemSettings(): Promise<SystemConfig> {
 
   return {
     system: {
-      academyName: (sysNameSetting?.value as string) || "Modern Learners — Saif Classes",
+      academyName: (sysNameSetting?.value as string) || "Mindora",
       brandSubtitle: (sysSubtitleSetting?.value as string) || "Tuition Academic Management & Performance Platform",
       contactEmail: "saif@modernlearners.com",
       contactPhone: "+91 98765 43210",

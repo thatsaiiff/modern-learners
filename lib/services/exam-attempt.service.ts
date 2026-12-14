@@ -3,7 +3,6 @@ import { AttemptStatus, AssignmentStatus, StudentStatus, Prisma } from "@prisma/
 import { logAudit } from "./audit.service";
 import { evaluateAndCreateResult } from "./grading.service";
 import { materialiseTypedSubmissions } from "./typed-submission.service";
-import { subjectiveEvaluationService } from "./subjective-evaluation.service";
 
 export interface SaveAnswerInput {
   attemptId: string;
@@ -299,7 +298,7 @@ export async function getAttemptDeliveryPayload(
       ? Math.max(0, Math.floor((new Date(attempt.serverDeadline).getTime() - Date.now()) / 1000))
       : 0;
 
-  // Build answer lookup map
+  // Build answer lookup map + draft handwritten upload counts
   const answersMap: Record<
     string,
     { selectedOptions?: string[]; answerText?: string; numericAnswer?: number }
@@ -312,6 +311,20 @@ export async function getAttemptDeliveryPayload(
       answerText: ans.answerText || undefined,
       numericAnswer: ans.numericAnswer !== null ? ans.numericAnswer : undefined,
     };
+  }
+
+  const handwrittenSubs = await prisma.subjectiveSubmission.findMany({
+    where: { attemptId: attempt.id, submissionFormat: "HANDWRITTEN_DOCUMENT" },
+    select: {
+      examQuestionId: true,
+      _count: { select: { documents: true } },
+    },
+  });
+  const docCountByExamQ = new Map<string, number>();
+  for (const hw of handwrittenSubs) {
+    if (hw.examQuestionId) {
+      docCountByExamQ.set(hw.examQuestionId, hw._count.documents);
+    }
   }
 
   // Build clean delivery questions
@@ -329,6 +342,7 @@ export async function getAttemptDeliveryPayload(
 
     return {
       id: aq.id,
+      examQuestionId: aq.examQuestionId,
       questionKey,
       displayOrder: aq.displayOrder,
       customId: snap?.customId,
@@ -355,6 +369,7 @@ export async function getAttemptDeliveryPayload(
         text: o.text,
       })),
       currentAnswer: answersMap[questionKey] || null,
+      uploadedDocumentCount: docCountByExamQ.get(aq.examQuestionId) ?? 0,
     };
   });
 
@@ -587,6 +602,22 @@ export async function submitAttempt(
       ipAddress,
     });
 
+    const handwrittenSubs = await tx.subjectiveSubmission.findMany({
+      where: {
+        attemptId,
+        submissionFormat: "HANDWRITTEN_DOCUMENT",
+        documents: { some: {} },
+      },
+      select: { id: true },
+    });
+
+    const allSubjectiveIds = Array.from(
+      new Set([
+        ...typed.submissionIds.map((s) => s.submissionId),
+        ...handwrittenSubs.map((s) => s.id),
+      ])
+    );
+
     const result = await evaluateAndCreateResult(attemptId, tx);
 
     return {
@@ -600,8 +631,9 @@ export async function submitAttempt(
       durationSeconds,
       // Surfaced so the student can be told honestly that some answers are still
       // awaiting review, rather than being shown a score that will change.
-      pendingSubjectiveReview: typed.submissionIds.length,
-      submissionIdsToEvaluate: typed.submissionIds.map((s) => s.submissionId),
+      pendingSubjectiveReview: allSubjectiveIds.length,
+      submissionIdsToEvaluate: allSubjectiveIds,
+      handwrittenSubmissionIds: handwrittenSubs.map((s) => s.id),
       resultId: result.id,
       score: result.rawMarks,
       percentage: result.percentage,
@@ -610,38 +642,6 @@ export async function submitAttempt(
     };
   });
 
-  // Advisory-only auto-AI evaluation on submit when enabled in system settings
-  // (defaulting ON when OmniRoute credentials are configured unless explicitly disabled).
-  // Never blocks or fails student submission, and never publishes official marks.
-  if (outcome.submissionIdsToEvaluate.length > 0) {
-    try {
-      const rulesSetting = await prisma.systemSetting?.findUnique({
-        where: { key: "DEFAULT_EXAM_RULES" },
-      });
-      const rules = (rulesSetting?.value as Record<string, unknown> | null) ?? null;
-      const shouldAutoEvaluate =
-        rules && "autoEvaluateSubjective" in rules
-          ? rules.autoEvaluateSubjective === true
-          : Boolean(process.env.OMNIROUTE_API_KEY);
-
-      if (shouldAutoEvaluate) {
-        const signal =
-          typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-            ? AbortSignal.timeout(46_000)
-            : undefined;
-        await Promise.race([
-          subjectiveEvaluationService.evaluateTypedBatchDirect(
-            outcome.submissionIdsToEvaluate,
-            { signal }
-          ),
-          new Promise((resolve) => setTimeout(resolve, 47_000)),
-        ]);
-      }
-    } catch (err) {
-      console.error("Auto-AI evaluation on submit skipped/failed:", err);
-    }
-  }
-
-  const { submissionIdsToEvaluate: _ignored, ...publicOutcome } = outcome;
+  const { submissionIdsToEvaluate: _ignored, handwrittenSubmissionIds: _hwIgnored, ...publicOutcome } = outcome;
   return publicOutcome;
 }

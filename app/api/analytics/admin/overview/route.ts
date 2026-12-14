@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth/session";
 import { getAdminAnalyticsOverview } from "@/lib/services/analytics.service";
+import { getAdminTelemetrySummary } from "@/lib/services/telemetry.service";
 
 export async function GET(req: NextRequest) {
   try {
@@ -12,11 +13,17 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const sessionId = searchParams.get("sessionId") || undefined;
 
-    const data = await getAdminAnalyticsOverview(sessionId);
+    const [data, telemetrySummary] = await Promise.all([
+      getAdminAnalyticsOverview(sessionId),
+      getAdminTelemetrySummary(14).catch(() => null),
+    ]);
 
     return NextResponse.json({
       success: true,
-      data,
+      data: {
+        ...data,
+        telemetrySummary,
+      },
     });
   } catch (error: unknown) {
     const err = error as Error;

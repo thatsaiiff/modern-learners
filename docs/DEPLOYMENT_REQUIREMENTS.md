@@ -1,6 +1,6 @@
 # Deployment Requirements & Infrastructure Specification
 
-**Product**: Modern Learners — Saif Classes  
+**Product**: Mindora *(Maintained by Saif)*  
 **Architecture**: Modular Monolith on Next.js 15 (App Router) + PostgreSQL (Prisma ORM)  
 **Target Hosting**: Vercel (Frontend & Serverless API Handlers)  
 **Target Database**: Neon Serverless PostgreSQL  
@@ -15,7 +15,7 @@ The following environment variables are required in production:
 |---|---|---|---|
 | `DATABASE_URL` | **Yes** | PostgreSQL connection string with SSL mode enabled | `postgresql://user:pass@ep-cool-host.neon.tech/modern_learners?sslmode=require` |
 | `AUTH_SECRET` | **Yes** | 256-bit cryptographically secure secret (min 32 chars) for HS256 JWT signing | `generated-with-openssl-rand-base64-32` |
-| `NEXT_PUBLIC_APP_NAME` | **Yes** | Official display name of the tuition platform | `Modern Learners — Saif Classes` |
+| `NEXT_PUBLIC_APP_NAME` | **Yes** | Official display name of the platform | `Mindora` |
 | `NEXT_PUBLIC_APP_URL` | **Yes** | Production domain URL (used for base redirects and links) | `https://modern-learners.vercel.app` |
 | `NODE_ENV` | **Yes** | Runtime environment (`production`) | `production` |
 
@@ -30,11 +30,10 @@ The following environment variables are required in production:
 ---
 
 ## 3. Storage & Filesystem Requirements
-- **Local Filesystem Persistence**: **ZERO (None)**.
-  - Uploaded HTML exams are parsed in memory via request buffers and stored as structured JSON snapshots in PostgreSQL.
-  - Academic report cards are rendered via React and CSS Paged Media (`@media print`) and printed/saved directly by the browser.
-  - CSV exports are streamed directly in HTTP response buffers.
-- **External Object Storage (S3 / Blob)**: Not required for V1 core examination and grading functionality.
+- **Local Ephemeral Disk Persistence**: **ZERO (None in production runtime)**.
+  - Uploaded HTML exams are parsed in memory and stored as structured JSON snapshots in PostgreSQL.
+  - Handwritten answer photos, teacher media uploads, and student profile photos are compressed (WebP/AVIF via `sharp`) and stored in **Vercel Blob** (`BLOB_READ_WRITE_TOKEN`) with authenticated proxy streaming via `/api/documents/[id]` and `/api/learn/media/[id]`.
+  - Fee receipts (`pdfkit` + `@fontsource/noto-sans-devanagari`), academic report cards (`@media print`), and CSV analytics exports stream cleanly in HTTP responses without writing persistent local files.
 
 ---
 
@@ -70,11 +69,15 @@ The following environment variables are required in production:
 
 ---
 
-## 7. External Service Requirements
-- **Microservices**: None.
-- **Message Queues (RabbitMQ / Kafka)**: None.
-- **Redis Cache**: None.
-- **Third-Party Auth Providers**: None (Dual JWT cookie system is completely standalone).
+## 7. External Service & Cron Integrations
+- **Microservices / Redis / Separate Queues**: None (Prisma-backed PostgreSQL tables handle queued jobs and notices cleanly in serverless runtimes).
+- **AI Gateway Providers (Optional/Configured in Prod)**: Google Gemini (`GEMINI_API_KEY`), Groq (`GROQ_API_KEY`), OpenAI (`OPENAI_API_KEY`), or OmniRoute (`OMNIROUTE_BASE_URL` / `OMNIROUTE_API_KEY`).
+- **Messaging & Notifications**: Meta WhatsApp Cloud API (`WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`), EmailGini (`EMAIL_GINI_API_KEY`), and Gmail SMTP (`GMAIL_USER`, `GMAIL_APP_PASSWORD`).
+- **Vercel Cron Jobs (`vercel.json`)**:
+  - `/api/cron/notifications` (`30 1 * * *` UTC / 07:00 IST)
+  - `/api/cron/homework` (`30 15 * * *` UTC / 21:00 IST)
+- **Payment Webhook Verification**: Razorpay (`RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`).
+- **Third-Party Auth Providers**: None (Standalone Dual JWT HTTP-only cookie authentication).
 
 ---
 

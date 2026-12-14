@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { ResultDetailsData } from "@/lib/services/grading.service";
@@ -13,6 +13,7 @@ import {
   HelpCircle,
   AlertTriangle,
   Sparkles,
+  Scale,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -20,6 +21,13 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { LoadingState } from "@/components/ui/loading-state";
 import { EmptyState } from "@/components/ui/empty-state";
+import {
+  buildQuestionFilterOptions,
+  filterResultQuestions,
+  getEmptyFilterTitle,
+  hasSelectedAnswer,
+  type QuestionFilterMode,
+} from "@/lib/result-question-filter";
 
 export default function StudentResultDetailPage() {
   const params = useParams();
@@ -29,6 +37,10 @@ export default function StudentResultDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Automatic evaluation step progress
+  const [autoEvalStatus, setAutoEvalStatus] = useState<string | null>(null);
+  const autoEvalActiveRef = useRef(false);
+
   // Retake Modal
   const [isRetakeModalOpen, setIsRetakeModalOpen] = useState(false);
   const [retakeReason, setRetakeReason] = useState("");
@@ -36,27 +48,109 @@ export default function StudentResultDetailPage() {
   const [retakeSuccessMsg, setRetakeSuccessMsg] = useState<string | null>(null);
   const [retakeErrorMsg, setRetakeErrorMsg] = useState<string | null>(null);
 
-  const loadResult = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const res = await fetch(`/api/results/${resultId}`);
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        setErrorMsg(json.error || "Unable to load result.");
-        setIsLoading(false);
-        return;
+  // Appeal Modal
+  const [appealTarget, setAppealTarget] = useState<{
+    submissionId: string | null;
+    examQuestionId: string | null;
+    questionNumber: number | null;
+    currentMarks: number;
+    maxMarks: number;
+  } | null>(null);
+  const [appealReason, setAppealReason] = useState("");
+  const [isSubmittingAppeal, setIsSubmittingAppeal] = useState(false);
+  const [appealErrorMsg, setAppealErrorMsg] = useState<string | null>(null);
+  const [appealSuccessMsg, setAppealSuccessMsg] = useState<string | null>(null);
+  const [questionFilter, setQuestionFilter] = useState<QuestionFilterMode>("all");
+
+  const loadResult = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      try {
+        if (!opts?.silent) setIsLoading(true);
+        const res = await fetch(`/api/results/${resultId}`);
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          setErrorMsg(json.error || "Unable to load result.");
+          if (!opts?.silent) setIsLoading(false);
+          return null;
+        }
+        setData(json.data);
+        return json.data as ResultDetailsData;
+      } catch {
+        setErrorMsg("Network error loading result.");
+        return null;
+      } finally {
+        if (!opts?.silent) setIsLoading(false);
       }
-      setData(json.data);
-    } catch {
-      setErrorMsg("Network error loading result.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [resultId]);
+    },
+    [resultId]
+  );
 
   useEffect(() => {
     loadResult();
   }, [loadResult]);
+
+  // Automatically process pending subjective evaluation one question at a time
+  // when a student opens a pending result, updating UI after each question.
+  useEffect(() => {
+    if (!data) return;
+    if (data.result.isOfficial || data.result.status === "VOIDED") {
+      setAutoEvalStatus(null);
+      return;
+    }
+    if (autoEvalActiveRef.current) return;
+
+    let cancelled = false;
+    autoEvalActiveRef.current = true;
+
+    const runOneByOne = async () => {
+      try {
+        for (let step = 0; step < 25; step++) {
+          if (cancelled) break;
+          setAutoEvalStatus("Evaluating written answers with AI...");
+          const res = await fetch(`/api/student/results/${resultId}/process-next`, {
+            method: "POST",
+          });
+          const contentType = res.headers.get("content-type") || "";
+          if (!contentType.includes("application/json")) break;
+          const json = await res.json();
+          if (!res.ok || !json.success) break;
+
+          const stepData = json.data as {
+            completed: boolean;
+            evaluatedCount?: number;
+            totalSubmissions?: number;
+          };
+          await loadResult({ silent: true });
+
+          if (stepData.completed) {
+            setAutoEvalStatus(null);
+            break;
+          }
+          if (
+            typeof stepData.evaluatedCount === "number" &&
+            typeof stepData.totalSubmissions === "number"
+          ) {
+            setAutoEvalStatus(
+              `Evaluating written answers (${stepData.evaluatedCount} of ${stepData.totalSubmissions} completed)...`
+            );
+          }
+        }
+      } catch {
+        // Silent stop — student can refresh in a few minutes
+      } finally {
+        if (!cancelled) {
+          setAutoEvalStatus(null);
+        }
+        autoEvalActiveRef.current = false;
+      }
+    };
+
+    runOneByOne();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [data, resultId, loadResult]);
 
   const handleRequestRetake = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,6 +190,59 @@ export default function StudentResultDetailPage() {
     }
   };
 
+  const openAppealModal = (target: {
+    submissionId: string | null;
+    examQuestionId: string | null;
+    questionNumber: number | null;
+    currentMarks: number;
+    maxMarks: number;
+  }) => {
+    setAppealTarget(target);
+    setAppealReason("");
+    setAppealErrorMsg(null);
+    setAppealSuccessMsg(null);
+  };
+
+  const handleSubmitAppeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!data || !appealTarget) return;
+    setAppealErrorMsg(null);
+    setAppealSuccessMsg(null);
+
+    if (appealReason.trim().length < 5) {
+      setAppealErrorMsg("Please explain your appeal in at least 5 characters.");
+      return;
+    }
+
+    try {
+      setIsSubmittingAppeal(true);
+      const res = await fetch("/api/student/appeals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          resultId: data.result.id,
+          submissionId: appealTarget.submissionId,
+          examQuestionId: appealTarget.examQuestionId,
+          questionNumber: appealTarget.questionNumber,
+          reason: appealReason.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setAppealErrorMsg(json.error || "Could not submit appeal.");
+        setIsSubmittingAppeal(false);
+        return;
+      }
+      setAppealSuccessMsg(json.message || "Appeal submitted to faculty.");
+      setAppealReason("");
+      setIsSubmittingAppeal(false);
+      await loadResult({ silent: true });
+    } catch {
+      setAppealErrorMsg("Network error while submitting appeal.");
+      setIsSubmittingAppeal(false);
+    }
+  };
+
   const formatDuration = (secs: number) => {
     const m = Math.floor(secs / 60);
     const s = secs % 60;
@@ -131,19 +278,45 @@ export default function StudentResultDetailPage() {
     );
   }
 
-  const { result, exam, student, analysis, questions } = data;
+  const { result, exam, student, analysis, questions, appeals = [] } = data;
+  const filterOptions = buildQuestionFilterOptions(questions);
+  const filteredQuestions = filterResultQuestions(questions, questionFilter);
+  const appealBySubmissionId = new Map(
+    appeals.filter((a) => a.submissionId).map((a) => [a.submissionId as string, a])
+  );
+  const overallAppeal = appeals.find((a) => !a.submissionId) ?? null;
 
   return (
     <div className="space-y-6">
       {/* Breadcrumb */}
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/student/results"
-          className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition mb-3"
+          className="inline-flex items-center text-body-sm font-semibold text-ink-500 hover:text-ink-900 transition"
         >
           <ArrowLeft className="h-4 w-4 mr-1" />
           Back to Results
         </Link>
+
+        {result.isOfficial && result.status !== "VOIDED" && !overallAppeal && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              openAppealModal({
+                submissionId: null,
+                examQuestionId: null,
+                questionNumber: null,
+                currentMarks: result.rawMarks,
+                maxMarks: result.maximumMarks,
+              })
+            }
+          >
+            <Scale className="h-3.5 w-3.5 mr-1.5 text-brand-600" />
+            Raise Appeal to Faculty
+          </Button>
+        )}
       </div>
 
       {/*
@@ -246,10 +419,15 @@ export default function StudentResultDetailPage() {
                       Some subjective answers are still being evaluated.
                     </p>
                     <p className="mt-0.5 text-body-sm text-warning-fg">
-                      These marks are provisional. Objective questions are marked; written answers are
-                      marked once your teacher has reviewed them. Your grade becomes official at that
-                      point, and only then does it count towards your record.
+                      Check back in a few minutes — after evaluation we will share your score. These
+                      marks are provisional; written answers are being reviewed automatically and
+                      your grade becomes official at that point, and only then does it count towards your record.
                     </p>
+                    {autoEvalStatus && (
+                      <p className="mt-1 text-body-sm font-semibold text-warning-fg">
+                        {autoEvalStatus}
+                      </p>
+                    )}
                   </div>
                 </div>
                 {(result.aiCheckedCount ?? 0) > 0 && result.aiDraftRawMarks != null && (
@@ -268,6 +446,36 @@ export default function StudentResultDetailPage() {
                   </div>
                 )}
               </>
+            )}
+
+            {overallAppeal && (
+              <div className="mt-3 rounded-control border border-brand-200 bg-brand-50 p-3.5 text-body-sm space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-ink-900 inline-flex items-center gap-1.5">
+                    <Scale className="h-4 w-4 text-brand-600" />
+                    Overall Result Appeal
+                  </span>
+                  <Badge
+                    variant={
+                      overallAppeal.status === "APPROVED"
+                        ? "success"
+                        : overallAppeal.status === "REJECTED"
+                        ? "danger"
+                        : "warning"
+                    }
+                  >
+                    {overallAppeal.status === "PENDING"
+                      ? "Pending Faculty Review"
+                      : overallAppeal.status}
+                  </Badge>
+                </div>
+                <p className="text-ink-700">{overallAppeal.reason}</p>
+                {overallAppeal.reviewComment && (
+                  <p className="font-semibold text-ink-900">
+                    Faculty Remark: {overallAppeal.reviewComment}
+                  </p>
+                )}
+              </div>
             )}
           </CardContent>
         </Card>
@@ -374,7 +582,7 @@ export default function StudentResultDetailPage() {
                   className="p-3 rounded-control bg-surface-raised border border-warning-border text-body-sm flex justify-between items-center"
                 >
                   <span className="font-bold text-ink-900">{wt.topic}</span>
-                  <span className="font-bold text-danger-fg">
+                  <span className="font-bold text-danger-fg tabular-nums">
                     {wt.accuracy}% ({wt.correct}/{wt.total} correct)
                   </span>
                 </div>
@@ -386,221 +594,382 @@ export default function StudentResultDetailPage() {
 
       {/* Question-by-Question Review */}
       <Card>
-        <CardHeader className="p-5 border-b border-ink-100 flex flex-row items-center justify-between">
-          <CardTitle className="flex items-center text-title-sm font-bold">
+        <CardHeader className="p-5 border-b border-ink-100 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="flex items-center text-title-sm font-bold tabular-nums">
             <HelpCircle className="h-4 w-4 mr-2 text-brand-600" />
-            Question-by-Question Review ({questions.length})
+            Question-by-Question Review (
+            {questionFilter === "all"
+              ? questions.length
+              : `showing ${filteredQuestions.length} of ${questions.length}`}
+            )
           </CardTitle>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter questions">
+            {filterOptions.map((opt) => {
+              const active = questionFilter === opt.key;
+              return (
+                <Button
+                  key={opt.key}
+                  type="button"
+                  size="sm"
+                  variant={active ? "primary" : "outline"}
+                  aria-pressed={active}
+                  onClick={() => setQuestionFilter(opt.key)}
+                  className="tabular-nums"
+                >
+                  {opt.label} ({opt.count})
+                </Button>
+              );
+            })}
+          </div>
         </CardHeader>
         <CardContent className="p-5 space-y-5">
-          {questions.map((q) => {
+          {filteredQuestions.length === 0 ? (
+            <EmptyState
+              compact
+              title={getEmptyFilterTitle(questionFilter)}
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setQuestionFilter("all")}
+                >
+                  Show all questions
+                </Button>
+              }
+            />
+          ) : (
+            filteredQuestions.map((q) => {
             const isSubj =
               q.isSubjective || q.type === "short_answer" || q.type === "long_answer";
             const isPendingSubj =
               isSubj &&
               (q.subjectiveStatus === "AI_EVALUATED" || q.subjectiveStatus === "PENDING_EVALUATION");
+            const answered = hasSelectedAnswer(q.selectedAnswer);
+            const existingAppeal = q.submissionId
+              ? appealBySubmissionId.get(q.submissionId)
+              : undefined;
 
             return (
-            <div
-              key={q.index}
-              className={`p-4 sm:p-5 rounded-panel border-2 text-body-sm space-y-3 transition ${
-                isPendingSubj
-                  ? "bg-brand-50/30 border-brand-200"
-                  : q.isCorrect
-                  ? "bg-success-bg/20 border-success-border"
-                  : q.selectedAnswer
-                  ? "bg-danger-bg/20 border-danger-border"
-                  : "bg-surface-sunken/60 border-ink-200"
-              }`}
-            >
-              <div className="flex flex-wrap justify-between items-center gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-body text-ink-900">Q{q.index}.</span>
-                  <span className="text-body-sm font-semibold tabular-nums text-ink-500">
-                    {q.customId}
-                  </span>
-                  <Badge variant="default">{q.type?.toUpperCase()}</Badge>
-                  {q.topic && <Badge variant="outline">{q.topic}</Badge>}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {q.subjectiveStatus === "AI_EVALUATED" && q.aiProposedMarks != null ? (
-                    <>
-                      <span className="font-bold text-body-sm text-brand-700">
-                        AI Draft: {q.aiProposedMarks} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
-                      </span>
-                      <Badge variant="info">✨ OmniRoute Checked</Badge>
-                    </>
-                  ) : q.subjectiveStatus === "PENDING_EVALUATION" ? (
-                    <>
-                      <span className="font-bold text-body-sm text-warning-fg">
-                        Pending / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
-                      </span>
-                      <Badge variant="warning">⏳ Awaiting Evaluation</Badge>
-                    </>
-                  ) : q.subjectiveStatus === "TEACHER_REVIEWED" ? (
-                    <>
-                      <span className="font-bold text-body-sm">
-                        {q.marksAwarded} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
-                      </span>
-                      <Badge variant={q.marksAwarded > 0 ? "success" : "danger"}>
-                        {q.marksAwarded > 0 ? "✓ Teacher Graded" : "✗ Reviewed"}
-                      </Badge>
-                    </>
-                  ) : (
-                    <>
-                      <span className="font-bold text-body-sm">
-                        {q.marksAwarded} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
-                      </span>
-                      {q.isCorrect ? (
-                        <Badge variant="success">✓ Correct</Badge>
-                      ) : q.selectedAnswer ? (
-                        <Badge variant="danger">✗ Incorrect</Badge>
-                      ) : (
-                        <Badge variant="default">Unanswered</Badge>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Question Text */}
               <div
-                className="text-body sm:text-title-sm text-ink-900 font-medium leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: q.questionText }}
-              />
-
-              {/* Options Breakdown for MCQ / Multiple Correct */}
-              {q.options && q.options.length > 0 && (
-                <div className="space-y-1.5 pt-1">
-                  {q.options.map((opt) => {
-                    const isSelected = Array.isArray(q.selectedAnswer)
-                      ? q.selectedAnswer.includes(opt.id)
-                      : q.selectedAnswer === opt.id;
-                    const isCorrect = Array.isArray(q.correctAnswer)
-                      ? q.correctAnswer.includes(opt.id)
-                      : q.correctAnswer === opt.id;
-
-                    return (
-                      <div
-                        key={opt.id}
-                        className={`p-2.5 rounded-control border text-body-sm flex items-center justify-between ${
-                          isCorrect
-                            ? "border-success-border bg-success-bg text-success-fg font-semibold"
-                            : isSelected
-                            ? "border-danger-border bg-danger-bg text-danger-fg font-medium"
-                            : "bg-surface-raised border-ink-200 text-ink-700"
-                        }`}
-                      >
-                        <span>
-                          <strong>{opt.id}.</strong> {opt.text}
+                key={q.index}
+                className={`p-4 sm:p-5 rounded-panel border-2 text-body-sm space-y-3 transition ${
+                  isPendingSubj
+                    ? "bg-brand-50/30 border-brand-200"
+                    : q.isCorrect
+                    ? "bg-success-bg/20 border-success-border"
+                    : answered
+                    ? "bg-danger-bg/20 border-danger-border"
+                    : "bg-surface-sunken/60 border-ink-200"
+                }`}
+              >
+                <div className="flex flex-wrap justify-between items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-body text-ink-900">Q{q.index}.</span>
+                    <span className="text-body-sm font-semibold tabular-nums text-ink-500">
+                      {q.customId}
+                    </span>
+                    <Badge variant="default">{q.type?.toUpperCase()}</Badge>
+                    {q.topic && <Badge variant="outline">{q.topic}</Badge>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {q.subjectiveStatus === "AI_EVALUATED" && q.aiProposedMarks != null ? (
+                      <>
+                        <span className="font-bold text-body-sm text-brand-700 tabular-nums">
+                          AI Draft: {q.aiProposedMarks} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
                         </span>
-                        <div>
-                          {isCorrect && (
-                            <span className="rounded-base bg-success-bg px-2 py-0.5 text-label font-bold text-success-fg">
-                              Correct Answer
-                            </span>
-                          )}
-                          {isSelected && !isCorrect && (
-                            <span className="ml-1 rounded-base bg-danger-bg px-2 py-0.5 text-label font-bold text-danger-fg">
-                              Your Answer
+                        <Badge variant="info">OmniRoute Checked</Badge>
+                      </>
+                    ) : q.subjectiveStatus === "PENDING_EVALUATION" ? (
+                      <>
+                        <span className="font-bold text-body-sm text-warning-fg tabular-nums">
+                          Pending / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
+                        </span>
+                        <Badge variant="warning">Awaiting Evaluation</Badge>
+                      </>
+                    ) : q.subjectiveStatus === "TEACHER_REVIEWED" ? (
+                      <>
+                        <span className="font-bold text-body-sm tabular-nums">
+                          {q.marksAwarded} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
+                        </span>
+                        <Badge variant={q.marksAwarded > 0 ? "success" : "danger"}>
+                          {q.marksAwarded > 0 ? "Evaluated" : "Reviewed"}
+                        </Badge>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-bold text-body-sm tabular-nums">
+                          {q.marksAwarded} / {q.maxMarks} Mark{q.maxMarks === 1 ? "" : "s"}
+                        </span>
+                        {q.isCorrect ? (
+                          <Badge variant="success">Correct</Badge>
+                        ) : answered ? (
+                          <Badge variant="danger">Incorrect</Badge>
+                        ) : (
+                          <Badge variant="default">Unanswered</Badge>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Question Text */}
+                <div
+                  className="text-body sm:text-title-sm text-ink-900 font-medium leading-relaxed"
+                  dangerouslySetInnerHTML={{ __html: q.questionText }}
+                />
+
+                {/* Options Breakdown for MCQ / Multiple Correct */}
+                {q.options && q.options.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    {q.options.map((opt) => {
+                      const isSelected = Array.isArray(q.selectedAnswer)
+                        ? q.selectedAnswer.includes(opt.id)
+                        : q.selectedAnswer === opt.id;
+                      const isCorrect = Array.isArray(q.correctAnswer)
+                        ? q.correctAnswer.includes(opt.id)
+                        : q.correctAnswer === opt.id;
+
+                      return (
+                        <div
+                          key={opt.id}
+                          className={`p-2.5 rounded-control border text-body-sm flex items-center justify-between ${
+                            isCorrect
+                              ? "border-success-border bg-success-bg text-success-fg font-semibold"
+                              : isSelected
+                              ? "border-danger-border bg-danger-bg text-danger-fg font-medium"
+                              : "bg-surface-raised border-ink-200 text-ink-700"
+                          }`}
+                        >
+                          <span>
+                            <strong>{opt.id}.</strong> {opt.text}
+                          </span>
+                          <div>
+                            {isCorrect && (
+                              <span className="rounded-base bg-success-bg px-2 py-0.5 text-label font-bold text-success-fg">
+                                Correct Answer
+                              </span>
+                            )}
+                            {isSelected && !isCorrect && (
+                              <span className="ml-1 rounded-base bg-danger-bg px-2 py-0.5 text-label font-bold text-danger-fg">
+                                Your Answer
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* True/False or Numerical Answer Details */}
+                {q.type === "true_false" && (
+                  <div className="p-2.5 rounded-control bg-surface-sunken border border-ink-200 text-body-sm space-y-1">
+                    <p>
+                      Your Answer: <strong>{q.selectedAnswer ? String(q.selectedAnswer).toUpperCase() : "None"}</strong>
+                    </p>
+                    <p className="text-success-fg font-bold">
+                      Correct Answer: {q.correctAnswer ? "TRUE" : "FALSE"}
+                    </p>
+                  </div>
+                )}
+
+                {q.type === "numerical" && (
+                  <div className="p-2.5 rounded-control bg-surface-sunken border border-ink-200 text-body-sm space-y-1">
+                    <p>
+                      Your Answer: <strong>{q.selectedAnswer !== null && q.selectedAnswer !== undefined ? String(q.selectedAnswer) : "None"}</strong>
+                    </p>
+                    <p className="text-success-fg font-bold">
+                      Correct Value: {typeof q.correctAnswer === "object" && q.correctAnswer !== null && "value" in q.correctAnswer ? String((q.correctAnswer as { value?: unknown }).value) : String(q.correctAnswer || "")}{" "}
+                      {typeof q.correctAnswer === "object" && q.correctAnswer !== null && "unit" in q.correctAnswer ? String((q.correctAnswer as { unit?: unknown }).unit) : ""}
+                    </p>
+                  </div>
+                )}
+
+                {/* Short Answer / Long Answer Written Submission & OmniRoute Feedback */}
+                {(q.type === "short_answer" || q.type === "long_answer" || q.isSubjective) && (
+                  <div className="space-y-2">
+                    <div className="p-3 rounded-control bg-surface-sunken border border-ink-200 text-body-sm space-y-1">
+                      <span className="text-label font-bold uppercase tracking-wider text-ink-500 block">
+                        Your Written Answer
+                      </span>
+                      <p className="text-ink-900 whitespace-pre-wrap leading-relaxed">
+                        {typeof q.selectedAnswer === "string" && q.selectedAnswer.trim().length > 0
+                          ? q.selectedAnswer
+                          : "No answer submitted."}
+                      </p>
+                    </div>
+
+                    {q.aiFeedback && (
+                      <div className="p-3 rounded-control bg-brand-50/70 border border-brand-200 text-body-sm space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-brand-700 inline-flex items-center gap-1">
+                            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                            OmniRoute AI Evaluation
+                          </span>
+                          {q.aiProposedMarks != null && (
+                            <span className="font-bold text-ink-900 tabular-nums">
+                              {q.aiProposedMarks} / {q.maxMarks}
                             </span>
                           )}
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* True/False or Numerical Answer Details */}
-              {q.type === "true_false" && (
-                <div className="p-2.5 rounded-control bg-surface-sunken border border-ink-200 text-body-sm space-y-1">
-                  <p>
-                    Your Answer: <strong>{q.selectedAnswer ? String(q.selectedAnswer).toUpperCase() : "None"}</strong>
-                  </p>
-                  <p className="text-success-fg font-bold">
-                    Correct Answer: {q.correctAnswer ? "TRUE" : "FALSE"}
-                  </p>
-                </div>
-              )}
-
-              {q.type === "numerical" && (
-                <div className="p-2.5 rounded-control bg-surface-sunken border border-ink-200 text-body-sm space-y-1">
-                  <p>
-                    Your Answer: <strong>{q.selectedAnswer !== null && q.selectedAnswer !== undefined ? String(q.selectedAnswer) : "None"}</strong>
-                  </p>
-                  <p className="text-success-fg font-bold">
-                    Correct Value: {typeof q.correctAnswer === "object" && q.correctAnswer !== null && "value" in q.correctAnswer ? String((q.correctAnswer as { value?: unknown }).value) : String(q.correctAnswer || "")}{" "}
-                    {typeof q.correctAnswer === "object" && q.correctAnswer !== null && "unit" in q.correctAnswer ? String((q.correctAnswer as { unit?: unknown }).unit) : ""}
-                  </p>
-                </div>
-              )}
-
-              {/* Short Answer / Long Answer Written Submission & OmniRoute Feedback */}
-              {(q.type === "short_answer" || q.type === "long_answer" || q.isSubjective) && (
-                <div className="space-y-2">
-                  <div className="p-3 rounded-control bg-surface-sunken border border-ink-200 text-body-sm space-y-1">
-                    <span className="text-label font-bold uppercase tracking-wider text-ink-500 block">
-                      Your Written Answer
-                    </span>
-                    <p className="text-ink-900 whitespace-pre-wrap leading-relaxed">
-                      {typeof q.selectedAnswer === "string" && q.selectedAnswer.trim().length > 0
-                        ? q.selectedAnswer
-                        : "No answer submitted."}
-                    </p>
-                  </div>
-
-                  {q.aiFeedback && (
-                    <div className="p-3 rounded-control bg-brand-50/70 border border-brand-200 text-body-sm space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-brand-700 inline-flex items-center gap-1">
-                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                          OmniRoute AI Evaluation
-                        </span>
-                        {q.aiProposedMarks != null && (
-                          <span className="font-bold text-ink-900 tabular-nums">
-                            {q.aiProposedMarks} / {q.maxMarks} Draft
-                          </span>
+                        <p className="text-ink-800">{q.aiFeedback}</p>
+                        {q.aiImprovementSuggestions && q.aiImprovementSuggestions.length > 0 && (
+                          <ul className="list-disc pl-4 text-ink-700 space-y-0.5 pt-0.5">
+                            {q.aiImprovementSuggestions.map((tip, idx) => (
+                              <li key={idx}>{tip}</li>
+                            ))}
+                          </ul>
                         )}
                       </div>
-                      <p className="text-ink-800">{q.aiFeedback}</p>
-                      {q.aiImprovementSuggestions && q.aiImprovementSuggestions.length > 0 && (
-                        <ul className="list-disc pl-4 text-ink-700 space-y-0.5 pt-0.5">
-                          {q.aiImprovementSuggestions.map((tip, idx) => (
-                            <li key={idx}>{tip}</li>
-                          ))}
-                        </ul>
+                    )}
+
+                    {q.teacherFeedback && (
+                      <div className="p-3 rounded-control bg-success-bg/50 border border-success-border text-body-sm">
+                        <strong className="text-success-fg">Evaluation Remark:</strong>{" "}
+                        <span className="text-ink-900">{q.teacherFeedback}</span>
+                      </div>
+                    )}
+
+                    {/* Appeal Action or Appeal Status */}
+                    {result.status !== "VOIDED" &&
+                      q.submissionId &&
+                      (q.subjectiveStatus === "TEACHER_REVIEWED" ||
+                        q.subjectiveStatus === "AI_EVALUATED") && (
+                        <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                          {existingAppeal ? (
+                            <div className="w-full rounded-control border border-brand-200 bg-brand-50 p-3 text-body-sm space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-ink-900 inline-flex items-center gap-1">
+                                  <Scale className="h-3.5 w-3.5 text-brand-600" />
+                                  Your Appeal to Faculty
+                                </span>
+                                <Badge
+                                  variant={
+                                    existingAppeal.status === "APPROVED"
+                                      ? "success"
+                                      : existingAppeal.status === "REJECTED"
+                                      ? "danger"
+                                      : "warning"
+                                  }
+                                >
+                                  {existingAppeal.status === "PENDING"
+                                    ? "Pending Faculty Review"
+                                    : existingAppeal.status}
+                                </Badge>
+                              </div>
+                              <p className="text-ink-700">{existingAppeal.reason}</p>
+                              {existingAppeal.reviewComment && (
+                                <p className="font-semibold text-ink-900">
+                                  Faculty: {existingAppeal.reviewComment}
+                                  {existingAppeal.adjustedMarks !== null &&
+                                    ` (Updated to ${existingAppeal.adjustedMarks}/${q.maxMarks})`}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                openAppealModal({
+                                  submissionId: q.submissionId ?? null,
+                                  examQuestionId: q.examQuestionId ?? null,
+                                  questionNumber: q.index,
+                                  currentMarks: q.marksAwarded,
+                                  maxMarks: q.maxMarks,
+                                })
+                              }
+                            >
+                              <Scale className="h-3.5 w-3.5 mr-1.5 text-brand-600" />
+                              Raise Appeal against Evaluation
+                            </Button>
+                          )}
+                        </div>
                       )}
-                    </div>
-                  )}
+                  </div>
+                )}
 
-                  {q.teacherFeedback && (
-                    <div className="p-3 rounded-control bg-success-bg/50 border border-success-border text-body-sm">
-                      <strong className="text-success-fg">Teacher Remark:</strong>{" "}
-                      <span className="text-ink-900">{q.teacherFeedback}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Explanation */}
-              {q.explanation && (
-                <div className="rounded-control border border-brand-100 bg-brand-50 p-3 text-body-sm text-brand-950">
-                  <strong>Explanation:</strong> {q.explanation}
-                </div>
-              )}
-            </div>
+                {/* Explanation */}
+                {q.explanation && (
+                  <div className="rounded-control border border-brand-100 bg-brand-50 p-3 text-body-sm text-brand-950">
+                    <strong>Suggested Answer / Explanation:</strong> {q.explanation}
+                  </div>
+                )}
+              </div>
             );
-          })}
+          })
+          )}
         </CardContent>
       </Card>
+
+      {/* Appeal Modal */}
+      <Modal
+        isOpen={!!appealTarget}
+        onClose={() => setAppealTarget(null)}
+        title="Raise Appeal to Faculty"
+        description={
+          appealTarget?.questionNumber
+            ? `Question #${appealTarget.questionNumber} (Current: ${appealTarget.currentMarks} / ${appealTarget.maxMarks} marks)`
+            : `Overall Result (${appealTarget?.currentMarks ?? 0} / ${appealTarget?.maxMarks ?? 0} marks)`
+        }
+      >
+        <form onSubmit={handleSubmitAppeal} className="space-y-4">
+          {appealErrorMsg && (
+            <div className="rounded-base bg-danger-bg border border-danger-border p-3 text-body-sm text-danger-fg">
+              {appealErrorMsg}
+            </div>
+          )}
+
+          {appealSuccessMsg && (
+            <div className="rounded-base bg-success-bg border border-success-border p-3 text-body-sm text-success-fg">
+              {appealSuccessMsg}
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <label className="block text-body-sm font-semibold text-ink-700">
+              Why should faculty re-check this evaluation? *
+            </label>
+            <textarea
+              rows={4}
+              placeholder="Explain clearly which point in your answer should be re-evaluated..."
+              value={appealReason}
+              onChange={(e) => setAppealReason(e.target.value)}
+              className="w-full rounded-control border border-ink-300 bg-surface-raised p-3 text-body-sm text-ink-900 focus:border-brand-600 focus:outline-none"
+              required
+            />
+          </div>
+
+          <div className="flex justify-end space-x-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAppealTarget(null)}
+              disabled={isSubmittingAppeal}
+            >
+              Close
+            </Button>
+            {!appealSuccessMsg && (
+              <Button
+                type="submit"
+                isLoading={isSubmittingAppeal}
+                disabled={isSubmittingAppeal || appealReason.trim().length < 5}
+              >
+                Submit Appeal to Faculty
+              </Button>
+            )}
+          </div>
+        </form>
+      </Modal>
 
       {/* Request Retake Modal */}
       <Modal
         isOpen={isRetakeModalOpen}
         onClose={() => setIsRetakeModalOpen(false)}
         title="Request Examination Retake"
-        description="Submit a request to Saif Sir for an additional attempt on this examination."
+        description="Submit a request to faculty for an additional attempt on this examination."
       >
         <form onSubmit={handleRequestRetake} className="space-y-4">
           {retakeErrorMsg && (

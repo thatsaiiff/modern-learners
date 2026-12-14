@@ -1,6 +1,6 @@
-# Vercel + Neon PostgreSQL Deployment Guide — Modern Learners
+# Vercel + Neon PostgreSQL Deployment Guide — Mindora
 
-This document provides the exact production deployment procedure for **Modern Learners — Saif Classes** using **Vercel** and **Neon Serverless PostgreSQL**.
+This document provides the exact production deployment procedure for **Mindora** using **Vercel** and **Neon Serverless PostgreSQL**.
 
 ---
 
@@ -73,7 +73,7 @@ Keep this secret secure; do not share or commit it.
 |---|---|---|
 | `DATABASE_URL` | `<neon-pooled-connection-string>?sslmode=require` | Production Neon connection string |
 | `AUTH_SECRET` | `<generated-32+-char-secret>` | Minimum 32 characters for HS256 JWT |
-| `NEXT_PUBLIC_APP_NAME` | `Modern Learners — Saif Classes` | Brand display name |
+| `NEXT_PUBLIC_APP_NAME` | `Mindora` | Brand display name |
 | `NEXT_PUBLIC_APP_URL` | `https://your-domain.vercel.app` | Production domain |
 | `NODE_ENV` | `production` | Production mode |
 
@@ -93,7 +93,7 @@ DATABASE_URL="<your-neon-pooled-connection-string>?sslmode=require" \
 NODE_ENV="production" \
 ADMIN_EMAIL="admin@modernlearners.com" \
 ADMIN_USERNAME="admin" \
-ADMIN_NAME="Saif Sir (Admin)" \
+ADMIN_NAME="Admin" \
 ADMIN_PASSWORD="<your-strong-production-password>" \
 npx tsx prisma/seed.ts
 ```

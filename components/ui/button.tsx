@@ -77,7 +77,8 @@ export function buttonClasses(options: {
 }): string {
   const { variant = "primary", size = "md", className } = options;
   return cn(
-    "rb-btn liquid-gl-btn relative overflow-hidden inline-flex select-none items-center justify-center whitespace-nowrap rounded-control",
+    "rb-btn relative overflow-hidden inline-flex select-none items-center justify-center whitespace-nowrap rounded-control",
+    variant !== "link" && "liquid-gl-btn",
     "font-semibold text-body",
     "transition-[transform,background-color,border-color,color,box-shadow] duration-fast ease-base",
     "disabled:cursor-not-allowed",
@@ -101,7 +102,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       disabled={disabled || isLoading}
       aria-busy={isLoading || undefined}
       className={cn(
-        "rb-btn liquid-gl-btn relative overflow-hidden inline-flex select-none items-center justify-center whitespace-nowrap rounded-control",
+        "rb-btn relative overflow-hidden inline-flex select-none items-center justify-center whitespace-nowrap rounded-control",
+        variant !== "link" && "liquid-gl-btn",
         "font-semibold text-body",
         // Colour and opacity only: DESIGN.md section 8 permits no layout or paint
         // properties in a transition.

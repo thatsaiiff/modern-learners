@@ -17,6 +17,7 @@ export interface LandingCohortRow {
   enrolledCount: number;
   topicsCompleted: number;
   averageMarksPct: number | null;
+  topMarksPct: number | null;
 }
 
 export interface LandingAnalyticsSummary {
@@ -163,12 +164,17 @@ export async function getLandingAnalyticsSummary(): Promise<LandingAnalyticsSumm
           info.pcts.length > 0
             ? Number((info.pcts.reduce((s, v) => s + v, 0) / info.pcts.length).toFixed(1))
             : null;
+        const topMarksPct =
+          info.pcts.length > 0
+            ? Number(Math.max(...info.pcts).toFixed(1))
+            : null;
         return {
           classNumber,
           className: info.className,
           enrolledCount: info.studentIds.size,
           topicsCompleted,
           averageMarksPct,
+          topMarksPct,
         };
       });
 

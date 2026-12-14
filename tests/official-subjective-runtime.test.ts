@@ -335,6 +335,13 @@ describe("SECURITY — a fresh evaluation must not weaken authorisation", () => 
       .split("\n");
     const offenders = files.filter((f) => {
       if (/\/api\/auth\/(admin\/login|student\/login|logout)\//.test(f)) return false;
+      if (/\/api\/enrollment-requests(\/status)?\/route\.ts$/.test(f)) return false;
+      if (/\/api\/webhooks\/razorpay\/route\.ts$/.test(f)) {
+        return !/isSignedFeeWebhook/.test(read(f));
+      }
+      if (/\/api\/cron\/notifications\/route\.ts$/.test(f)) {
+        return !/CRON_SECRET/.test(read(f));
+      }
       return !/getAdminSession|getStudentSession|getAnySession/.test(read(f));
     });
     expect(offenders, offenders.join("\n")).toEqual([]);

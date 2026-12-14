@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const type = (searchParams.get("type") as "results" | "attendance") || "results";
+    const type = (searchParams.get("type") as "results" | "attendance" | "fees") || "results";
     const classNumber = searchParams.get("classNumber")
       ? parseInt(searchParams.get("classNumber")!, 10)
       : undefined;

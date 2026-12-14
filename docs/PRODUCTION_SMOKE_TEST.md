@@ -1,4 +1,4 @@
-# Production Smoke Test Procedure — Modern Learners (Saif Classes)
+# Production Smoke Test Procedure — Mindora
 
 Execute this rapid 10-minute smoke test immediately following deployment to Vercel and Neon to verify core operational integrity on production infrastructure.
 

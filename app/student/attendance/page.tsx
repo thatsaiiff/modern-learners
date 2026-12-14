@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { playSoothingChime } from "@/lib/ui-sound";
 
 interface AttendanceSummaryData {
   studentInfo: {
@@ -33,6 +34,17 @@ interface AttendanceSummaryData {
     id: string;
     title: string;
     endTime: string;
+  } | null;
+  selfCheckInAvailable?: boolean;
+  todayKey?: string;
+  todayRecord?: {
+    id: string;
+    sessionId: string;
+    sessionTitle: string;
+    status: "PRESENT" | "ABSENT" | "LATE";
+    method: string;
+    markedAt: string;
+    remarks?: string;
   } | null;
   recentRecords: Array<{
     id: string;
@@ -91,6 +103,7 @@ export default function StudentAttendancePage() {
       }
 
       setCheckInMsg(json.message);
+      playSoothingChime("success");
       setIsCheckingIn(false);
       loadAttendance();
     } catch {
@@ -118,6 +131,8 @@ export default function StudentAttendancePage() {
   };
   const records = data?.recentRecords || [];
   const activeCheckIn = data?.activeCheckInSession;
+  const todayRecord = data?.todayRecord;
+  const todayKey = data?.todayKey;
 
   return (
     <div className="space-y-6">
@@ -143,45 +158,75 @@ export default function StudentAttendancePage() {
         </div>
       </div>
 
-      {/*
-        Live check-in. A status card rather than a gradient banner: the previous
-        treatment used a `teal-700` that is not in the contract's palette at all,
-        and a coloured wash behind text is decoration competing with the one
-        action on the card.
-      */}
-      {activeCheckIn && (
-        <Card className="border-success-border">
-          <CardContent className="flex flex-col gap-4 bg-success-bg p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <Badge variant="success">Check-in open</Badge>
-              <h2 className="mt-1.5 text-title-sm font-bold text-success-fg">
-                {activeCheckIn.title}
-              </h2>
-              <p className="mt-1 flex items-center text-body-sm text-success-fg">
-                <Clock className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                Check-in window open until{" "}
-                <span className="ml-1 font-semibold tabular-nums">
-                  {new Date(activeCheckIn.endTime).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </span>
-              </p>
-            </div>
+      {/* Daily Self Check-In Card (always available today unless teacher already locked/overrode) */}
+      <Card className={todayRecord ? "border-success-border" : "border-ink-200"}>
+        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            {todayRecord ? (
+              <Badge variant={todayRecord.status === "ABSENT" ? "danger" : "success"}>
+                Today: {todayRecord.status}
+              </Badge>
+            ) : (
+              <Badge variant="info">{activeCheckIn ? "Check-in window open" : "Daily self check-in"}</Badge>
+            )}
+            <h2 className="mt-1.5 text-title-sm font-bold text-ink-900">
+              {todayRecord
+                ? todayRecord.sessionTitle
+                : activeCheckIn
+                  ? activeCheckIn.title
+                  : `Mark Today's Attendance${todayKey ? ` (${todayKey})` : ""}`}
+            </h2>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-body-sm text-ink-500">
+              <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {todayRecord ? (
+                <>
+                  Recorded at{" "}
+                  <span className="font-semibold tabular-nums text-ink-700">
+                    {new Date(todayRecord.markedAt).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>{" "}
+                  ·{" "}
+                  {todayRecord.method === "STUDENT_CHECKIN"
+                    ? "Self check-in logged"
+                    : "Verified by teacher"}
+                </>
+              ) : activeCheckIn ? (
+                <>
+                  Window open until{" "}
+                  <span className="font-semibold tabular-nums">
+                    {new Date(activeCheckIn.endTime).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                </>
+              ) : (
+                "Tap below to mark yourself Present for today's class. Teacher can review & adjust anytime."
+              )}
+            </p>
+          </div>
 
-            <div className="shrink-0">
+          <div className="shrink-0">
+            {todayRecord ? (
+              <div className="inline-flex items-center gap-2 rounded-control border border-success-border bg-success-bg px-3.5 py-2 text-body-sm font-semibold text-success-fg">
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Attendance Logged</span>
+              </div>
+            ) : (
               <Button
                 onClick={handleCheckIn}
                 isLoading={isCheckingIn}
                 disabled={isCheckingIn}
               >
                 <CheckCircle2 className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                Check in now
+                Mark Present Today
               </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Check In Alerts */}
       {checkInMsg && (

@@ -1,4 +1,4 @@
-# Manual Acceptance Test Plan — Modern Learners (Saif Classes)
+# Manual Acceptance Test Plan — Mindora (Maintained by Saif)
 
 **Purpose**: Verify the complete end-to-end user journeys using real database records across both Admin and Student roles.
 

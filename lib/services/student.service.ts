@@ -4,21 +4,34 @@ import { hashPin, validatePinFormat } from "@/lib/auth/hash";
 import { generateStudentCode, generateRollNumber } from "./roll.service";
 import { logAudit } from "./audit.service";
 import { getEligibleResultWhereClause } from "./result-eligibility.service";
+import { resolveEffectiveFeeStartDate } from "./fee.service";
 
 export interface CreateStudentInput {
   name: string;
   classNumber: number;
   pin: string;
   phone?: string | null;
+  email?: string | null;
+  whatsappOptIn?: boolean;
   dateOfBirth?: string | Date | null;
   academicSessionId?: string;
+  monthlyFeeAmount?: number | null;
+  feesActive?: boolean;
+  feeNotes?: string | null;
+  feeStartDate?: string | Date | null;
 }
 
 export interface UpdateStudentInput {
   name?: string;
   phone?: string | null;
+  email?: string | null;
+  whatsappOptIn?: boolean;
   dateOfBirth?: string | Date | null;
   status?: StudentStatus;
+  monthlyFeeAmount?: number | null;
+  feesActive?: boolean;
+  feeNotes?: string | null;
+  feeStartDate?: string | Date | null;
 }
 
 export interface GetStudentsQuery {
@@ -43,92 +56,98 @@ export async function createStudent(
     throw new Error("Invalid PIN. PIN must be exactly 4 numeric digits.");
   }
 
-  // 1. Fetch Class
-  const targetClass = await prisma.class.findUnique({
-    where: { classNumber: input.classNumber },
-  });
-  if (!targetClass) {
-    throw new Error(`Class ${input.classNumber} not found.`);
-  }
-
-  // 2. Fetch Academic Session (specified or active)
-  let session = null;
-  if (input.academicSessionId) {
-    session = await prisma.academicSession.findUnique({
-      where: { id: input.academicSessionId },
-    });
-  } else {
-    session = await prisma.academicSession.findFirst({
-      where: { isActive: true },
-    });
-  }
-
-  if (!session) {
-    throw new Error("No active academic session found.");
-  }
-
   const pinHash = await hashPin(input.pin.trim());
+  return prisma.$transaction((tx) => createEnrolledStudent(tx, input, pinHash, actor, ipAddress));
+}
 
-  // 3. Execute in database transaction
-  return await prisma.$transaction(async (tx) => {
-    const studentCode = await generateStudentCode(tx);
-    const rollNumber = await generateRollNumber(
-      targetClass.classNumber,
-      session.id,
-      session.name,
-      targetClass.id,
-      tx
-    );
+export async function createEnrolledStudent(
+  tx: Prisma.TransactionClient,
+  input: Omit<CreateStudentInput, "pin">,
+  pinHash: string,
+  actor?: { userId: string; role: string } | null,
+  ipAddress?: string | null
+) {
+  const targetClass = await tx.class.findUnique({ where: { classNumber: input.classNumber } });
+  if (!targetClass || targetClass.isActive === false) {
+    throw new Error(`Class ${input.classNumber} is unavailable.`);
+  }
+  const session = input.academicSessionId
+    ? await tx.academicSession.findUnique({ where: { id: input.academicSessionId } })
+    : await tx.academicSession.findFirst({ where: { isActive: true } });
+  if (!session) throw new Error("No active academic session found.");
+  const studentCode = await generateStudentCode(tx);
+  const rollNumber = await generateRollNumber(
+    targetClass.classNumber,
+    session.id,
+    session.name,
+    targetClass.id,
+    tx
+  );
 
-    const student = await tx.student.create({
-      data: {
-        studentCode,
-        name: input.name.trim(),
-        pinHash,
-        phone: input.phone?.trim() || null,
-        dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null,
-        status: StudentStatus.ACTIVE,
-      },
-    });
-
-    const enrollment = await tx.studentEnrollment.create({
-      data: {
-        studentId: student.id,
-        academicSessionId: session.id,
-        classId: targetClass.id,
-        rollNumber,
-        status: "ACTIVE",
-      },
-      include: {
-        class: true,
-        academicSession: true,
-      },
-    });
-
-    await logAudit(
-      {
-        actorId: actor?.userId,
-        actorRole: actor?.role,
-        action: "STUDENT_CREATED",
-        entityType: "Student",
-        entityId: student.id,
-        newValue: {
-          studentCode,
-          name: student.name,
-          rollNumber,
-          class: targetClass.classNumber,
-          session: session.name,
-        },
-        ipAddress,
-      },
-      tx
-    );
-
-    return {
-      student,
-      enrollment,
-    };
+  const student = await tx.student.create({
+    data: {
+      studentCode,
+      name: input.name.trim(),
+      pinHash,
+      phone: input.phone?.trim() || null,
+      email: input.email?.trim().toLowerCase() || null,
+      whatsappOptIn: input.whatsappOptIn ?? false,
+      dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null,
+      status: StudentStatus.ACTIVE,
+      ...(input.monthlyFeeAmount !== undefined
+        ? { monthlyFeeAmount: input.monthlyFeeAmount }
+        : {}),
+      ...(input.feesActive !== undefined ? { feesActive: input.feesActive } : {}),
+      ...(input.feeNotes !== undefined
+        ? { feeNotes: input.feeNotes ? input.feeNotes.trim() : null }
+        : {}),
+      ...(input.feeStartDate !== undefined
+        ? {
+            feeStartDate: input.feeStartDate
+              ? resolveEffectiveFeeStartDate(input.feeStartDate)
+              : null,
+          }
+        : {}),
+    },
   });
+
+  const enrollment = await tx.studentEnrollment.create({
+    data: {
+      studentId: student.id,
+      academicSessionId: session.id,
+      classId: targetClass.id,
+      rollNumber,
+      status: "ACTIVE",
+    },
+    include: {
+      class: true,
+      academicSession: true,
+    },
+  });
+
+  await logAudit(
+    {
+      actorId: actor?.userId,
+      actorRole: actor?.role,
+      action: "STUDENT_CREATED",
+      entityType: "Student",
+      entityId: student.id,
+      newValue: {
+        studentCode,
+        name: student.name,
+        rollNumber,
+        class: targetClass.classNumber,
+        session: session.name,
+      },
+      ipAddress,
+    },
+    tx
+  );
+
+  return {
+    student,
+    enrollment,
+  };
 }
 
 export async function getStudents(query: GetStudentsQuery) {
@@ -206,6 +225,8 @@ export async function getStudents(query: GetStudentsQuery) {
       name: stu.name,
       status: stu.status,
       phone: stu.phone,
+      email: stu.email,
+      whatsappOptIn: stu.whatsappOptIn,
       dateOfBirth: stu.dateOfBirth,
       joinedAt: stu.joinedAt,
       rollNumber: activeEnrollment?.rollNumber || "N/A",
@@ -213,6 +234,11 @@ export async function getStudents(query: GetStudentsQuery) {
       classNumber: activeEnrollment?.class?.classNumber || null,
       sessionName: activeEnrollment?.academicSession?.name || "N/A",
       enrollmentId: activeEnrollment?.id || null,
+      monthlyFeeAmount: stu.monthlyFeeAmount,
+      feeCurrency: stu.feeCurrency,
+      feesActive: stu.feesActive,
+      feeNotes: stu.feeNotes,
+      feeStartDate: stu.feeStartDate,
     };
   });
 
@@ -298,6 +324,8 @@ export async function updateStudent(
   if (input.phone !== undefined) {
     dataToUpdate.phone = input.phone ? input.phone.trim() : null;
   }
+  if (input.email !== undefined) dataToUpdate.email = input.email?.trim().toLowerCase() || null;
+  if (input.whatsappOptIn !== undefined) dataToUpdate.whatsappOptIn = input.whatsappOptIn;
   if (input.dateOfBirth !== undefined) {
     dataToUpdate.dateOfBirth = input.dateOfBirth
       ? new Date(input.dateOfBirth)
@@ -305,6 +333,23 @@ export async function updateStudent(
   }
   if (input.status !== undefined) {
     dataToUpdate.status = input.status;
+  }
+  if (input.monthlyFeeAmount !== undefined) {
+    if (input.monthlyFeeAmount !== null && (!Number.isFinite(input.monthlyFeeAmount) || input.monthlyFeeAmount < 0)) {
+      throw new Error("Monthly fee amount must be a valid non-negative number.");
+    }
+    dataToUpdate.monthlyFeeAmount = input.monthlyFeeAmount;
+  }
+  if (input.feesActive !== undefined) {
+    dataToUpdate.feesActive = input.feesActive;
+  }
+  if (input.feeNotes !== undefined) {
+    dataToUpdate.feeNotes = input.feeNotes ? input.feeNotes.trim() : null;
+  }
+  if (input.feeStartDate !== undefined) {
+    dataToUpdate.feeStartDate = input.feeStartDate
+      ? resolveEffectiveFeeStartDate(input.feeStartDate)
+      : null;
   }
 
   const updated = await prisma.student.update({

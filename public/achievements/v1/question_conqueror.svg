@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rim_question_conqueror" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAF0DC"/>
+      <stop offset="48%" stop-color="#D9BC85"/>
+      <stop offset="100%" stop-color="#9A7B47"/>
+    </linearGradient>
+  </defs>
+  
+        <path d="M64 10 L108 26 L104 72 C100 94 82 110 64 118 C46 110 28 94 24 72 L20 26 Z" fill="#101114" stroke="url(#rim_question_conqueror)" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M64 18 L100 31 L97 70 C93 88 79 102 64 109 C49 102 35 88 31 70 L28 31 Z" fill="none" stroke="url(#rim_question_conqueror)" stroke-width="1.2" opacity="0.55" stroke-linejoin="round"/>
+      
+  <path d="M38 38 L43 43 M90 38 L85 43 M38 90 L43 85 M90 90 L85 85" stroke="#F0DAB0" stroke-width="1.8" stroke-linecap="round" opacity="0.55"/>
+  <g stroke="#FAF0DC" fill="none" stroke-width="2.6" stroke-linejoin="round">
+    <polygon points="67.1,42.2 70.2,56.1 84.4,55.8 73.9,65.4 81.3,77.5 67.7,73.3 60.9,85.8 57.8,71.9 43.6,72.2 54.1,62.6 46.7,50.5 60.3,54.7" fill="#D9BC85" fill-opacity="0.18"/>
+    <circle cx="64" cy="64" r="4" fill="#D9BC85"/>
+  </g>
+  <circle cx="74.5" cy="31.7" r="1.6" fill="#F0DAB0" opacity="0.65"/>
+</svg>

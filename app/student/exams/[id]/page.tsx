@@ -20,6 +20,7 @@ import { useToast } from "@/components/ui/toast";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
+import { HandwrittenAnswerCapture } from "@/components/student/handwritten-answer-capture";
 import { LoadingState } from "@/components/ui/loading-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SymbioteAnswerFx } from "@/components/ui/symbiote-answer-fx";
@@ -31,6 +32,7 @@ interface OptionItem {
 
 interface QuestionItem {
   id: string;
+  examQuestionId?: string;
   questionKey: string;
   displayOrder: number;
   customId?: string;
@@ -40,6 +42,7 @@ interface QuestionItem {
   marks: number;
   question: { text: string; image?: { src: string; alt?: string; width?: number } };
   options?: OptionItem[];
+  uploadedDocumentCount?: number;
   currentAnswer?: {
     selectedOptions?: string[];
     answerText?: string;
@@ -96,6 +99,9 @@ export default function StudentExamRoomPage() {
    * bug in the one place where losing data costs marks.
    */
   const saveTimerRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const deadlineLocalMsRef = useRef<number | null>(null);
+  const handleSubmitRef = useRef<(auto?: boolean) => Promise<void>>(async () => {});
+  const autoSubmittedTriggeredRef = useRef<boolean>(false);
 
   // 1. Initial Load & Attempt Check
   const initializeExam = useCallback(async () => {
@@ -117,6 +123,10 @@ export default function StudentExamRoomPage() {
 
       const delivery: AttemptDelivery = data.data;
       setAttemptData(delivery);
+      // Anchor deadline to local monotonic wall-clock from server remainingSeconds
+      // so client device clock skew or tab/phone sleep never lies about remaining time.
+      deadlineLocalMsRef.current = Date.now() + delivery.remainingSeconds * 1000;
+      autoSubmittedTriggeredRef.current = false;
       setRemainingTime(delivery.remainingSeconds);
 
       // Populate existing answers
@@ -223,23 +233,38 @@ export default function StudentExamRoomPage() {
     }
   }, [attemptData, answers, isSubmitting, toast]);
 
-  // Authoritative Timer countdown
   useEffect(() => {
-    if (!attemptData || remainingTime <= 0 || submissionComplete) return;
+    handleSubmitRef.current = handleSubmitExam;
+  }, [handleSubmitExam]);
 
-    const interval = setInterval(() => {
-      setRemainingTime((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          handleSubmitExam(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+  // Authoritative wall-clock countdown (resilient to iOS/Safari tab sleep & keystrokes)
+  useEffect(() => {
+    if (!attemptData || submissionComplete) return;
 
-    return () => clearInterval(interval);
-  }, [attemptData, remainingTime, submissionComplete, handleSubmitExam]);
+    const syncFromWallClock = () => {
+      const deadlineMs = deadlineLocalMsRef.current;
+      if (deadlineMs === null) return;
+      const secs = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+      setRemainingTime(secs);
+      if (secs <= 0 && !autoSubmittedTriggeredRef.current) {
+        autoSubmittedTriggeredRef.current = true;
+        void handleSubmitRef.current(true);
+      }
+    };
+
+    syncFromWallClock();
+    const interval = setInterval(syncFromWallClock, 1000);
+    window.addEventListener("focus", syncFromWallClock);
+    window.addEventListener("pageshow", syncFromWallClock);
+    document.addEventListener("visibilitychange", syncFromWallClock);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", syncFromWallClock);
+      window.removeEventListener("pageshow", syncFromWallClock);
+      document.removeEventListener("visibilitychange", syncFromWallClock);
+    };
+  }, [attemptData, submissionComplete]);
 
   // Autosave function
   const triggerSaveAnswer = useCallback(async (
@@ -472,7 +497,7 @@ export default function StudentExamRoomPage() {
 
             {isIneligible && (
               <p className="text-body-sm text-ink-500">
-                If you believe this status is in error, please contact Saif Sir.
+                If you believe this status is in error, please contact your administrator.
               </p>
             )}
 
@@ -518,14 +543,14 @@ export default function StudentExamRoomPage() {
             </dl>
 
             <p className="text-body-sm text-ink-500">
-              Written answers are checked by OmniRoute AI for provisional feedback, and final official marks are confirmed once your teacher reviews them.
+              Automatic AI evaluation and review have started for your paper. Check back in a few minutes — once evaluation completes, we will share your score and you can raise an appeal if needed.
             </p>
 
             <div className="space-y-2 pt-1">
               {submittedResultId && (
                 <Link href={`/student/results/${submittedResultId}`} className="block">
                   <Button variant="secondary" className="w-full">
-                    View Provisional Marks &amp; AI Check
+                    Check Evaluation &amp; Score
                   </Button>
                 </Link>
               )}
@@ -919,6 +944,12 @@ return (
                   {countWords(currentAnswer?.answerText ?? "")} words
                 </span>
               </div>
+              <HandwrittenAnswerCapture
+                key={currentQ.examQuestionId || currentQ.id}
+                attemptId={attemptData.attemptId}
+                examQuestionId={currentQ.examQuestionId || currentQ.id}
+                initialUploadCount={currentQ.uploadedDocumentCount ?? 0}
+              />
             </div>
           )}
 

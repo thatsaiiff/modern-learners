@@ -10,24 +10,64 @@ import { z } from "zod";
  * accepted (see `question-matching.service.ts`).
  */
 
+function clampMatchConfidence(value: unknown, fallback = 0.5): unknown {
+  if (value === undefined || value === null || value === "") return fallback;
+  const num = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+  if (!Number.isFinite(num)) return value;
+  return Math.min(1, Math.max(0, num));
+}
+
+export interface MatchingBlockAssignment {
+  pageNumber: number;
+  blockIndex: number;
+  examQuestionId: string;
+  confidence: number;
+}
+
+export interface QuestionMatchingResponse {
+  status: "MATCHED" | "AMBIGUOUS" | "UNMATCHED";
+  confidence: number;
+  reason: string;
+  assignments: MatchingBlockAssignment[];
+  uncertainties: string[];
+}
+
 export const matchingBlockAssignmentSchema = z.object({
   pageNumber: z.number().int().positive(),
   blockIndex: z.number().int().nonnegative(),
   examQuestionId: z.string().min(1),
-  confidence: z.number().min(0).max(1),
-});
-
-export type MatchingBlockAssignment = z.infer<typeof matchingBlockAssignmentSchema>;
+  confidence: z.preprocess(
+    (v) => clampMatchConfidence(v, 0.85),
+    z.number().min(0).max(1)
+  ) as unknown as z.ZodType<number>,
+}) as unknown as z.ZodType<MatchingBlockAssignment>;
 
 export const questionMatchingResponseSchema = z.object({
   status: z.enum(["MATCHED", "AMBIGUOUS", "UNMATCHED"]),
-  confidence: z.number().min(0).max(1),
-  reason: z.string().default(""),
-  assignments: z.array(matchingBlockAssignmentSchema).default([]),
-  uncertainties: z.array(z.string()).default([]),
-});
-
-export type QuestionMatchingResponse = z.infer<typeof questionMatchingResponseSchema>;
+  confidence: z.preprocess(
+    (v) => clampMatchConfidence(v, 0.5),
+    z.number().min(0).max(1)
+  ) as unknown as z.ZodType<number>,
+  reason: z.preprocess(
+    (v) => (v == null ? "" : v),
+    z.string()
+  ) as unknown as z.ZodType<string>,
+  assignments: z.preprocess(
+    (v) => (v == null ? [] : v),
+    z.array(matchingBlockAssignmentSchema)
+  ) as unknown as z.ZodType<MatchingBlockAssignment[]>,
+  uncertainties: z.preprocess(
+    (v) =>
+      v == null
+        ? []
+        : Array.isArray(v)
+          ? v
+          : typeof v === "string" && v.trim()
+            ? [v.trim()]
+            : [],
+    z.array(z.string())
+  ) as unknown as z.ZodType<string[]>,
+}) as unknown as z.ZodType<QuestionMatchingResponse>;
 
 /**
  * AI-01H — Persisted matched-block contract.

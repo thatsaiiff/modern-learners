@@ -1,7 +1,7 @@
 import AdminLoginPage from "@/app/auth/admin-login/page";
 
 export const metadata = {
-  title: "Staff Portal Login — Modern Learners",
+  title: "Staff Portal Login — Mindora",
 };
 
 /**

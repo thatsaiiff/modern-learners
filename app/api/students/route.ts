@@ -11,6 +11,10 @@ const createStudentSchema = z.object({
   phone: z.string().optional().nullable(),
   dateOfBirth: z.string().optional().nullable(),
   academicSessionId: z.string().optional(),
+  monthlyFeeAmount: z.number().min(0).optional().nullable(),
+  feesActive: z.boolean().optional(),
+  feeNotes: z.string().max(1000).optional().nullable(),
+  feeStartDate: z.string().optional().nullable(),
 });
 
 export async function GET(req: NextRequest) {
