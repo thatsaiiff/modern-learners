@@ -761,6 +761,8 @@ export interface ConfirmExamImportInput {
   addToQuestionBank?: boolean;
   startAt?: string | Date;
   loginDeadline?: string | Date;
+  sourceTypeOverride?: PaperSourceType;
+  sourceMetaExtra?: Record<string, unknown>;
 }
 
 /**
@@ -809,10 +811,11 @@ export async function confirmAndPersistQuestionPaper(
       topic: preview.examSummary?.chapter || null,
       durationMinutes: targetDuration,
       totalMarks: calculatedTotalMarks,
-      sourceType: PaperSourceType.HTML_IMPORT,
+      sourceType: input.sourceTypeOverride ?? PaperSourceType.HTML_IMPORT,
       sourceMeta: {
         formatVersion: "1.0",
         importedAt: new Date().toISOString(),
+        ...(input.sourceMetaExtra ?? {}),
       },
       questions: questions.map((q) => ({
         customId: q.id,

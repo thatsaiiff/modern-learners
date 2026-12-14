@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { Upload, BookOpen } from "lucide-react";
+import { Upload, BookOpen, Sparkles } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -127,10 +127,19 @@ export default function QuestionPapersLibraryPage() {
         subtitle="Curated reusable question papers with permanent IDs (QP-XXXXXX)."
         primaryAction={
           <Link
-            href="/admin/exams/import"
+            href="/admin/exams/generate"
             className="ml-adm-btn-primary inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 px-4 text-[13px]"
           >
-            <Upload className="h-4 w-4" aria-hidden="true" />
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            <span>Generate from topics / text</span>
+          </Link>
+        }
+        secondaryAction={
+          <Link
+            href="/admin/exams/import"
+            className="ml-adm-btn-secondary inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 px-4 text-[13px]"
+          >
+            <Upload className="h-4 w-4 text-[var(--adm-gold)]" aria-hidden="true" />
             <span>Import HTML paper</span>
           </Link>
         }

@@ -13,6 +13,8 @@ const confirmImportSchema = z.object({
   addToQuestionBank: z.boolean().default(true),
   startAt: z.string().optional(),
   loginDeadline: z.string().optional(),
+  sourceTypeOverride: z.enum(["HTML_IMPORT", "MANUAL", "AI_GENERATED", "DUPLICATED"]).optional(),
+  sourceMetaExtra: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function POST(req: NextRequest) {

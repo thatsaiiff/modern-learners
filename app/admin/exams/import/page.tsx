@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Upload,
@@ -30,6 +30,21 @@ export default function ExamImportPage() {
   const [isImporting, setIsImporting] = useState(false);
   const [importSuccess, setImportSuccess] = useState<{ paperId: string; paperCode: string; message: string } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const pending = window.sessionStorage.getItem("mindora_pending_exam_html");
+      if (pending && pending.trim()) {
+        window.sessionStorage.removeItem("mindora_pending_exam_html");
+        setFileName("generated-exam-paper.html");
+        setHtmlContent(pending);
+        void handleValidate(pending);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -233,16 +248,29 @@ export default function ExamImportPage() {
               Import Modern Learners HTML Exam Format v1.0 papers with automatic question parsing and validation
             </p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={loadSampleExam}
-            className="space-x-1.5 self-start sm:self-auto text-brand-600 border-brand-200 hover:bg-brand-50"
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>Load Sample Class 8 Paper</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <Link href="/admin/exams/generate">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="space-x-1.5 text-brand-600 border-brand-200 hover:bg-brand-50"
+              >
+                <Sparkles className="h-4 w-4" />
+                <span>Generate from Topics &amp; Text</span>
+              </Button>
+            </Link>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={loadSampleExam}
+              className="space-x-1.5 text-brand-600 border-brand-200 hover:bg-brand-50"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>Load Sample Class 8 Paper</span>
+            </Button>
+          </div>
         </div>
       </div>
 

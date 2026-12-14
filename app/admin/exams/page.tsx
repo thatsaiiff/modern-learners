@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
-import { Upload, Plus, BookOpen } from "lucide-react";
+import { Upload, Plus, BookOpen, Sparkles } from "lucide-react";
 import { ErrorState } from "@/components/ui/error-state";
 import {
   AdminFilterToolbar,
@@ -93,10 +93,19 @@ export default function ExamsListPage() {
         subtitle="Browse created, imported and assigned assessment papers."
         primaryAction={
           <Link
-            href="/admin/exams/import"
+            href="/admin/exams/generate"
             className="ml-adm-btn-primary inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 px-4 text-[13px]"
           >
-            <Upload className="h-4 w-4" aria-hidden="true" />
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            <span>Generate from topics / text</span>
+          </Link>
+        }
+        secondaryAction={
+          <Link
+            href="/admin/exams/import"
+            className="ml-adm-btn-secondary inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 px-4 text-[13px]"
+          >
+            <Upload className="h-4 w-4 text-[var(--adm-gold)]" aria-hidden="true" />
             <span>Import HTML exam</span>
           </Link>
         }
@@ -181,13 +190,22 @@ export default function ExamsListPage() {
                 Import an HTML question paper to create your first exam.
               </p>
             </div>
-            <Link
-              href="/admin/exams/import"
-              className="ml-adm-btn-secondary inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[13px]"
-            >
-              <Plus className="h-4 w-4 text-[var(--adm-gold)]" aria-hidden="true" />
-              <span>Import HTML exam</span>
-            </Link>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Link
+                href="/admin/exams/generate"
+                className="ml-adm-btn-primary inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[13px]"
+              >
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <span>Generate from topics / text</span>
+              </Link>
+              <Link
+                href="/admin/exams/import"
+                className="ml-adm-btn-secondary inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[13px]"
+              >
+                <Plus className="h-4 w-4 text-[var(--adm-gold)]" aria-hidden="true" />
+                <span>Import HTML exam</span>
+              </Link>
+            </div>
           </div>
         ) : (
           <>
