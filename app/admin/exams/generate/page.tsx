@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   Sparkles,
   Upload,
-  FileText,
   Download,
   Code2,
   CheckCircle2,

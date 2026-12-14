@@ -267,7 +267,7 @@ function normalizeGeneratedQuestion(
   if (q.type === "multiple_correct") {
     const rawOpts = (q.options ?? []).slice(0, 5);
     const defaultLabels = ["A", "B", "C", "D", "E"];
-    let options =
+    const options =
       rawOpts.length >= 2
         ? rawOpts.map((opt, idx) => ({
             id: opt.id?.trim() || defaultLabels[idx] || String(idx + 1),
